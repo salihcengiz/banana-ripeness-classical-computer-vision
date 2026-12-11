@@ -6,8 +6,8 @@ Bu dosya, Claude Code'un bu projede nasıl çalışacağını tanımlar. Her otu
 
 Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 
-- **Sınıflar (ödev tanımı, 3 sınıf):** `unripe` (ham/yeşil), `ripe` (olgun/sarı), `overripe` (aşırı olgun/kahverengi benekli). Sınıf listesi `src/config.py` içinde tek yerde tutulur. Kaggle veri setinde fazladan sınıf varsa (ör. `rotten`), `config.CLASS_MAP` ile ya `overripe`'a eşlenir ya da veri setinden çıkarılır; bu karar raporda belirtilir.
-- **Girdi:** Muz fotoğrafı (`.jpg`, `.png`). Veri kaynağı: Kaggle'daki hazır meyve/muz olgunluk veri setleri.
+- **Sınıflar (4 sınıf, olgunluk sırasıyla):** `unripe` (ham/yeşil), `semi_ripe` (yarı olgun/sarı-yeşil), `ripe` (olgun/sarı), `overripe` (aşırı olgun/kahverengi-siyah). Sınıflar veri setinin dört etiketini birebir izler; proje 4 sınıflıdır. Ödev tanımındaki 3 sınıfa (`unripe`, `ripe`, `overripe`) `semi_ripe` eklenmiştir ve bu raporda belirtilir. Sınıf listesi ve klasör eşlemesi yalnızca `src/config.py` içindedir (`CLASSES`, `CLASS_MAP`).
+- **Girdi:** Muz fotoğrafı (`.jpg`, `.jpeg`, `.png`). Veri kaynağı: *Banana Ripeness Detection Dataset* → bkz. Bölüm 1.1.
 - **Çıktı:** Sınıf etiketi + güven skoru, ayrıca ara aşama görselleri (maske, leke haritası vb.).
 - **Teslimatlar:** Çalışan kod, sonuç grafikleri ve metodolojiyi ayrıntılı anlatan **rapor**.
 
@@ -16,6 +16,27 @@ Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 2. Öznitelikler: **ortalama ton (hue) değeri**, **renk histogramı**, **kahverengi leke oranı**.
 3. AI kısmında bu özniteliklerle **sınıflandırma**.
 4. **Derinlik deneyi (projenin ana katkısı):** **RGB, HSV ve Lab** renk uzaylarının sınıflandırma başarısına etkisinin karşılaştırılması → bkz. Bölüm 4, Aşama 5.
+
+### 1.1 Veri Seti: Banana Ripeness Detection Dataset
+
+**Kaynak:** BananaImageBD, sürüm 2 (Ferdaus vd., Mendeley Data, 2024), DOI [10.17632/ptfscwtnyz.2](https://doi.org/10.17632/ptfscwtnyz.2), lisans CC BY 4.0 (atıf zorunlu). Makale: *Data in Brief* 58, 111239, DOI [10.1016/j.dib.2024.111239](https://doi.org/10.1016/j.dib.2024.111239). Yalnızca olgunluk bölümünün orijinal (artırılmamış) görüntüleri kullanılır.
+
+| Klasör (`data/raw/`) | Proje sınıfı | Görüntü | Kullanılan |
+|---|---|---|---|
+| `Green` | `unripe` | 212 | 212 |
+| `Semi-ripe` | `semi_ripe` | 204 | 203 |
+| `Ripe` | `ripe` | 201 | 200 |
+| `Overripe` | `overripe` | 203 | 203 |
+| **Toplam** | | **820** | **818** |
+
+- Adında "Detection" geçse de bu bir **sınıflandırma** veri setidir: etiket klasör adıdır, bounding box yoktur. Hazır train/test ayrımı da yoktur.
+- Görüntüler 256×256 JPEG'dir (tek istisna: `Ripe_157.JPG`, 223×246). Uzantılar karışıktır (`.jpg`, `.JPG`, `.jpeg`).
+- Her karede açık renkli, düz zemin üzerinde tek muz vardır. Bazı karelerde belirgin gölge bulunur.
+- **Çelişkili etiket:** `Semi_ripe_81.jpg` ve `Ripe_6.jpg` bayt bayt aynıdır. Doğru etiket bilinmediği için ikisi de çıkarılır (`config.EXCLUDED_FILES`).
+- **Yakın kopyalar:** Aynı muzun neredeyse aynı kareleri vardır (ör. `Overripe_184`/`185`). `Ripe` sınıfında lekeleri rötuşlanmış gibi görünen çiftler de vardır (ör. `Ripe_140`/`196`). Küçültülmüş görüntülerde RMSE < 10 ile 23 grup (48 görüntü) bulunur; bunlar `group_id` ile hep aynı tarafta tutulur.
+- **Bu yöntemin yakalayamadığı:** Makaleye göre her muz dört yönden ve olgunlaşma boyunca her gün çekilmiştir. Yani aynı muzun kareleri farklı gruplarda, hatta farklı sınıflarda bulunabilir. Muz kimliği verilmediği için bu tam önlenemez; test skoru iyimser olabilir ve raporda kısıt olarak yazılır.
+- **Etiketleme:** Etiketler uzman gözetiminde gözle verilmiştir, ölçüme dayalı bir ölçüt yoktur; komşu sınıfların sınırı özneldir.
+- **Çekim yanlılığı:** Zemin, ışık ve kamera mesafesi sınıflara göre değişir (muzun görüntüdeki medyan alanı `unripe`/`semi_ripe`'ta ~%14, `ripe`/`overripe`'ta ~%8–9). Bu yüzden arka plan pikselleri ve ham piksel alanı öznitelik **olamaz**.
 
 ## 2. KESİN KURAL — Yasak / Serbest Ayrımı
 
@@ -58,23 +79,24 @@ banana-ripeness-classical-computer-vision/
 ├── .gitignore                # data/, results/ çıktıları, __pycache__, .venv vb.
 │
 ├── data/                     # ⚠️ git'e eklenmez (sadece README/.gitkeep)
-│   ├── raw/                  # Orijinal veri seti, sınıf başına bir klasör
-│   │   ├── unripe/
-│   │   ├── ripe/
-│   │   └── overripe/
+│   ├── raw/                  # Orijinal veri seti, klasör adları değiştirilmeden
+│   │   ├── Green/            #   → unripe
+│   │   ├── Semi-ripe/        #   → semi_ripe
+│   │   ├── Ripe/             #   → ripe
+│   │   └── Overripe/         #   → overripe
 │   ├── processed/            # Ön işlenmiş görüntüler ve maskeler (opsiyonel önbellek)
 │   └── features/
-│       ├── features.csv      # Her satır = bir görüntü: dosya yolu, etiket, TÜM öznitelikler
+│       ├── features.csv      # Her satır = bir görüntü: dosya yolu, etiket, group_id, TÜM öznitelikler
 │       │                     #   Sütun önekleri: rgb_*, hsv_*, lab_*, spot_*, glcm_*, lbp_*, shape_*
 │       └── features_brightness_*.csv  # Parlaklık değiştirilmiş test kopyaları (dayanıklılık testi)
 │
 ├── src/                      # Tüm kaynak kod
 │   ├── __init__.py
 │   ├── config.py             # Sabitler: sınıflar, görüntü boyutu, eşik değerleri, yollar, random seed
-│   ├── io_utils.py           # Görüntü okuma/yazma, veri setini klasörlerden listeleme
+│   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES, group_id)
 │   ├── preprocess.py         # AŞAMA 1: resize, denoise (median/gaussian), beyaz dengesi, CLAHE
 │   ├── segment.py            # AŞAMA 2: muzu arka plandan ayırma → ikili maske
-│   │                         #   HSV'de S kanalı Otsu + hue aralığı, opsiyonel K-means/GrabCut,
+│   │                         #   HSV'de (S Otsu + hue aralığı) VEYA düşük V, opsiyonel K-means/GrabCut,
 │   │                         #   morfoloji, en büyük kontur, delik doldurma
 │   ├── color_spaces.py       # BGR → RGB / HSV / Lab dönüşümleri ve kanal aralıkları
 │   │                         #   (her uzay için kanal adları, min-max değerleri, histogram aralığı)
@@ -112,13 +134,15 @@ banana-ripeness-classical-computer-vision/
 │   └── figures/              # Rapora konacak seçilmiş figürler
 │
 └── tests/                    # Basit birim testleri
+    ├── test_config.py        # Sınıf/klasör eşlemesi ve eşik aralıkları tutarlı mı
+    ├── test_dataset.py       # data/raw beklenen görüntü sayılarını içeriyor mu (veri yoksa atlanır)
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
     └── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
 ```
 
 ### Veri akışı
 ```
-data/raw/<sınıf>/*.jpg
+data/raw/<klasör>/*.jpg
    └─(extract_features.py)─→ preprocess → segment → features
         └─→ data/features/features.csv  (+ results/masks/ örnekleri)
              ├─(train.py)─→ models/best_model.joblib + results/metrics/
@@ -130,17 +154,19 @@ data/raw/<sınıf>/*.jpg
 ## 4. Pipeline Ayrıntıları (Varsayılan Tasarım)
 
 ### Aşama 1 — Ön İşleme (`preprocess.py`)
-1. Sabit boyuta getirme (ör. uzun kenar 512 px, en-boy oranı korunur).
-2. Gürültü azaltma: Median blur (k=5) — tuz-biber gürültüsünde kenarları korur.
+1. Sabit boyuta getirme (uzun kenar 256 px, en-boy oranı korunur). Veri seti zaten 256×256 olduğu için büyütme yapılmaz; büyütmek bilgi eklemez. Bu adım esas olarak `predict.py`'ye verilen dış görüntüler içindir.
+2. Gürültü azaltma: Median blur (k=3; 256 px'te daha büyük kernel küçük lekeleri siler) — tuz-biber gürültüsünde kenarları korur.
 3. Beyaz dengesi: Gray-world varsayımı — farklı ışık koşullarındaki renk kaymasını azaltır.
 4. Kontrast: Lab uzayında yalnızca L kanalına CLAHE — renk bilgisini bozmadan aydınlatmayı dengeler.
 
 ### Aşama 2 — Segmentasyon (`segment.py`)
-1. HSV'ye dönüştür; muz piksellerinin doygunluğu (S) arka plandan yüksektir → S kanalına **Otsu** eşikleme.
-2. Gerekirse hue aralığı ile birleştir (yeşil–sarı–kahverengi aralığı).
+1. HSV'ye dönüştür; renkli muz piksellerinin doygunluğu (S) arka plandan yüksektir → S kanalına **Otsu** eşikleme, hue aralığı (yeşil–sarı–kahverengi) ile birlikte (VE).
+2. **Koyu piksel koşulu (VEYA):** `V < DARK_V_MAX` (60). `Overripe` sınıfındaki siyahlaşmış muzların doygunluğu düşüktür; yalnız S kullanılırsa maske parçalanır.
 3. Morfolojik **opening** (gürültü) + **closing** (boşluk) + delik doldurma (kahverengi lekeler maskeden düşmesin diye kritik).
 4. Connected components → **en büyük bileşen** = muz.
 5. Alternatif yöntemler (karşılaştırma için): K-means (k=2/3) Lab üzerinde, GrabCut (Otsu maskesini başlangıç olarak kullanarak).
+
+> **`DARK_V_MAX` neden 60?** Tüm veri setinde, yalnızca S + hue kuralına göre maskesi %20'den fazla büyüyen görüntü sayısı ölçüldü. 60'ta `Overripe`'ta 77 (siyah bölgeler geri kazanılıyor), `Ripe`'ta 2 (gölge sızıntısı). 80'de ise sırasıyla 88 ve 39, yani fazladan kazanç az, gölge sızıntısı çok. Ölçüm yalnızca median blur sonrasında yapıldı; CLAHE ve gray-world V'yi değiştirdiği için tam ön işlemeyle notebook 02'de tekrar kontrol edilmeli.
 
 > Segmentasyon **her deneyde HSV'de ve aynı parametrelerle** yapılır. Böylece Aşama 5'teki renk uzayı karşılaştırmasında maskeler sabit kalır; fark yalnızca öznitelik çıkarılan renk uzayından gelir.
 
@@ -156,26 +182,37 @@ data/raw/<sınıf>/*.jpg
 
 Her uzayda vektör boyutu eşittir (3 kanal × (3 istatistik + 16 bin) = **57**). Böylece başarı farkı boyuttan değil, renk temsilinden kaynaklanır.
 
-Dikkat: Hue döngüsel bir değişkendir (0 ve 179 komşudur). Ortalama ton için **dairesel ortalama** kullan (`atan2(mean(sin h), mean(cos h))`). Muzda kırmızıya yakın ton nadir olduğu için fark küçük olabilir ama raporda belirtilmeli.
+Dikkat: Hue döngüsel bir değişkendir (0 ve 179 komşudur). Ortalama ton için **dairesel ortalama** kullan (`atan2(mean(sin h), mean(cos h))`). Muzda kırmızıya yakın ton nadir olduğu için fark küçük olabilir ama raporda belirtilmeli. Siyahlaşmış muzlarda S ve V çok düşük olduğundan hue güvenilmezdir; bu örnekleri V/L ve leke öznitelikleri ayırır.
 
 **B) Renk uzayından bağımsız (sabit) öznitelikler:**
 
 | Grup | Öznitelikler | Neden |
 |---|---|---|
-| **Kahverengi leke analizi** | Leke alanı oranı (leke pikseli / muz pikseli), leke sayısı, ortalama leke boyutu | Olgun vs aşırı olgun ayrımının en güçlü göstergesi |
-| Renk oranları | Yeşil piksel oranı, sarı piksel oranı | Ham vs olgun için yorumlanabilir gösterge |
+| **Kahverengi leke analizi** | Leke alanı oranı (leke pikseli / muz pikseli), leke sayısı, ortalama leke boyutu (muz alanına oranlı) | Olgun vs aşırı olgun ayrımının en güçlü göstergesi |
+| Renk oranları | Yeşil piksel oranı, sarı piksel oranı | Ham vs yarı olgun vs olgun için yorumlanabilir gösterge |
 | Doku (GLCM) | Contrast, homogeneity, energy, correlation, dissimilarity | Kabuk yüzeyindeki bozulma |
 | Doku (LBP) | Uniform LBP histogramı (P=8, R=1 → 10 bin) | Yerel doku desenleri |
-| Şekil | Solidity, eccentricity, alan oranı | Deformasyon |
+| Şekil | Solidity, eccentricity, extent (maske alanı / sınırlayıcı kutu alanı) | Deformasyon. Ham alan kullanılmaz: kamera mesafesi sınıfa göre değişiyor (Bölüm 1.1) |
 
 Kahverengi leke tanımı (HSV, OpenCV ölçeği): yaklaşık H ∈ [5, 30], düşük–orta V (ör. V < 120) **veya** çok düşük V (koyu leke). Eşikler `config.py`'de tutulur ve notebook 02'de veriyle ayarlanır.
+
+**Veri setindeki ilk gözlem** (config'teki eşiklerle, median blur sonrası, sınıf medyanları):
+
+| Sınıf | Ortalama ton (H, 0–179) | Leke oranı |
+|---|---|---|
+| `unripe` | 40,2 | 0,07 |
+| `semi_ripe` | 26,8 | 0,26 |
+| `ripe` | 22,1 | 0,19 |
+| `overripe` | 19,3 | 0,92 |
+
+Leke oranı `overripe`'ı ayırır ama olgunlukla düzenli artmaz (`semi_ripe` > `ripe`); `semi_ripe`–`ripe` ayrımında ton daha bilgilendirici görünüyor. Mevcut eşikler gölgeli/koyu yeşil bölgeleri de leke sayabiliyor (`unripe` üst çeyreği 0,26).
 
 Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş maske durumunu ele al).
 
 ### Aşama 4 — Sınıflandırma (`train.py`)
-1. **Baseline:** Kural tabanlı sınıflandırıcı (ör. yeşil oranı ve leke oranı eşikleri) — ML olmadan ne kadar gidilebildiğini gösterir.
+1. **Baseline:** Kural tabanlı sınıflandırıcı (ör. yeşil oranı, ortalama ton ve leke oranı eşikleri) — ML olmadan ne kadar gidilebildiğini gösterir.
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
-3. `StandardScaler` + `Pipeline`, stratified train/test ayrımı (%80/%20) ve 5-fold cross-validation, GridSearchCV.
+3. `StandardScaler` + `Pipeline`, **gruplu ve stratified** train/test ayrımı (~%80/%20) ve 5-fold `StratifiedGroupKFold`, GridSearchCV. Grup = `group_id`; yakın kopyalar train ve test'e dağılırsa başarı yapay olarak yükselir. Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir.
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
 5. **Ablation:** renk / renk + leke / renk + leke + doku / tümü karşılaştırması.
 
@@ -184,10 +221,10 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 **Soru:** Aynı segmentasyon, aynı öznitelik şablonu ve aynı sınıflandırıcılar kullanıldığında, öznitelikleri RGB, HSV veya Lab'dan çıkarmak sınıflandırma başarısını nasıl etkiler?
 
 **Deney protokolü (adil karşılaştırma için hepsi sabit):**
-- Aynı maskeler (HSV segmentasyonu), aynı train/test ayrımı, aynı `SEED`.
+- Aynı maskeler (HSV segmentasyonu), aynı gruplu train/test ayrımı, aynı `SEED`.
 - Aynı öznitelik şablonu ve aynı vektör boyutu (Aşama 3-A).
 - Aynı modeller: SVM (RBF), kNN, Random Forest, Logistic Regression; aynı hiperparametre ızgarası.
-- Metrikler: accuracy, F1-macro; **5-fold stratified CV ortalama ± std** + ayrı test seti skoru.
+- Metrikler: accuracy, F1-macro; **5-fold stratified-group CV ortalama ± std** + ayrı test seti skoru.
 
 **Deney konfigürasyonları:**
 
@@ -230,7 +267,7 @@ python -m src.compare_color_spaces --features data/features/features.csv --data 
 
 # Değerlendirme ve figürler
 python -m src.evaluate --model models/best_model.joblib --features data/features/features.csv
-python -m src.visualize --image data/raw/ripe/ornek.jpg --out results/figures/
+python -m src.visualize --image data/raw/Ripe/Ripe_1.jpg --out results/figures/
 
 # Tek görüntü tahmini
 python -m src.predict --image path/to/banana.jpg
@@ -257,11 +294,11 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 
 Önerilen bölümler:
 1. **Giriş** — Problem, motivasyon, derin öğrenme yasağının çerçevesi.
-2. **Veri Seti** — Kaynak, sınıf dağılımı (tablo/bar grafik), örnek görüntüler, train/test ayrımı.
+2. **Veri Seti** — Kaynak, 4 sınıf kararı, sınıf dağılımı (tablo/bar grafik), örnek görüntüler, çıkarılan dosyalar, yakın kopyalar ve gruplu train/test ayrımı, çekim yanlılığı.
 3. **Metodoloji**
    - 3.1 Ön işleme — her adımın öncesi/sonrası görseli.
    - 3.2 Renk uzayları — RGB, HSV ve Lab'ın tanımı, dönüşüm formülleri, her birinin renk ve parlaklığı nasıl temsil ettiği; OpenCV değer aralıkları (H: 0–179, Lab 8-bit ölçekleme).
-   - 3.3 Segmentasyon — neden HSV'de yapıldığı, Otsu eşiği, morfoloji adımları, başarılı ve başarısız maske örnekleri.
+   - 3.3 Segmentasyon — neden HSV'de yapıldığı, Otsu eşiği, siyah muzlar için V koşulu, morfoloji adımları, başarılı ve başarısız maske örnekleri.
    - 3.4 Öznitelik çıkarma — ortalama ton (dairesel ortalama), renk histogramı, kahverengi leke oranı ve ek özniteliklerin formülü/tanımı ve gerekçesi (GLCM ve LBP'nin matematiksel tanımı dahil).
    - 3.5 Öznitelik vektörü — her uzay için aynı şablon, toplam boyut, normalizasyon.
    - 3.6 Sınıflandırma — kullanılan modeller, hiperparametre arama, cross-validation.
@@ -272,16 +309,16 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
    - 4.3 **Aydınlatma dayanıklılığı** — parlaklık değişimine göre başarı grafiği.
    - 4.4 Ablation sonuçları.
    - 4.5 **Tartışma** — hangi uzay neden daha iyi/kötü; renk–parlaklık ayrımının rolü; bulguların renk uzayı teorisiyle tutarlılığı.
-5. **Hata Analizi** — Yanlış sınıflanan örnekler ve nedenleri (ışık, arka plan, sınıf sınırı belirsizliği).
+5. **Hata Analizi** — Yanlış sınıflanan örnekler ve nedenleri (ışık, gölge, `semi_ripe`–`ripe` sınır belirsizliği).
 6. **Sonuç ve Gelecek Çalışmalar.**
-7. **Kaynaklar** — Otsu (1979), Haralick (1973) GLCM, Ojala (2002) LBP, Zuiderveld (1994) CLAHE vb.
+7. **Kaynaklar** — veri seti ve makalesi (Ferdaus vd., 2024), Otsu (1979), Haralick (1973) GLCM, Ojala (2002) LBP, Zuiderveld (1994) CLAHE vb.
 
 > **Claude için talimat:** Yeni bir aşama veya parametre eklediğinde, raporun ilgili metodoloji bölümüne girecek 2–4 cümlelik gerekçeyi de öner ve gerekiyorsa `visualize.py` ile ilgili figürü üret.
 
 ## 8. Önerilen Çalışma Sırası
 
-1. [ ] Repo iskeleti, `requirements.txt`, `.gitignore`, `config.py`
-2. [ ] Veri setini `data/raw/<sınıf>/` yapısına yerleştir, sınıf dağılımını kontrol et
+1. [x] Repo iskeleti, `requirements.txt`, `.gitignore`, `config.py`
+2. [x] Veri setini `data/raw/` altına yerleştir, sınıf dağılımını ve kopyaları kontrol et
 3. [ ] `notebooks/01` — renk uzayı keşfi
 4. [ ] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [ ] `features.py` + `extract_features.py` → `features.csv`
@@ -295,9 +332,9 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 ## 9. Sık Karşılaşılan Sorunlar
 
 - **Kahverengi lekeler maskeden düşüyor** → closing kernel'ını büyüt + `fill holes` uygula; leke analizini maske içinde yap.
+- **Siyah muzun maskesi parçalı veya boş** → `V < DARK_V_MAX` koşulu çalışıyor mu kontrol et. Düşük V + düşük S piksellerini gölge diye **dışlama**: bu veri setinde onlar siyah muzdur.
+- **Gölge maskeye giriyor** (özellikle `Ripe`) → `DARK_V_MAX`'ı düşür; gölgelerin V'si çoğunlukla siyah muzdan yüksektir.
 - **Beyaz/gri arka plan sarı muzla karışıyor** → S kanalı eşiği yetmezse Lab b* kanalını da kullan.
-- **Gölgeler muz sanılıyor** → V kanalında çok düşük değerleri ve düşük doygunluğu dışla.
-- **Sınıflar dengesiz** → `class_weight="balanced"` ve stratified split; raporda F1-macro raporla.
-- **Veri setinde 3'ten fazla sınıf var** → `config.CLASS_MAP` ile eşle veya çıkar; kararı raporun "Veri Seti" bölümüne yaz.
+- **Başarı şüpheli derecede yüksek** → `group_id` ayrımının uygulandığını ve öznitelikleri yalnızca maske içinden aldığını doğrula.
 - **Lab değerleri beklenenden farklı** → OpenCV 8-bit Lab'da L 0–255'e ölçeklenir, a* ve b* 128 merkezlidir; raporda gerçek aralıklara çevirerek anlat.
-- **Birden fazla muz (salkım)** → en büyük bileşen yerine alanı belli eşiğin üstündeki tüm bileşenleri birleştir.
+- **Dış görüntüde birden fazla muz (salkım)** → veri setinde yok, yalnızca `predict.py` için geçerli; en büyük bileşen yerine alanı belli eşiğin üstündeki tüm bileşenleri birleştir.

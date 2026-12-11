@@ -28,6 +28,7 @@ FIGURES_DIR: Path = RESULTS_DIR / "figures"
 MASKS_DIR: Path = RESULTS_DIR / "masks"
 METRICS_DIR: Path = RESULTS_DIR / "metrics"
 
+# Karşılaştırma küçük harfle yapılır (veri setinde .jpg, .JPG ve .jpeg karışık)
 IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png")
 
 # ---------------------------------------------------------------------------
@@ -38,22 +39,37 @@ SEED: int = 42
 # ---------------------------------------------------------------------------
 # Sınıflar
 # ---------------------------------------------------------------------------
-CLASSES: tuple[str, ...] = ("unripe", "ripe", "overripe")
+# Olgunluk sırasıyla (confusion matrix ve grafiklerde bu sıra kullanılır)
+CLASSES: tuple[str, ...] = ("unripe", "semi_ripe", "ripe", "overripe")
 
-# Veri setindeki klasör adı → proje sınıfı. None = veri setinden çıkar.
-# Kaggle veri setine göre güncellenir; karar raporun "Veri Seti" bölümüne yazılır.
+# data/raw altındaki klasör adı (veri setindeki orijinal ad) → proje sınıfı.
+# None = sınıfı veri setinden çıkar.
 CLASS_MAP: dict[str, str | None] = {
-    "unripe": "unripe",
-    "ripe": "ripe",
-    "overripe": "overripe",
-    "rotten": None,  # TODO: veri seti incelendikten sonra "overripe" veya None
+    "Green": "unripe",
+    "Semi-ripe": "semi_ripe",
+    "Ripe": "ripe",
+    "Overripe": "overripe",
 }
+
+# ---------------------------------------------------------------------------
+# Veri temizliği
+# ---------------------------------------------------------------------------
+# Bayt bayt aynı görüntü iki farklı sınıfta: doğru etiket bilinmediği için ikisi de çıkarılır.
+EXCLUDED_FILES: frozenset[str] = frozenset({
+    "Semi-ripe/Semi_ripe_81.jpg",
+    "Ripe/Ripe_6.jpg",
+})
+
+# Yakın kopyalar (aynı muzun neredeyse aynı karesi) aynı gruba alınır ve train/test ile
+# CV katlarında birlikte tutulur. Ölçü: küçültülmüş BGR görüntüler arası RMSE (0–255).
+NEAR_DUP_THUMB_SIZE: int = 32
+NEAR_DUP_RMSE_MAX: float = 10.0      # 12'den itibaren farklı muzlar da birleşiyor
 
 # ---------------------------------------------------------------------------
 # Aşama 1 — Ön işleme
 # ---------------------------------------------------------------------------
-RESIZE_LONG_SIDE: int = 512          # uzun kenar (px), en-boy oranı korunur
-MEDIAN_KSIZE: int = 5                # median blur kernel (tek sayı)
+RESIZE_LONG_SIDE: int = 256          # uzun kenar (px); veri setinin kendi çözünürlüğü
+MEDIAN_KSIZE: int = 3                # median blur kernel (tek sayı)
 CLAHE_CLIP_LIMIT: float = 2.0        # yalnızca Lab L kanalına uygulanır
 CLAHE_TILE_GRID: tuple[int, int] = (8, 8)
 USE_GRAY_WORLD: bool = True
@@ -65,10 +81,11 @@ USE_CLAHE: bool = True
 # Muzun yeşil–sarı–kahverengi hue aralığı (OpenCV 0–179)
 BANANA_HUE_RANGE: tuple[int, int] = (5, 90)
 USE_HUE_RANGE: bool = True
-SHADOW_V_MAX: int = 40               # bunun altındaki V gölge sayılır
-SHADOW_S_MAX: int = 40               # ...ve doygunluk da düşükse dışlanır
-MORPH_OPEN_KSIZE: int = 5
-MORPH_CLOSE_KSIZE: int = 15          # büyük: kahverengi lekeler maskeden düşmesin
+# V bunun altındaysa piksel doygunluğa bakılmadan muz sayılır: siyahlaşmış muzlarda S
+# düşüktür ve Otsu onları kaçırır. Yükseltilirse (ör. 80) gölgeler maskeye girer.
+DARK_V_MAX: int = 60
+MORPH_OPEN_KSIZE: int = 3
+MORPH_CLOSE_KSIZE: int = 7           # open'dan büyük: kahverengi lekeler maskeden düşmesin
 MIN_COMPONENT_AREA_RATIO: float = 0.01  # salkım modu için alt alan eşiği
 KMEANS_K: int = 2                    # alternatif segmentasyon (Lab üzerinde)
 KMEANS_ATTEMPTS: int = 3
@@ -84,7 +101,7 @@ HIST_BINS: int = 16                  # kanal başına; 3 × (3 istatistik + 16) 
 SPOT_HUE_RANGE: tuple[int, int] = (5, 30)
 SPOT_V_MAX: int = 120                # düşük–orta parlaklık
 SPOT_DARK_V_MAX: int = 60            # çok koyu leke (hue'dan bağımsız)
-SPOT_MIN_AREA: int = 10              # px; bundan küçük bileşenler gürültü
+SPOT_MIN_AREA: int = 3               # px; bundan küçük bileşenler gürültü
 
 # Renk oranları (HSV)
 GREEN_HUE_RANGE: tuple[int, int] = (35, 85)

@@ -3,13 +3,22 @@
 from src import config
 
 
-def test_classes_are_three() -> None:
-    assert config.CLASSES == ("unripe", "ripe", "overripe")
+def test_classes_in_ripeness_order() -> None:
+    assert config.CLASSES == ("unripe", "semi_ripe", "ripe", "overripe")
 
 
 def test_class_map_targets_valid() -> None:
     for target in config.CLASS_MAP.values():
         assert target is None or target in config.CLASSES
+
+
+def test_every_class_has_a_source_folder() -> None:
+    assert set(config.CLASSES) <= set(config.CLASS_MAP.values())
+
+
+def test_excluded_files_are_in_known_folders() -> None:
+    for name in config.EXCLUDED_FILES:
+        assert name.split("/")[0] in config.CLASS_MAP
 
 
 def test_color_vector_size_is_57() -> None:
