@@ -25,5 +25,6 @@ eşlemesi `src/config.py` içindeki `CLASS_MAP`'tedir.
 ## Klasörler
 
 - `raw/` — orijinal görüntüler (değiştirilmez).
-- `processed/` — opsiyonel ön işleme/maske önbelleği.
+- `processed/` — `dataset_index.csv` (kullanılan görüntüler, etiket, `group_id`) ve opsiyonel
+  ön işleme/maske önbelleği.
 - `features/` — `features.csv` ve parlaklık testi kopyaları (`features_brightness_*.csv`).

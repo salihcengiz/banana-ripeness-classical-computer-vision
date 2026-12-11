@@ -33,10 +33,11 @@ pip install -r requirements.txt
 
 ## Kullanım
 
-> Pipeline modülleri henüz iskelet hâlindedir; aşağıdaki komutlar hedeflenen arayüzdür.
-> Şu an çalışan kısım testlerdir.
+> Şu an çalışanlar: veri okuma (`src.io_utils`) ve testler. Diğer modüller henüz iskelet
+> hâlindedir; komutları hedeflenen arayüzü gösterir.
 
 ```bash
+python -m src.io_utils          # veri seti özeti, data/processed/dataset_index.csv
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
 python -m src.train --features data/features/features.csv --feature-set all --out models/
 python -m src.compare_color_spaces --features data/features/features.csv --data data/raw --out results/

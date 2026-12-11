@@ -1,6 +1,7 @@
 # Klasik görüntü işleme + scikit-learn. Derin öğrenme kütüphanesi YOK (bkz. CLAUDE.md §2).
 opencv-python
 numpy
+scipy
 scikit-image
 scikit-learn
 pandas

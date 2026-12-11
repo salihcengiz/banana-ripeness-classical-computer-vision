@@ -18,9 +18,8 @@ ayrımı yoktur.
 | Overripe | `overripe` | 203 | 203 |
 | **Toplam** | | **820** | **818** |
 
-**Sınıf tanımı.** Ödevde üç sınıf (ham, olgun, aşırı olgun) istenmektedir. Veri seti bunlara ek olarak
-yarı olgun sınıfını içerdiğinden problem dört sınıflı olarak ele alınmıştır. Sınıflar neredeyse
-dengelidir.
+**Sınıf tanımı.** Veri setinde dört olgunluk sınıfı vardır: ham (`unripe`), yarı olgun (`semi_ripe`),
+olgun (`ripe`) ve aşırı olgun (`overripe`). Sınıflar neredeyse dengelidir.
 
 **Veri temizliği.** `Semi_ripe_81.jpg` ve `Ripe_6.jpg` dosyaları birebir aynı görüntüdür, ancak farklı
 sınıflarda yer almaktadır. Doğru etiket belirlenemediği için ikisi de çıkarılmıştır.
