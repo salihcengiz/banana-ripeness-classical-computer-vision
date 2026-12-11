@@ -1,0 +1,128 @@
+PROJE GEÇMİŞİ - Banana Ripeness Classification
+==============================================
+
+Bu dosyada alınan kararlar, nedenleri ve yapılan işler tarih sırasıyla tutulur.
+Yeni kayıtlar "KAYITLAR" bölümünün sonuna, sıradaki numarayla eklenir. Eski kayıtlar
+silinmez; bir karar değişirse yeni kayıt açılır ve eskisinin numarası yazılır.
+Tasarımın tamamı CLAUDE.md'de, bütün eşik ve parametreler src/config.py'dedir.
+
+
+GÜNCEL DURUM (2026-12-11)
+-------------------------
+Hazır olanlar:
+  - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
+  - Raporun "Veri Seti" bölümü ve veri seti kaynakları
+  - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
+
+Henüz yazılmayanlar:
+  - src/ altındaki diğer modüller; içlerinde yalnızca açıklama var. Aşağıdaki segmentasyon ve
+    öznitelik kararları bu yüzden henüz çalışan kod değildir; config'te ve dokümanlarda
+    tanımlıdır. Train/test ayrımı da train.py yazılınca group_id'ye göre yapılacak.
+
+Sıradaki iş:
+  - preprocess.py ve segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek
+
+
+KAYITLAR
+--------
+
+[1] 2026-11-23 - Repo iskeleti
+  Klasör yapısı, config.py, boş modüller, requirements.txt ve proje rehberi oluşturuldu.
+
+[2] 2026-12-11 - Veri seti seçildi
+  Karar : BananaImageBD sürüm 2'nin olgunluk görüntüleri (artırılmamış orijinaller).
+  Kaynak: Ferdaus vd., 2024, https://doi.org/10.17632/ptfscwtnyz.2 (CC BY 4.0, atıf zorunlu)
+          Makale: https://doi.org/10.1016/j.dib.2024.111239
+  Neden : Düz açık zeminde tek muz var (klasik segmentasyona uygun), sınıflar dengeli,
+          kaynağı ve lisansı belli.
+  İçerik: 820 görüntü, biri dışında hepsi 256x256.
+          Green 212, Semi-ripe 204, Ripe 201, Overripe 203.
+  Not   : Veri git'e eklenmez. Kurulum adımları data/README.md'de.
+
+[3] 2026-12-11 - Sınıflar ve klasör adları
+  Karar : 4 sınıf: unripe, semi_ripe, ripe, overripe. Veri setinin etiketlerini birebir izler.
+          data/raw altında orijinal klasör adları korunur (Green, Semi-ripe, Ripe, Overripe).
+  Neden : Zip açılıp olduğu gibi kopyalanabilsin. Eşleme config.CLASS_MAP'te.
+
+[4] 2026-12-11 - Çelişkili etiketli iki dosya kullanılmayacak
+  Bulgu : Semi_ripe_81.jpg ile Ripe_6.jpg birebir aynı dosya, etiketleri farklı.
+  Karar : İkisi de dışarıda bırakılır, 818 görüntü kalır. Dosyalar SİLİNMEZ;
+          config.EXCLUDED_FILES listesindedir ve kod bunları atlayacak.
+  Neden : Hangi etiketin doğru olduğu bilinmiyor.
+
+[5] 2026-12-11 - Yakın kopyalar gruplanacak
+  Bulgu : Aynı muzun neredeyse aynı kareleri var (ör. Overripe_184 / Overripe_185).
+  Karar : 32x32'ye küçültülmüş görüntüler arası RMSE < 10 ise aynı group_id verilir. Train/test
+          ayrımı ve çapraz doğrulama (StratifiedGroupKFold) grupları bölmez.
+  Neden : Kopyaların biri train'e, diğeri test'e düşerse başarı yapay olarak yükselir.
+  Ölçüm : RMSE < 10 ile 23 grup, 48 görüntü. 12'de birbirine benzeyen farklı muzlar da
+          birleşmeye başlıyor (en büyük grup 3'ten 12 görüntüye çıkıyor).
+  Kısıt : Makaleye göre her muz dört yönden ve olgunlaşırken her gün çekilmiş. Muz kimliği
+          verilmediği için aynı muzun kareleri yine de iki tarafa düşebilir. Raporda yazılı.
+
+[6] 2026-12-11 - Segmentasyona koyu piksel koşulu
+  Bulgu : Siyahlaşmış Overripe muzların doygunluğu (S) düşük. Yalnızca S ve hue kullanan ilk
+          kural bu muzların maskesini parçalıyordu.
+  Karar : maske = (S > Otsu VE hue 5-90) VEYA (V < 60). Koyu ve soluk pikselleri gölge diye
+          dışlayan eski kural kaldırıldı.
+  Ölçüm : Maskesi ilk kurala göre %20'den fazla büyüyen görüntü sayısı:
+            V < 60 : Overripe 77, Ripe 2   -> seçilen
+            V < 80 : Overripe 88, Ripe 39
+          Overripe'taki büyüme siyah bölgelerin geri kazanılması, Ripe'taki ise gölge sızıntısı.
+  Dikkat: Ölçümde ön işleme olarak yalnızca median blur vardı. CLAHE ve beyaz dengesi V'yi
+          değiştirir; preprocess.py yazılınca eşik yeniden ölçülmeli.
+
+[7] 2026-12-11 - Parametreler 256 piksele göre ayarlandı
+  Karar : Uzun kenar 512 -> 256, median 5 -> 3, opening 5 -> 3, closing 15 -> 7,
+          en küçük leke alanı 10 -> 3 piksel.
+  Neden : Görüntüler zaten 256x256; büyütmek bilgi eklemez. Filtreler de aynı oranda küçüldü.
+
+[8] 2026-12-11 - Ham muz alanı öznitelik olmayacak
+  Bulgu : Muzun görüntüde kapladığı medyan alan unripe/semi_ripe'ta yaklaşık %14,
+          ripe/overripe'ta %8-9.
+  Karar : Ham alan yerine extent (maske alanı / sınırlayıcı kutu alanı) kullanılır. Bütün
+          öznitelikler yalnızca maske içinden çıkarılır.
+  Neden : Model olgunluğu değil, çekim mesafesini öğrenebilir.
+
+[9] 2026-12-11 - İlk öznitelik gözlemi
+  Sınıf medyanları (config eşikleriyle, yalnızca median blur sonrası):
+            ortalama ton (H)   leke oranı
+  unripe         40,2             0,07
+  semi_ripe      26,8             0,26
+  ripe           22,1             0,19
+  overripe       19,3             0,92
+  Yorum : Leke oranı overripe'ı net ayırıyor ama semi_ripe ile ripe'ı ayırmıyor; orada ton daha
+          bilgilendirici görünüyor. En çok hatanın bu iki sınıf arasında çıkması bekleniyor.
+
+[10] 2026-12-11 - Repo veri setine uyarlandı
+  Klasör yapısı, config, dokümanlar ve testler yeni veri setine göre güncellendi. Halledildi.
+
+[11] 2026-12-11 - Sınıf açıklamaları sadeleştirildi
+  report.md ve CLAUDE.md'de sınıf sayısı doğrudan 4 olarak anlatılıyor. Halledildi.
+
+[12] 2026-12-11 - Veri okuma yazıldı (src/io_utils.py)
+  Ne yapıyor:
+    - Görüntüleri listeler ve klasör adına göre etiketler (Green -> unripe gibi).
+    - Çelişkili iki dosyayı atlar ([4]), geriye 818 görüntü kalır.
+    - Yakın kopyalara aynı group_id'yi verir ([5]): 23 grup, 48 görüntü. Gruplar gözle kontrol
+      edildi, hiçbiri iki farklı sınıfı karıştırmıyor.
+    - Görüntüyü piksel dizisi olarak açar (256x256 piksel, her pikselde 3 renk değeri). Dosya
+      bozuk ya da eksikse açık bir hata verir.
+  Görüntüleri değiştirmez; boyutlandırma, gürültü azaltma ve muzu ayırma sonraki adımların işi.
+  Kullanım: python -m src.io_utils
+          Özeti ekrana basar, listeyi data/processed/dataset_index.csv'ye yazar (path, label,
+          group_id). Diğer modüller load_dataset_index() fonksiyonunu çağırır.
+  Karar : Dosyalar cv2.imread yerine cv2.imdecode ile açılıyor. Neden: imread Windows'ta Türkçe
+          karakterli klasör yollarında dosyayı açamıyor ve hata da vermiyor.
+  Not   : requirements.txt'ye scipy eklendi. Toplam 21 test geçiyor. Halledildi.
+
+[13] 2026-12-11 - K-means ve GrabCut plandan çıkarıldı
+  Hocanın derste söyledikleri (ders notundan):
+    - Temel görüntü işleme algoritmaları kullanılacak; CNN, YOLO gibi hazır yöntemler yasak.
+    - Görüntü işleme aşamasında AI yasak. Görüntü vektöre dönüştükten sonra AI serbest.
+    - Raporda metodoloji iyi anlatılacak.
+  Karar : Segmentasyonda alternatif olarak düşünülen K-means ve GrabCut kullanılmayacak.
+  Neden : İkisi de renk dağılımını veriden öğrenir ve makine öğrenmesi sayılabilir; yasakla
+          çelişme riski var. Ana yöntem (HSV + Otsu + morfoloji) için gerekli değiller.
+  Yerine: Raporda yalnız S + hue kuralı ile koyu piksel koşulu eklenmiş kural ([6])
+          karşılaştırılacak. Halledildi.

@@ -87,9 +87,6 @@ DARK_V_MAX: int = 60
 MORPH_OPEN_KSIZE: int = 3
 MORPH_CLOSE_KSIZE: int = 7           # open'dan büyük: kahverengi lekeler maskeden düşmesin
 MIN_COMPONENT_AREA_RATIO: float = 0.01  # salkım modu için alt alan eşiği
-KMEANS_K: int = 2                    # alternatif segmentasyon (Lab üzerinde)
-KMEANS_ATTEMPTS: int = 3
-GRABCUT_ITERS: int = 5
 
 # ---------------------------------------------------------------------------
 # Aşama 3 — Öznitelikler

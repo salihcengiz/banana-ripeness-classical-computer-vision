@@ -6,7 +6,7 @@ Bu dosya, Claude Code'un bu projede nasıl çalışacağını tanımlar. Her otu
 
 Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 
-- **Sınıflar (4 sınıf, olgunluk sırasıyla):** `unripe` (ham/yeşil), `semi_ripe` (yarı olgun/sarı-yeşil), `ripe` (olgun/sarı), `overripe` (aşırı olgun/kahverengi-siyah). Sınıflar veri setinin dört etiketini birebir izler; proje 4 sınıflıdır. Ödev tanımındaki 3 sınıfa (`unripe`, `ripe`, `overripe`) `semi_ripe` eklenmiştir ve bu raporda belirtilir. Sınıf listesi ve klasör eşlemesi yalnızca `src/config.py` içindedir (`CLASSES`, `CLASS_MAP`).
+- **Sınıflar (4 sınıf, olgunluk sırasıyla):** `unripe` (ham/yeşil), `semi_ripe` (yarı olgun/sarı-yeşil), `ripe` (olgun/sarı), `overripe` (aşırı olgun/kahverengi-siyah). Sınıflar veri setinin dört etiketini birebir izler. Sınıf listesi ve klasör eşlemesi yalnızca `src/config.py` içindedir (`CLASSES`, `CLASS_MAP`).
 - **Girdi:** Muz fotoğrafı (`.jpg`, `.jpeg`, `.png`). Veri kaynağı: *Banana Ripeness Detection Dataset* → bkz. Bölüm 1.1.
 - **Çıktı:** Sınıf etiketi + güven skoru, ayrıca ara aşama görselleri (maske, leke haritası vb.).
 - **Teslimatlar:** Çalışan kod, sonuç grafikleri ve metodolojiyi ayrıntılı anlatan **rapor**.
@@ -52,12 +52,13 @@ Proje iki aşamadan oluşur. Sınır, **görüntünün sayısal bir öznitelik v
 - Önceden eğitilmiş modellerden embedding/feature çıkarmak (ör. ImageNet backbone ile feature extraction).
 - `torch`, `tensorflow`, `keras`, `ultralytics`, `rembg`, `transformers`, `timm` gibi kütüphanelerin görüntü işleme aşamasında kullanılması.
 - Öğrenilmiş arka plan silme araçları.
+- **K-means, GMM, GrabCut** gibi veriden öğrenen/kümeleyen yöntemler: sinir ağı değildir ama makine öğrenmesi sayılabilir; görüntü işleme aşamasında AI yasak olduğu için kullanılmaz.
 
 ### Vektörden ÖNCE serbest (kullanılması beklenen) yöntemler
 - Renk uzayı dönüşümleri: RGB → HSV, Lab, YCrCb, Grayscale.
 - Filtreleme: Gaussian, Median, Bilateral blur; histogram eşitleme, **CLAHE**; gray-world beyaz dengesi.
 - Eşikleme: sabit eşik, **Otsu**, adaptive threshold, renk aralığı (`cv2.inRange`).
-- Kümeleme ile segmentasyon: **K-means** (piksel renkleri üzerinde — bu klasik bir yöntem olarak kabul edilir), GrabCut, Watershed.
+- Bölge tabanlı segmentasyon: Watershed.
 - Morfoloji: erosion, dilation, opening, closing, hole filling.
 - Kenar/kontur: Canny, Sobel, `findContours`, connected components.
 - Doku: **GLCM** (Haralick), **LBP**, Gabor filtreleri.
@@ -96,7 +97,7 @@ banana-ripeness-classical-computer-vision/
 │   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES, group_id)
 │   ├── preprocess.py         # AŞAMA 1: resize, denoise (median/gaussian), beyaz dengesi, CLAHE
 │   ├── segment.py            # AŞAMA 2: muzu arka plandan ayırma → ikili maske
-│   │                         #   HSV'de (S Otsu + hue aralığı) VEYA düşük V, opsiyonel K-means/GrabCut,
+│   │                         #   HSV'de (S Otsu + hue aralığı) VEYA düşük V,
 │   │                         #   morfoloji, en büyük kontur, delik doldurma
 │   ├── color_spaces.py       # BGR → RGB / HSV / Lab dönüşümleri ve kanal aralıkları
 │   │                         #   (her uzay için kanal adları, min-max değerleri, histogram aralığı)
@@ -136,6 +137,7 @@ banana-ripeness-classical-computer-vision/
 └── tests/                    # Basit birim testleri
     ├── test_config.py        # Sınıf/klasör eşlemesi ve eşik aralıkları tutarlı mı
     ├── test_dataset.py       # data/raw beklenen görüntü sayılarını içeriyor mu (veri yoksa atlanır)
+    ├── test_io_utils.py      # Okuma, listeleme, yakın kopya grupları
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
     └── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
 ```
@@ -164,7 +166,7 @@ data/raw/<klasör>/*.jpg
 2. **Koyu piksel koşulu (VEYA):** `V < DARK_V_MAX` (60). `Overripe` sınıfındaki siyahlaşmış muzların doygunluğu düşüktür; yalnız S kullanılırsa maske parçalanır.
 3. Morfolojik **opening** (gürültü) + **closing** (boşluk) + delik doldurma (kahverengi lekeler maskeden düşmesin diye kritik).
 4. Connected components → **en büyük bileşen** = muz.
-5. Alternatif yöntemler (karşılaştırma için): K-means (k=2/3) Lab üzerinde, GrabCut (Otsu maskesini başlangıç olarak kullanarak).
+5. Karşılaştırma (rapor için): yalnız S Otsu + hue kuralı ile koyu piksel koşulu eklenmiş kural yan yana gösterilir.
 
 > **`DARK_V_MAX` neden 60?** Tüm veri setinde, yalnızca S + hue kuralına göre maskesi %20'den fazla büyüyen görüntü sayısı ölçüldü. 60'ta `Overripe`'ta 77 (siyah bölgeler geri kazanılıyor), `Ripe`'ta 2 (gölge sızıntısı). 80'de ise sırasıyla 88 ve 39, yani fazladan kazanç az, gölge sızıntısı çok. Ölçüm yalnızca median blur sonrasında yapıldı; CLAHE ve gray-world V'yi değiştirdiği için tam ön işlemeyle notebook 02'de tekrar kontrol edilmeli.
 
@@ -256,6 +258,9 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
+# Veri seti özeti + data/processed/dataset_index.csv (path, label, group_id)
+python -m src.io_utils
+
 # Öznitelik çıkarma (tüm veri seti)
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
 
@@ -276,7 +281,7 @@ python -m src.predict --image path/to/banana.jpg
 pytest tests/
 ```
 
-`requirements.txt` içeriği: `opencv-python`, `numpy`, `scikit-image`, `scikit-learn`, `pandas`, `matplotlib`, `seaborn`, `joblib`, `tqdm`, `pytest`, `jupyter`.
+`requirements.txt` içeriği: `opencv-python`, `numpy`, `scipy`, `scikit-image`, `scikit-learn`, `pandas`, `matplotlib`, `seaborn`, `joblib`, `tqdm`, `pytest`, `jupyter`.
 
 ## 6. Kodlama Kuralları
 
@@ -294,7 +299,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 
 Önerilen bölümler:
 1. **Giriş** — Problem, motivasyon, derin öğrenme yasağının çerçevesi.
-2. **Veri Seti** — Kaynak, 4 sınıf kararı, sınıf dağılımı (tablo/bar grafik), örnek görüntüler, çıkarılan dosyalar, yakın kopyalar ve gruplu train/test ayrımı, çekim yanlılığı.
+2. **Veri Seti** — Kaynak, sınıf tanımları, sınıf dağılımı (tablo/bar grafik), örnek görüntüler, çıkarılan dosyalar, yakın kopyalar ve gruplu train/test ayrımı, çekim yanlılığı.
 3. **Metodoloji**
    - 3.1 Ön işleme — her adımın öncesi/sonrası görseli.
    - 3.2 Renk uzayları — RGB, HSV ve Lab'ın tanımı, dönüşüm formülleri, her birinin renk ve parlaklığı nasıl temsil ettiği; OpenCV değer aralıkları (H: 0–179, Lab 8-bit ölçekleme).
@@ -319,6 +324,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 
 1. [x] Repo iskeleti, `requirements.txt`, `.gitignore`, `config.py`
 2. [x] Veri setini `data/raw/` altına yerleştir, sınıf dağılımını ve kopyaları kontrol et
+   - [x] `io_utils.py` — görüntü okuma, listeleme, `group_id`
 3. [ ] `notebooks/01` — renk uzayı keşfi
 4. [ ] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [ ] `features.py` + `extract_features.py` → `features.csv`
