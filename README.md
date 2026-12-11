@@ -1,9 +1,27 @@
 # Banana Ripeness Classification — Classical Computer Vision
 
-Muz fotoğraflarından olgunluk seviyesini (`unripe` / `ripe` / `overripe`) sınıflandıran sistem.
+Muz fotoğraflarından olgunluk seviyesini (`unripe` / `semi_ripe` / `ripe` / `overripe`) sınıflandıran sistem.
 Öznitelik vektörüne kadar **yalnızca klasik görüntü işleme** (HSV segmentasyonu, renk histogramları,
 kahverengi leke analizi, GLCM, LBP) kullanılır; sınıflandırma scikit-learn ile yapılır.
 Ana deney: RGB, HSV ve Lab renk uzaylarının sınıflandırma başarısına etkisi.
+
+## Veri Seti
+
+*Banana Ripeness Detection Dataset*: açık renkli düz zeminde tek muz içeren, 256×256 boyutunda
+820 görüntü, 4 dengeli sınıf. Aynı görüntünün iki farklı sınıfta yer aldığı bir çift çıkarıldığı
+için 818 görüntü kullanılır.
+
+| Klasör | Sınıf | Görüntü |
+|---|---|---|
+| `Green` | `unripe` | 212 |
+| `Semi-ripe` | `semi_ripe` | 204 |
+| `Ripe` | `ripe` | 201 |
+| `Overripe` | `overripe` | 203 |
+
+Kaynak: BananaImageBD v2, Ferdaus vd. (2024), Mendeley Data, [10.17632/ptfscwtnyz.2](https://doi.org/10.17632/ptfscwtnyz.2), CC BY 4.0.
+
+Veri git'e eklenmez. Çalıştırmadan önce zip'teki dört klasörü `data/raw/` altına kopyalayın
+(ayrıntı: [data/README.md](data/README.md)).
 
 ## Kurulum
 
@@ -14,6 +32,9 @@ pip install -r requirements.txt
 ```
 
 ## Kullanım
+
+> Pipeline modülleri henüz iskelet hâlindedir; aşağıdaki komutlar hedeflenen arayüzdür.
+> Şu an çalışan kısım testlerdir.
 
 ```bash
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
@@ -27,7 +48,7 @@ pytest tests/
 ## Proje Yapısı
 
 - `src/` — pipeline kodu (ön işleme → segmentasyon → öznitelik → sınıflandırma)
-- `data/` — veri seti (git'e eklenmez, bkz. `data/README.md`)
+- `data/` — veri seti, öznitelik CSV'leri (git'e eklenmez)
 - `notebooks/` — keşif ve parametre ayarlama
 - `results/` — figürler, örnek maskeler, metrikler
 - `report/` — akademik rapor
