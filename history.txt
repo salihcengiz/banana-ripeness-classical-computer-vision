@@ -7,7 +7,7 @@ silinmez; bir karar değişirse yeni kayıt açılır ve eskisinin numarası yaz
 Tasarımın tamamı CLAUDE.md'de, bütün eşik ve parametreler src/config.py'dedir.
 
 
-GÜNCEL DURUM (2026-12-11)
+GÜNCEL DURUM (2026-12-13)
 -------------------------
 Hazır olanlar:
   - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
@@ -19,8 +19,11 @@ Henüz yazılmayanlar:
     öznitelik kararları bu yüzden henüz çalışan kod değildir; config'te ve dokümanlarda
     tanımlıdır. Train/test ayrımı da train.py yazılınca group_id'ye göre yapılacak.
 
+Devam eden iş:
+  - preprocess.py (Aşama 1) - Salih Cengiz, dal: feature/preprocess ([15])
+
 Sıradaki iş:
-  - preprocess.py ve segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek
+  - segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek
 
 
 KAYITLAR
@@ -126,3 +129,18 @@ KAYITLAR
           çelişme riski var. Ana yöntem (HSV + Otsu + morfoloji) için gerekli değiller.
   Yerine: Raporda yalnız S + hue kuralı ile koyu piksel koşulu eklenmiş kural ([6])
           karşılaştırılacak. Halledildi.
+
+[14] 2026-12-13 - Muzların duruş açısı ve şekil öznitelikleri
+  Bulgu : Neredeyse bütün muzlar düz çekilmiş; açı için bir düzeltme gerekmiyor.
+  Dikkat: Şekil öznitelikleri sınıflar arasında yine de farklı. Nedeni olgunluk değil,
+          muzun sapı ve biçimi olabilir (ham muzlarda sap daha uzun).
+  Yapılacak (ablation adımında):
+    - "renk + leke" ile "renk + leke + şekil" karşılaştırılır.
+    - Şekil başarıyı az artırıyorsa: olduğu gibi kalır.
+    - Çok artırıyorsa: sap/çekim etkisi sayılır. Şekil grubu çıkarılır ya da sap maskeden
+      ayrılır; raporda kısıt olarak yazılır.
+
+[15] 2026-12-13 - Aşama 1 (preprocess.py) başladı
+  Üstlenen: Salih Cengiz, dal: feature/preprocess
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. segment.py henüz
+          kimsede değil.
