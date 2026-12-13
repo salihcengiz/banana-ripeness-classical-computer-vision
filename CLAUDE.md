@@ -138,6 +138,7 @@ banana-ripeness-classical-computer-vision/
     ├── test_config.py        # Sınıf/klasör eşlemesi ve eşik aralıkları tutarlı mı
     ├── test_dataset.py       # data/raw beklenen görüntü sayılarını içeriyor mu (veri yoksa atlanır)
     ├── test_io_utils.py      # Okuma, listeleme, yakın kopya grupları
+    ├── test_preprocess.py    # Boyutlandırma, beyaz dengesi, CLAHE, adım zinciri
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
     └── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
 ```
@@ -158,8 +159,8 @@ data/raw/<klasör>/*.jpg
 ### Aşama 1 — Ön İşleme (`preprocess.py`)
 1. Sabit boyuta getirme (uzun kenar 256 px, en-boy oranı korunur). Veri seti zaten 256×256 olduğu için büyütme yapılmaz; büyütmek bilgi eklemez. Bu adım esas olarak `predict.py`'ye verilen dış görüntüler içindir.
 2. Gürültü azaltma: Median blur (k=3; 256 px'te daha büyük kernel küçük lekeleri siler) — tuz-biber gürültüsünde kenarları korur.
-3. Beyaz dengesi: Gray-world varsayımı — farklı ışık koşullarındaki renk kaymasını azaltır.
-4. Kontrast: Lab uzayında yalnızca L kanalına CLAHE — renk bilgisini bozmadan aydınlatmayı dengeler.
+3. Beyaz dengesi: **Zemin referanslı** gray-world — farklı ışık koşullarındaki renk kaymasını azaltır. Kazanç yalnızca doygunluğu düşük zemin piksellerinden (`S < WB_BG_S_MAX`, beyaz kâğıt) hesaplanır. Tüm görüntüden hesaplanan klasik gray-world, muzun sarı/yeşil rengi yüzünden zemini maviye boyuyordu ve bu etki sınıfa göre değişiyordu (history.txt [16]).
+4. Kontrast: Lab uzayında yalnızca L kanalına CLAHE — renk bilgisini bozmadan aydınlatmayı dengeler. Gölgeleri de koyulaştırdığı için açık kalıp kalmayacağı segmentasyonda V eşiğiyle birlikte ölçülerek kararlaştırılacak.
 
 ### Aşama 2 — Segmentasyon (`segment.py`)
 1. HSV'ye dönüştür; renkli muz piksellerinin doygunluğu (S) arka plandan yüksektir → S kanalına **Otsu** eşikleme, hue aralığı (yeşil–sarı–kahverengi) ile birlikte (VE).
