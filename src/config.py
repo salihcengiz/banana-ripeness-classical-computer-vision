@@ -73,7 +73,11 @@ MEDIAN_KSIZE: int = 3                # median blur kernel (tek sayı)
 CLAHE_CLIP_LIMIT: float = 2.0        # yalnızca Lab L kanalına uygulanır
 CLAHE_TILE_GRID: tuple[int, int] = (8, 8)
 USE_GRAY_WORLD: bool = True
-USE_CLAHE: bool = True
+# Gray-world kazancı yalnızca zemin piksellerinden (S < WB_BG_S_MAX: beyaz kâğıt) hesaplanır.
+# Tüm görüntüden hesaplanınca muzun sarı/yeşil pikselleri zemini maviye boyuyordu (history [16]).
+WB_BG_S_MAX: int = 40
+WB_BG_MIN_RATIO: float = 0.05        # zemin bundan azsa beyaz dengesi uygulanmaz
+USE_CLAHE: bool = True               # açık/kapalı kararı segmentasyonda verilecek (history [16])
 
 # ---------------------------------------------------------------------------
 # Aşama 2 — Segmentasyon (her deneyde HSV'de, aynı parametrelerle)

@@ -13,6 +13,7 @@ Hazır olanlar:
   - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
   - Raporun "Veri Seti" bölümü ve veri seti kaynakları
   - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
+  - Ön işleme (src/preprocess.py) ve raporun 3.1 bölümü
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller; içlerinde yalnızca açıklama var. Aşağıdaki segmentasyon ve
@@ -20,10 +21,11 @@ Henüz yazılmayanlar:
     tanımlıdır. Train/test ayrımı da train.py yazılınca group_id'ye göre yapılacak.
 
 Devam eden iş:
-  - preprocess.py (Aşama 1) - Salih Cengiz, dal: feature/preprocess ([15])
+  - Yok
 
 Sıradaki iş:
-  - segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek
+  - segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek, CLAHE kararı
+    verilecek ([16])
 
 
 KAYITLAR
@@ -144,3 +146,15 @@ KAYITLAR
   Üstlenen: Salih Cengiz, dal: feature/preprocess
   Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. segment.py henüz
           kimsede değil.
+
+[16] 2026-12-13 - Ön işleme yazıldı (src/preprocess.py)
+  Ne yapıyor: küçültme (büyütme yok) -> median blur -> beyaz dengesi -> L kanalına CLAHE.
+  Karar : Beyaz dengesi zemine göre yapılıyor (yalnızca beyaz kâğıt pikselleri, S < 40).
+  Neden : Plandaki gray-world bütün görüntüye bakınca muzun rengi yüzünden kâğıdı maviye
+          boyuyordu (siyah muzlarda boyamıyordu, yani sınıfa göre değişiyordu). Zemine göre
+          yapınca kâğıt her sınıfta nötr kalıyor.
+  Yapılacak (segment.py yazılırken):
+    - CLAHE gölgeleri koyulaştırıyor; "V < 60 ise muzdur" kuralına takılan piksel artıyor.
+    - V eşiği CLAHE'li ve CLAHE'siz ölçülür, maskelere bakılır.
+    - Gölge maskeye sızıyorsa: CLAHE kapatılır (USE_CLAHE = False) ya da V eşiği düşürülür.
+    - Sızmıyorsa: CLAHE açık kalır.
