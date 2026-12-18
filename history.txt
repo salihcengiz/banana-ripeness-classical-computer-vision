@@ -28,7 +28,7 @@ Devam eden iş:
 Sıradaki iş:
   - extract_features.py -> features.csv
   - KARAR BEKLİYOR: leke ton aralığı 5-30 -> 5-25 daraltılsın mı? ([25], Salih'in de görüşü)
-  - Train/test ayrımının sabitlenmesi ([25]); bundan sonraki eşik ayarları yalnız train'de
+  - KARAR BEKLİYOR: train/test ayrımı nasıl ve ne zaman sabitlensin? ([26], Salih'in de görüşü)
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21])
   - Kural tabanlı baseline, train.py
@@ -364,3 +364,29 @@ KAYITLAR
   Not   : Bu kayda kadarki bütün eşikler (segmentasyon ve öznitelik) tüm veri setine bakılarak
           seçildi; train/test ayrımı henüz yok. Bundan sonraki ayarlar sabitlenmiş train
           kısmında yapılmalı (CLAUDE.md Aşama 4).
+
+[26] 2026-12-18 - Öneri: train/test ayrımı şimdi sabitlenmeli (karar bekliyor, uygulanmadı)
+  Neden şimdi:
+    - CLAUDE.md Aşama 4: bütün model ve eşik ayarları yalnız train kısmında seçilir. Şimdiye
+      kadarki eşikler (segmentasyon [18], leke ve renk oranı [22]-[23]) tüm veriye bakılarak
+      seçildi. Bunlar sınıflandırma başarısına göre değil, gözle ve fiziksel gerekçeyle
+      seçildiği için kabul edilebilir; raporda böyle yazılmalı.
+    - Sıradaki kararlar sınıflara daha yakın: leke ton sınırı ([25]) tartışılırken sınıf
+      medyanlarına bakılıyor; ablation ve model seçimi de geliyor. Test görüntüleri bunları
+      etkilememeli.
+  Önerilen yöntem:
+    - Yaklaşık %80 train / %20 test, gruplu ve stratified: StratifiedGroupKFold
+      (n_splits = 5, shuffle, random_state = config.SEED) ile bir katı test seçmek. Yakın
+      kopyalar (group_id) hep aynı tarafta, sınıf oranları iki tarafta da korunur.
+    - Ayrım bir dosyaya yazılıp git'e eklenmeli (ör. splits/split.csv: path, label,
+      group_id, split). Neden: scikit-learn sürümü değişirse aynı seed farklı ayrım
+      verebilir; ekipte herkesin aynı test setini kullanmasının güvenli yolu dosya. data/
+      git'e girmediği için dosya data/ dışında durmalı.
+    - Ayrımdan sonra kontrol: semi_ripe .jpeg grubu ([24]) ve mavi zeminli kareler
+      (Green_176-186) iki tarafa dengeli düşüyor mu? Hepsi bir tarafa düşerse sonuçlar
+      yanıltıcı olur.
+    - Bundan sonra: eşik ayarı, ablation, GridSearchCV yalnız train'de (train içinde
+      5-fold StratifiedGroupKFold); test seti en sonda bir kez.
+  Tartışılacak: ayrımı kim, hangi dalda yazacak (train.py'yi yazacak kişinin kullanacağı
+          biçimde olmalı); leke ton sınırı kararı ([25]) ayrımdan önce mi sonra mı verilecek
+          (sonra verilirse yalnız train görüntülerine bakılarak).
