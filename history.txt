@@ -26,10 +26,10 @@ Henüz yazılmayanlar:
     visualize); içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - Yok
+  - Kural tabanlı baseline - Salih Cengiz, dal: feature/baseline ([35])
 
 Sıradaki iş:
-  - Kural tabanlı baseline, train.py
+  - train.py + evaluate.py
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21]),
     gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
@@ -556,3 +556,8 @@ KAYITLAR
           5 test eklendi, toplam 88 test geçiyor.
   Not   : features.csv ve maske görselleri git'e girmez (data/, results/masks gitignore'da);
           herkes kendi makinesinde aynı komutla üretir.
+
+[35] 2026-12-18 - Kural tabanlı baseline başladı
+  Üstlenen: Salih Cengiz, dal: feature/baseline
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. train.py henüz kimsede
+          değil.
