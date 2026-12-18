@@ -109,6 +109,8 @@ banana-ripeness-classical-computer-vision/
 │   │                         #   texture/shape → GLCM, LBP, şekil (ek öznitelikler)
 │   ├── extract_features.py   # Tüm veri seti için 1→2→3'ü çalıştırır, features.csv üretir
 │   │                         #   (3 renk uzayının öznitelikleri aynı CSV'de, önekle ayrılmış)
+│   ├── baseline.py           # AŞAMA 4.1: kural tabanlı baseline (leke → yeşil → ton eşikleri),
+│   │                         #   eşikler yalnız train'den; train içinde gruplu 5-kat CV
 │   ├── train.py              # AŞAMA 4: CSV'yi okur, birden çok sınıflandırıcıyı eğitir/karşılaştırır
 │   │                         #   --feature-set rgb|hsv|lab|hsv+lab|all ile öznitelik grubu seçilir
 │   ├── compare_color_spaces.py  # AŞAMA 5: RGB vs HSV vs Lab deneyi (ana derinlik deneyi)
@@ -145,7 +147,8 @@ banana-ripeness-classical-computer-vision/
     ├── test_preprocess.py    # Boyutlandırma, beyaz dengesi, CLAHE, adım zinciri
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
     ├── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
-    └── test_extract_features.py  # features.csv: sütun sırası, split.csv ile eşleşme, örnek maskeler
+    ├── test_extract_features.py  # features.csv: sütun sırası, split.csv ile eşleşme, örnek maskeler
+    └── test_baseline.py      # Eşik seçimi, kural sırası, gruplu CV, yalnız train kullanımı
 ```
 
 ### Veri akışı
@@ -274,6 +277,9 @@ python -m src.io_utils
 # Öznitelik çıkarma (tüm veri seti)
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
 
+# Kural tabanlı baseline (yalnız train, gruplu 5-kat CV)
+python -m src.baseline --features data/features/features.csv --out results/
+
 # Eğitim + model karşılaştırma (öznitelik seti seçilebilir)
 python -m src.train --features data/features/features.csv --feature-set all --out models/
 
@@ -339,7 +345,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 3. [x] `notebooks/01` — renk uzayı keşfi
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [x] `features.py` + `extract_features.py` → `features.csv`
-6. [ ] Kural tabanlı baseline
+6. [x] Kural tabanlı baseline (`baseline.py`; test skoru en sonda, modellerle birlikte)
 7. [ ] `train.py` + `evaluate.py` → model karşılaştırması
 8. [ ] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi
 9. [ ] Ablation + öznitelik önemi
