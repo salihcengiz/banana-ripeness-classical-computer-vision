@@ -25,12 +25,12 @@ Henüz yazılmayanlar:
     açıklama var.
 
 Devam eden iş:
-  - Yok
+  - extract_features.py -> features.csv - Salih Cengiz, dal: feature/extract-features ([34])
 
 Sıradaki iş:
-  - extract_features.py -> features.csv
   - Açık sorunlar: mavi zeminli kareler,
-    solidity'nin sap/kıvrım etkisi ([21])
+    solidity'nin sap/kıvrım etkisi ([21]),
+    gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
   - Kural tabanlı baseline, train.py
 
 
@@ -524,3 +524,18 @@ KAYITLAR
   Not   : Rapor 3.4, CLAUDE.md (leke tanımı, medyan tablosu), notebooks/03 (bölüm 6 metni,
           yeni bölüm 11; eski kural artık sabit 30 ile karşılaştırılıyor) güncellendi.
           3 test eklendi, toplam 83 test geçiyor.
+
+[33] 2026-12-18 - Açık sorun: gölgeli kenar hâlâ leke sayılıyor (çözülmesi gerekiyor)
+  Sorun : Bazı muzlarda gölgede kalan kenar şeridi leke sayılıyor (ör. Semi_ripe_7 0,27,
+          Semi_ripe_178 0,09, Green_150 0,13, Green_212). [23]'teki doygunluk koşulları
+          gölgenin çoğunu eledi ama bu şeridi elemiyor. Ton sınırıyla ilgisi yok ([32]).
+  Etki  : Leke oranı ham ve yarı olgun muzlarda yapay olarak yükseliyor; semi_ripe-ripe
+          ayrımını etkileyebilir.
+  Yapılacak: Neden ölçülecek (şeritteki piksellerin H, S, V değerleri gerçek lekeden nasıl
+          ayrılıyor) ve klasik bir çözüm denenecek. Ölçüm ve eşik seçimi yalnız train
+          görüntüleriyle yapılmalı.
+
+[34] 2026-12-18 - extract_features.py (features.csv) başladı
+  Üstlenen: Salih Cengiz, dal: feature/extract-features
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. Sıradaki baseline ve
+          train.py henüz kimsede değil.
