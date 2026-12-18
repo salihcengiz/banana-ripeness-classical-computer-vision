@@ -1,0 +1,183 @@
+"""features.py testleri: sabit vektör uzunluğu, NaN yok, maske dışı piksellerden bağımsızlık
+ve tek tek özniteliklerin bilinen sahnelerdeki değerleri."""
+
+import cv2
+import numpy as np
+import pytest
+
+from src import config
+from src.features import (_circular_mean_std, color_features, color_ratio_features,
+                          extract_all, glcm_features, lbp_features, shape_features,
+                          spot_features, spot_mask)
+
+SIZE = 128
+
+
+def _hsv_color(h: int, s: int, v: int) -> tuple[int, int, int]:
+    """Tek bir HSV rengini (OpenCV ölçeği) BGR'ye çevirir."""
+    return tuple(int(c) for c in cv2.cvtColor(np.uint8([[[h, s, v]]]), cv2.COLOR_HSV2BGR)[0, 0])
+
+
+def _banana(color: tuple[int, int, int] = _hsv_color(25, 200, 200)) -> tuple[np.ndarray, np.ndarray]:
+    """Gri zemin üzerinde düz renkli yatay bir elips ve maskesi."""
+    image = np.full((SIZE, SIZE, 3), 220, dtype=np.uint8)
+    mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+    cv2.ellipse(mask, (SIZE // 2, SIZE // 2), (50, 18), 0, 0, 360, 1, -1)
+    image[mask > 0] = color
+    return image, mask
+
+
+def _noisy_banana(seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    image, mask = _banana()
+    noise = np.random.default_rng(seed).integers(-30, 31, image.shape)
+    return np.clip(image.astype(int) + noise, 0, 255).astype(np.uint8), mask
+
+
+# --- tüm vektör ---
+
+def test_vector_has_fixed_length_and_no_nan() -> None:
+    empty = np.zeros((SIZE, SIZE), dtype=np.uint8)
+    single = empty.copy()
+    single[5, 5] = 1
+    vectors = [extract_all(*_noisy_banana()), extract_all(*_banana()),
+               extract_all(_banana()[0], empty), extract_all(_banana()[0], single)]
+    assert len({tuple(v) for v in vectors}) == 1               # aynı sütunlar, aynı sırada
+    for vector in vectors:
+        assert np.isfinite(list(vector.values())).all()
+
+
+def test_empty_mask_gives_zeros() -> None:
+    vector = extract_all(_banana()[0], np.zeros((SIZE, SIZE), dtype=np.uint8))
+    assert not any(vector.values())
+
+
+def test_column_prefixes_match_config() -> None:
+    prefixes = tuple(p for group in config.FEATURE_PREFIXES.values() for p in group)
+    assert all(name.startswith(prefixes) for name in extract_all(*_banana()))
+
+
+def test_background_does_not_change_features() -> None:
+    image, mask = _noisy_banana()
+    other = image.copy()
+    other[mask == 0] = (30, 200, 90)                            # zemini tamamen değiştir
+    assert extract_all(image, mask) == extract_all(other, mask)
+
+
+def test_mask_shape_mismatch_raises() -> None:
+    with pytest.raises(ValueError):
+        extract_all(_banana()[0], np.ones((SIZE, SIZE + 1), dtype=np.uint8))
+
+
+# --- renk öznitelikleri ---
+
+@pytest.mark.parametrize("space", config.COLOR_SPACES)
+def test_color_template_is_same_for_every_space(space: str) -> None:
+    features = color_features(*_noisy_banana(), space)
+    assert len(features) == 3 * (3 + config.HIST_BINS) == 57
+    assert all(name.startswith(f"{space}_") for name in features)
+    for channel in {name.split("_")[1] for name in features}:
+        hist = [v for k, v in features.items() if k.startswith(f"{space}_{channel}_hist")]
+        assert sum(hist) == pytest.approx(1.0)
+
+
+def test_hue_mean_is_circular() -> None:
+    mean, std = _circular_mean_std(np.array([2, 178]), period=180)
+    assert min(mean, 180 - mean) == pytest.approx(0, abs=1e-9)  # doğrusal ortalama 90 olurdu
+    assert std == pytest.approx(2, rel=0.01)
+    assert _circular_mean_std(np.array([40, 40, 40]), period=180) == pytest.approx((40, 0), abs=1e-5)
+
+
+def test_hue_mean_of_flat_banana() -> None:
+    features = color_features(*_banana(_hsv_color(30, 220, 200)), "hsv")
+    assert features["hsv_h_mean"] == pytest.approx(30, abs=1)
+    assert features["hsv_h_std"] == pytest.approx(0, abs=1e-6)
+
+
+# --- leke ve renk oranları ---
+
+def test_spot_features_count_and_ratio() -> None:
+    image, mask = _banana(_hsv_color(25, 200, 220))            # leke olmayan sarı muz
+    assert spot_features(image, mask)["spot_ratio"] == 0
+    for x in (40, 64, 88):                                      # üç siyah leke, 5×5
+        image[62:67, x - 2:x + 3] = 20
+    image[50, 64] = 20                                          # tek piksel: gürültü
+    features = spot_features(image, mask)
+    area = mask.sum()
+    assert features["spot_count"] == 3
+    assert features["spot_ratio"] == pytest.approx(75 / area)
+    assert features["spot_mean_size"] == pytest.approx(25 / area)
+
+
+def test_shadow_is_not_a_spot() -> None:
+    # Gölge yalnızca V'yi düşürür: tonu ve doygunluğu aynı kalan koyu sarı / koyu yeşil yarı.
+    for h, s, v_lit, v_shadow in ((25, 235, 200, 100), (36, 240, 100, 45)):
+        image, mask = _banana(_hsv_color(h, s, v_lit))
+        image[SIZE // 2:][mask[SIZE // 2:] > 0] = _hsv_color(h, s, v_shadow)
+        assert not spot_mask(image, mask).any()
+
+
+def test_brown_and_black_spots_are_found() -> None:
+    image, mask = _banana(_hsv_color(25, 235, 200))
+    image[60:68, 30:40] = _hsv_color(17, 150, 100)              # soluk kahverengi leke
+    image[60:68, 80:90] = _hsv_color(40, 60, 30)                # siyahlaşmış bölge (ton anlamsız)
+    spots = spot_mask(image, mask)
+    assert spots[60:68, 30:40].all() and spots[60:68, 80:90].all()
+    assert spots.sum() == 160
+
+
+def test_spots_outside_mask_are_ignored() -> None:
+    image, mask = _banana(_hsv_color(25, 200, 220))
+    image[:10, :10] = 20                                        # zeminde koyu leke
+    assert not spot_mask(image, mask).any()
+
+
+def test_color_ratios() -> None:
+    green = color_ratio_features(*_banana(_hsv_color(60, 200, 180)))
+    yellow = color_ratio_features(*_banana(_hsv_color(28, 200, 220)))
+    pale = color_ratio_features(*_banana(_hsv_color(60, 20, 220)))  # doygunluk düşük
+    dark = color_ratio_features(*_banana(_hsv_color(60, 200, 10)))  # neredeyse siyah
+    assert green == {"ratio_green": 1.0, "ratio_yellow": 0.0}
+    assert yellow == {"ratio_green": 0.0, "ratio_yellow": 1.0}
+    assert pale == {"ratio_green": 0.0, "ratio_yellow": 0.0}
+    assert dark == {"ratio_green": 0.0, "ratio_yellow": 0.0}
+
+
+# --- doku ---
+
+def test_glcm_flat_vs_textured() -> None:
+    flat = glcm_features(*_banana())
+    textured = glcm_features(*_noisy_banana())
+    for d in config.GLCM_DISTANCES:
+        assert flat[f"glcm_contrast_d{d}"] == 0
+        assert flat[f"glcm_energy_d{d}"] == pytest.approx(1)
+        assert textured[f"glcm_contrast_d{d}"] > 0
+
+
+def test_lbp_histogram_sums_to_one() -> None:
+    features = lbp_features(*_noisy_banana())
+    assert len(features) == config.LBP_P + 2
+    assert sum(features.values()) == pytest.approx(1.0)
+
+
+# --- şekil ---
+
+def test_shape_of_ellipse_and_rectangle() -> None:
+    ellipse = shape_features(*_banana())
+    assert ellipse["shape_extent"] == pytest.approx(np.pi / 4, abs=0.03)
+    assert ellipse["shape_eccentricity"] == pytest.approx(np.sqrt(1 - (18 / 50) ** 2), abs=0.02)
+    assert ellipse["shape_solidity"] > 0.97
+
+    mask = np.zeros((SIZE, SIZE), dtype=np.uint8)
+    mask[40:80, 20:100] = 1
+    rect = shape_features(_banana()[0], mask)
+    assert rect["shape_extent"] == pytest.approx(1)
+    assert rect["shape_solidity"] == pytest.approx(1)
+
+
+def test_shape_is_scale_invariant() -> None:
+    small = shape_features(*_banana())
+    image, mask = _banana()
+    big = shape_features(cv2.resize(image, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST),
+                         cv2.resize(mask, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))
+    for name in small:
+        assert big[name] == pytest.approx(small[name], abs=0.02)

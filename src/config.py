@@ -107,13 +107,24 @@ HIST_BINS: int = 16                  # kanal başına; 3 × (3 istatistik + 16) 
 # Kahverengi leke (HSV, OpenCV ölçeği) — notebook 02'de veriyle ayarlanır
 SPOT_HUE_RANGE: tuple[int, int] = (5, 30)
 SPOT_V_MAX: int = 120                # düşük–orta parlaklık
-SPOT_DARK_V_MAX: int = 60            # çok koyu leke (hue'dan bağımsız)
+# Gölge rengi değiştirmez, yalnızca V'yi düşürür: gölgedeki sarı kabuk S ≈ 230–240 kalır,
+# kahverengi leke daha soluktur (S ≈ 140–160). Bu sınır olmadan muzun gölgeli tarafı leke
+# sayılıyordu (history [23], notebook 03).
+SPOT_S_MAX: int = 210
+SPOT_DARK_V_MAX: int = 60            # çok koyu leke
+# Koyu piksel, tonu leke aralığının üstündeyse (yeşil) ve doygunsa gölgedeki yeşil kabuktur,
+# leke değil. Siyahlaşmış bölgelerin doygunluğu düşüktür (V < 60'ta overripe S medyanı 78).
+SPOT_DARK_GREEN_S_MIN: int = 120
 SPOT_MIN_AREA: int = 3               # px; bundan küçük bileşenler gürültü
 
 # Renk oranları (HSV)
 GREEN_HUE_RANGE: tuple[int, int] = (35, 85)
 YELLOW_HUE_RANGE: tuple[int, int] = (20, 35)
 COLOR_RATIO_S_MIN: int = 50          # düşük doygunluklu pikseller sayılmaz
+# Çok koyu piksellerin tonu anlamsızdır: siyah muzlarda V ≈ 7–8 olan pikseller yeşil sayılıyordu
+# (overripe'ta yeşil oranı > 0,2 olan 60 görüntü). 40 bunların hepsini eler; 60–80 gerçek koyu
+# yeşili de kesmeye başlıyor (unripe yeşil oranı medyanı 0,88 → 0,78 / 0,59) (history [22]).
+COLOR_RATIO_V_MIN: int = 40
 
 # GLCM
 GLCM_DISTANCES: tuple[int, ...] = (1, 3)

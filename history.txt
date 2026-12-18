@@ -15,17 +15,23 @@ Hazır olanlar:
   - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
   - Ön işleme (src/preprocess.py) ve raporun 3.1 bölümü
   - Segmentasyon (src/segment.py), raporun 3.3 bölümü ve ölçüm notebook'u (notebooks/02)
+  - Öznitelik çıkarma (src/features.py, src/color_spaces.py), raporun 3.4–3.5 bölümleri ve
+    analiz notebook'u (notebooks/03) ([20], [21])
 
 Henüz yazılmayanlar:
-  - src/ altındaki diğer modüller; içlerinde yalnızca açıklama var. Aşağıdaki segmentasyon ve
-    öznitelik kararları bu yüzden henüz çalışan kod değildir; config'te ve dokümanlarda
-    tanımlıdır. Train/test ayrımı da train.py yazılınca group_id'ye göre yapılacak.
+  - src/ altındaki diğer modüller (extract_features, train, evaluate, ...); içlerinde yalnızca
+    açıklama var. Train/test ayrımı train.py yazılınca group_id'ye göre yapılacak.
 
 Devam eden iş:
   - Yok
 
 Sıradaki iş:
-  - features.py + extract_features.py (Aşama 3)
+  - extract_features.py -> features.csv
+  - KARAR BEKLİYOR: leke ton aralığı 5-30 -> 5-25 daraltılsın mı? ([25], Salih'in de görüşü)
+  - KARAR BEKLİYOR: train/test ayrımı nasıl ve ne zaman sabitlensin? ([26], Salih'in de görüşü)
+  - Açık sorunlar: mavi zeminli kareler,
+    solidity'nin sap/kıvrım etkisi ([21])
+  - Kural tabanlı baseline, train.py
 
 
 KAYITLAR
@@ -189,3 +195,198 @@ KAYITLAR
   Yapılacak:
     - Leke öznitelikleri yazılırken küflü bölge sorunu tekrar kontrol edilir; sık çıkarsa
       koyu piksel koşulu gri-düşük S pikselleri de kapsayacak şekilde genişletilir.
+
+[19] 2026-12-18 - Aşama 3 (features.py) başladı
+  Üstlenen: Buse Koca, dal: feature/features
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. features.py maskeyi girdi
+          olarak aldığı için segment.py'yi beklemeden yazılıyor; testler sentetik maskelerle.
+          extract_features.py segment.py bitince yazılacak.
+
+[20] 2026-12-18 - Öznitelik çıkarma yazıldı (src/features.py, src/color_spaces.py)
+  Ne yapıyor: maske içinden 199 öznitelik çıkarır. Üç renk uzayının her biri 57 (aynı
+          şablon), sabit öznitelikler 28: leke 3, renk oranı 2, GLCM 10, LBP 10, şekil 3.
+          Boş maskede hepsi 0 olur, NaN çıkmaz. Rapor 3.4 ve 3.5 bölümleri yazıldı.
+  Kararlar:
+    - Ton ortalaması ve std'si dairesel; medyan doğrusal (muz tonları 0/179 sınırından uzak).
+    - Eşik aralıkları yarı açık (alt <= x < üst). Neden: yeşil (35-85) ile sarı (20-35)
+      aralıkları 35'te kesişiyordu; bir piksel iki orana birden sayılıyordu.
+    - GLCM'de maske dışı piksellere ayrı bir gri düzey verilip matristen atılıyor; yalnızca
+      iki pikseli de muzda olan çiftler sayılıyor. İki mesafe (1, 3) ayrı tutuluyor, dört
+      açının ortalaması alınıyor -> 5 özellik x 2 mesafe = 10.
+    - LBP histogramı maskenin 1 piksel aşındırılmış halinden alınıyor (sınır pikselleri
+      zemini görüp kenarı kodlamasın).
+    - Leke oranı, SPOT_MIN_AREA'dan küçük bileşenler atıldıktan sonra hesaplanıyor.
+  Ölçüm : Gerçek maskelerle (segment.banana_mask, [18]) ve güncel ön işlemeyle (CLAHE kapalı),
+          818 görüntü; boş maske ve NaN yok. Sınıf medyanları:
+                         unripe  semi_ripe  ripe   overripe
+          ortalama ton    39,6     26,4     22,1    19,2
+          leke oranı      0,08     0,26     0,19    0,92
+          yeşil oranı     0,88     0,05     0,00    0,01
+          sarı oranı      0,10     0,91     0,87    0,25
+          solidity        0,74     0,79     0,94    0,89
+  Not   : İlk ölçüm, segment.py gelmeden geçici bir maskeyle ve CLAHE açıkken yapılmıştı. Leke
+          oranı orada 0,13 / 0,33 / 0,31 / 0,77 çıkmıştı. CLAHE kapanınca [9]'daki değerlere
+          birebir döndü; farkın nedeni CLAHE imiş (gölgeleri koyulaştırıp leke saydırıyordu,
+          siyah bölgelerin bir kısmını da V < 60'ın üstüne çıkarıyordu). [18]'deki CLAHE
+          kararını destekliyor.
+  Yorum : - Ton olgunlukla düzenli azalıyor, [9] ile aynı.
+          - Leke oranı overripe'ı net ayırıyor, ama semi_ripe > ripe ve unripe'ta bile 0,08
+            (üst çeyrek 0,21). Örnek görüntülerde muzun gölgede kalan tarafı leke sayılıyor:
+            sarı muzun tonu (22-26) leke ton aralığında (5-30), onu lekeden ayıran tek şey
+            V < 120. Leke eşikleri gölgeye karşı düzeltilmeli (ör. muzun kendi parlaklığına
+            göre göreli eşik).
+          - Solidity'deki fark (unripe 0,74, ripe 0,94) [14]'teki sap/biçim etkisini
+            destekliyor; örneklerde uzun sap ve kıvrık hilal biçimi değeri düşürüyor.
+            Ablation adımında bakılacak.
+
+[21] 2026-12-18 - Öznitelik analizi notebook'u (notebooks/03_feature_analysis.ipynb)
+  Ne yapıyor: [20]'deki ölçümleri tüm veri setinde yeniden üretir (vektör kontrolü, sınıf
+          medyanları ve kutu grafikleri, dairesel/doğrusal ton, CLAHE'nin leke oranına etkisi,
+          leke haritaları, solidity uç örnekleri, sabit öznitelik korelasyonu). Görseller
+          results/figures/ altına kaydedilir.
+  Bulgu 1: Dairesel ortalama overripe'ta gerçekten fark yaratıyor. Doğrusal ile fark sınıf
+          medyanında: unripe/semi_ripe/ripe <= 0,06, overripe 2,1 (en çok 29,8; ör.
+          Overripe_194 doğrusal 40,4, dairesel 10,6). Neden: siyah bölgelerde tonu kırmızı
+          ucuna (H >= 150) düşen pikseller (muzun en çok %10'u). Rapor 3.4 düzeltildi ("fark
+          küçük" beklentisi overripe için tutmadı). Medyan doğrusal kalabilir: %10'a duyarlı
+          değil. Overripe'ta ortalama ton 10-71 arasında dağılıyor; ton orada güvenilmez.
+  Bulgu 2: GLCM'nin iki mesafesi (1 ve 3) neredeyse aynı: aynı özelliğin iki mesafedeki
+          korelasyonu |r| = 0,97-0,998. |r| > 0,95 olan 12 çiftin hepsi GLCM içinde.
+          Şimdilik değiştirilmedi; öznitelik seçimi / ablation adımında bakılacak.
+  Bulgu 3: Solidity uç örnekleri [14]'ü doğruluyor: en düşük değerler (0,56-0,66) her sınıfta
+          uzun, kıvrık sap veya hilal biçimli muz; en yüksekler (0,98) sapsız, tombul ya da küçük
+          muzlar. ripe'ın yüksek solidity'si kısmen sapın kadraja girmemesinden geliyor.
+  Bulgu 4: Leke oranı çeyrekleri (25/50/75): unripe 0,03/0,08/0,21, semi_ripe 0,17/0,26/0,38,
+          ripe 0,13/0,19/0,26, overripe 0,71/0,92/0,98. unripe'ın en yüksek leke oranlı 8
+          görüntüsünde (0,40-0,63) leke sayılan yer muzun gölgeli yarısı ve koyu yeşil
+          bölgeler ([20]). 8'in 3'ü mavi zeminli kare (Green_177, 182, 184; [18]): orada
+          beyaz dengesi uygulanmıyor. Leke eşikleri düzeltilirken bu kareler ayrıca
+          kontrol edilmeli.
+
+[22] 2026-12-18 - Renk oranlarına parlaklık alt sınırı (COLOR_RATIO_V_MIN = 40)
+  Bulgu : Overripe'ta 203 görüntünün 60'ında yeşil oranı > 0,2 (en çok 0,67, Overripe_5).
+          Bu "yeşil" piksellerin V medyanı 7-8: neredeyse siyah pikseller, tonları anlamsız
+          ve rastgele yeşil aralığına düşüyor. Kuralda yalnız S >= 50 şartı vardı.
+  Karar : Yeşil ve sarı oranında piksel ayrıca V >= 40 olmalı (config.COLOR_RATIO_V_MIN).
+          Payda yine bütün muz pikselleri.
+  Ölçüm : V alt sınırı 0 / 40 / 60 / 80 için:
+            overripe'ta yeşil oranı > 0,2 olan görüntü : 60 / 0 / 0 / 0
+            unripe yeşil oranı medyanı                 : 0,88 / 0,84 / 0,78 / 0,59
+            overripe sarı oranı medyanı                : 0,25 / 0,19 / 0,13 / 0,09
+  Neden 40: Hatalı görüntülerin hepsini eleyen en küçük denenen değer; 60-80 gerçek koyu
+          yeşili de kesiyor. [20]'deki tablonun renk oranı satırları bu değişiklikten önceki
+          değerlerdir; güncel değerler notebooks/03 bölüm 2-3'te.
+  Not   : Rapor 3.4 güncellendi, test eklendi (neredeyse siyah yeşil muz -> oran 0).
+
+[23] 2026-12-18 - Leke kuralına doygunluk koşulları (gölge leke sayılmasın)
+  Bulgu : Eski kural (5 <= H < 30 ve V < 120) veya V < 60, muzun gölgeli tarafını leke
+          sayıyordu. Gölgeli örneklerde leke oranı 0,46-0,63 çıkıyordu. Ham muzların üst
+          çeyreği 0,21, en yükseği 0,63 idi.
+  Neden : Sarı kabuğun tonu (H 22-28) kahverengi aralıkta; gölgede V < 120'ye inince leke
+          sayılıyor. Gölgedeki yeşil kabuk V < 60'a iniyor. Piksel ölçümü: gölge H ve S'yi
+          korur (Semi_ripe_178 gölge H 27 / S 236, aydınlık H 28 / S 240), gerçek leke
+          soluklaşır (Ripe_114 S 161 / 193, Overripe_116 S 144 / 190). Koyu yeşil gölge doygun
+          (S 195-244), siyahlaşmış bölge soluk (V < 60'ta overripe S medyanı 78).
+  Karar : kahverengi = 5 <= H < 30, V < 120 VE S < 210 (SPOT_S_MAX)
+          koyu       = V < 60 VE (H >= 30 ve S >= 120) DEĞİL (SPOT_DARK_GREEN_S_MIN)
+  Denenip bırakılanlar (ölçüm, 5 gölgeli + 5 lekeli seçilmiş görüntü; leke oranı ortalaması):
+            eski kural                        gölge 0,51  leke 0,46  overripe medyan 0,92
+            muzun kendi S'sine göreli eşik    gölge 0,12-0,20  leke 0,13-0,26  overripe 0,37-0,58
+            yerel kontrast (black-hat)        gölge 0,09-0,14  leke 0,15-0,29  overripe 0,19-0,37
+            seçilen (S < 210, koyu yeşil hariç) gölge 0,08  leke 0,44  overripe 0,85
+          Göreli eşik ve black-hat tamamen kararmış muzda çöküyor (referans renk de siyah,
+          geniş siyah bölge yerel olarak koyu değil).
+  Sonuç : Sınıf medyanları (üst çeyrek), eski -> yeni:
+            unripe 0,08 (0,21) -> 0,05 (0,08)    semi_ripe 0,26 (0,38) -> 0,16 (0,23)
+            ripe   0,19 (0,26) -> 0,13 (0,20)    overripe  0,92 (0,98) -> 0,85 (0,94)
+          semi_ripe > ripe sırası kaldı. Görsellerde semi_ripe muzlarda gerçek kahverengi
+          izler var (ör. Semi_ripe_203); bu, gölge hatası değil veri setinin özelliği olabilir.
+  Dikkat: Eşikler seçilmiş görüntülere gözle bakarak seçildi, sınıflandırma başarısına göre
+          ayarlanmadı (train/test ayrımı henüz yok). Bundan sonra test başarısına bakarak
+          değiştirilmemeli. Kalan yanlış pozitif: bazı muzlarda gölgeli kenar boyunca ince bir
+          şerit (ör. Semi_ripe_178 0,09, Green_150 0,13).
+  Not   : Rapor 3.4, CLAUDE.md leke tanımı, notebooks/03 bölüm 6 güncellendi; iki test eklendi
+          (gölge leke değil; soluk kahverengi ve siyah leke bulunur).
+
+[24] 2026-12-18 - Küflü bölgeler ([18] Kısıt) ölçüldü; yeni sorun: semi_ripe .jpeg grubu
+  Ölçüm 1 (küf): Maskenin 21 px closing ile kapanan çentiklerinde soluk (S < 60) ve zeminden
+          koyu piksel (küf adayı) / muz alanı: overripe'ta medyan 0,002, en çok 0,029.
+          Gözle doğrulanan küf kesiği: Overripe_202, Overripe_203. Overripe_179'da küf değil,
+          soluk koyu-gri bir kabuk şeridi maskeden düşüyor (aynı neden: ne renkli ne koyu).
+          Düşen bölgeler maskeye eklenince leke oranı en çok 0,011 değişiyor (Overripe_202).
+  Ölçüm 2: Dışbükey zarf içinde, maskeye bitişik, soluk ve orta-koyu alan / muz alanı ile
+          bakılınca en büyük örneklerin (0,13-0,28; Ripe_75, Semi_ripe_155, ...) hepsi gözle
+          gölge çıktı; maskede olmamaları doğru.
+  Karar : segment.py değiştirilmedi. Küf seyrek, etkisi küçük; gri/soluk pikselleri maskeye
+          alan bir kural gölgeyi de alır ([18]'deki CLAHE gölge sızıntısı gibi). Rapor 3.3
+          "Sınırlılıklar"a ölçüm eklendi.
+  Yeni sorun: Leke oranı 0,4'ü geçen 30 overripe dışı görüntünün 23'ü semi_ripe sınıfındaki
+          .jpeg uzantılı 33 görüntüden (ayrı bir çekim oturumu; uzantı yalnız bu sınıfta var).
+          Bu grup daha loş: zemin V medyanı 182 (diğer gruplar 190-210), muz V 116, S 143.
+          Leke oranı medyanı 0,50 (semi_ripe .jpg 0,14, .JPG 0,13). Gözle: muzlar kahverengi
+          değil, loş ışıkta yeşilimsi sarı. Neden: leke kuralındaki V < 120 mutlak; muzun
+          tamamı altında kalıyor, tonu (27-28) leke aralığında, S < 210. Çekim yanlılığı
+          olarak da önemli: model "loş .jpeg -> semi_ripe" öğrenebilir. Çözüm seçenekleri
+          açık (ekip kararı gerekiyor): ön işlemede zemine göre parlaklık normalizasyonu,
+          leke V eşiğini zemin parlaklığına göre ölçeklemek veya leke ton aralığını daraltmak.
+
+[25] 2026-12-18 - semi_ripe .jpeg grubu: çözüm seçenekleri ölçüldü, karar bekliyor
+  Sorun ([24]): semi_ripe'taki 33 .jpeg görüntüde (ayrı, daha loş çekim oturumu) leke oranı
+          medyanı 0,50; muzun neredeyse tamamı leke sayılıyor. Leke > 0,4 olan 30 overripe dışı
+          görüntünün 23'ü bu grupta. Muzlar kahverengi değil, loş ışıkta yeşilimsi sarı; tonları
+          (27-28) leke aralığında (5-30), V < 120, S < 210.
+  Seçenek 1 - leke V eşiklerini zemin parlaklığına göre ölçeklemek (zemin = maske dışı,
+          S < 40; referans = veri seti medyanı 196). DENENDİ, YETMEDİ:
+            .jpeg grubu leke medyanı 0,50 -> 0,37; leke > 0,4 olan 30 -> 27.
+          Neden: grubun zemini yalnız %7 loş (V 182), muzu ise %17 koyu ve daha soluk (V 116,
+          S 143; diğer semi_ripe V 140, S 192). Fark ışık değil; kamera işleme ya da muzun
+          kendisi. Koda eklenmedi.
+  Seçenek 2 - ön işlemede bütün görüntüyü zemine göre parlaklık normalleştirmek. Ölçülmedi.
+          Seçenek 1 yetmediği için o da yetmez; ayrıca segmentasyon eşiklerini (V < 60)
+          değiştirir ve Aşama 5 aydınlatma dayanıklılığı deneyini anlamsızlaştırır (deneyin
+          değiştirdiği parlaklığı geri alır).
+  Seçenek 3 - leke ton aralığını daraltmak (5 <= H < üst). Ölçüm (leke oranı):
+            üst sınır                30     27     26     25     24     22
+            semi_ripe .jpeg medyan   0,50   0,30   0,21   0,16   0,11   0,05
+            > 0,4 (overripe hariç)   30     11     6      5      3      3
+            gölgeli 5 örnek          0,08   0,08   0,08   0,08   0,08   0,08
+            gerçek lekeli 5 örnek    0,44   0,43   0,42   0,41   0,40   0,38
+            Semi_ripe_203            0,38   0,32   0,29   0,26   0,23   0,19
+            sınıf medyanı (u/s/r/o)  30: 0,05/0,16/0,13/0,85   25: 0,03/0,09/0,12/0,85
+          Gerekçe: gerçek leke pikselleri çoğunlukla H 11-22, sağlıklı sarı kabuk 22-28; 30
+          sarı kabuğun çoğunu kapsıyor. Bedel: lekesi sarıya yakın tonlu muzlar (Semi_ripe_203)
+          lekenin bir kısmını kaybediyor.
+  Öneri : 25. Henüz uygulanmadı; ekip kararı bekleniyor.
+  Dikkat: 25 ile semi_ripe leke oranı ripe'ın altına iniyor (0,09 / 0,12). Eşik bu sıraya göre
+          seçilmedi, ama sınıf ayrımını etkilediği için raporda yazılmalı. Ayrıca "loş .jpeg ->
+          semi_ripe" çekim yanlılığı leke dışındaki özniteliklerde de (renk istatistikleri)
+          sürüyor; raporun Veri Seti kısıtlarına eklenmeli.
+  Not   : Bu kayda kadarki bütün eşikler (segmentasyon ve öznitelik) tüm veri setine bakılarak
+          seçildi; train/test ayrımı henüz yok. Bundan sonraki ayarlar sabitlenmiş train
+          kısmında yapılmalı (CLAUDE.md Aşama 4).
+
+[26] 2026-12-18 - Öneri: train/test ayrımı şimdi sabitlenmeli (karar bekliyor, uygulanmadı)
+  Neden şimdi:
+    - CLAUDE.md Aşama 4: bütün model ve eşik ayarları yalnız train kısmında seçilir. Şimdiye
+      kadarki eşikler (segmentasyon [18], leke ve renk oranı [22]-[23]) tüm veriye bakılarak
+      seçildi. Bunlar sınıflandırma başarısına göre değil, gözle ve fiziksel gerekçeyle
+      seçildiği için kabul edilebilir; raporda böyle yazılmalı.
+    - Sıradaki kararlar sınıflara daha yakın: leke ton sınırı ([25]) tartışılırken sınıf
+      medyanlarına bakılıyor; ablation ve model seçimi de geliyor. Test görüntüleri bunları
+      etkilememeli.
+  Önerilen yöntem:
+    - Yaklaşık %80 train / %20 test, gruplu ve stratified: StratifiedGroupKFold
+      (n_splits = 5, shuffle, random_state = config.SEED) ile bir katı test seçmek. Yakın
+      kopyalar (group_id) hep aynı tarafta, sınıf oranları iki tarafta da korunur.
+    - Ayrım bir dosyaya yazılıp git'e eklenmeli (ör. splits/split.csv: path, label,
+      group_id, split). Neden: scikit-learn sürümü değişirse aynı seed farklı ayrım
+      verebilir; ekipte herkesin aynı test setini kullanmasının güvenli yolu dosya. data/
+      git'e girmediği için dosya data/ dışında durmalı.
+    - Ayrımdan sonra kontrol: semi_ripe .jpeg grubu ([24]) ve mavi zeminli kareler
+      (Green_176-186) iki tarafa dengeli düşüyor mu? Hepsi bir tarafa düşerse sonuçlar
+      yanıltıcı olur.
+    - Bundan sonra: eşik ayarı, ablation, GridSearchCV yalnız train'de (train içinde
+      5-fold StratifiedGroupKFold); test seti en sonda bir kez.
+  Tartışılacak: ayrımı kim, hangi dalda yazacak (train.py'yi yazacak kişinin kullanacağı
+          biçimde olmalı); leke ton sınırı kararı ([25]) ayrımdan önce mi sonra mı verilecek
+          (sonra verilirse yalnız train görüntülerine bakılarak).

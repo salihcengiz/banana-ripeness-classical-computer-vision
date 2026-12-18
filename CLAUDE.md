@@ -199,7 +199,7 @@ Dikkat: Hue döngüsel bir değişkendir (0 ve 179 komşudur). Ortalama ton içi
 | Doku (LBP) | Uniform LBP histogramı (P=8, R=1 → 10 bin) | Yerel doku desenleri |
 | Şekil | Solidity, eccentricity, extent (maske alanı / sınırlayıcı kutu alanı) | Deformasyon. Ham alan kullanılmaz: kamera mesafesi sınıfa göre değişiyor (Bölüm 1.1) |
 
-Kahverengi leke tanımı (HSV, OpenCV ölçeği): yaklaşık H ∈ [5, 30], düşük–orta V (ör. V < 120) **veya** çok düşük V (koyu leke). Eşikler `config.py`'de tutulur ve notebook 02'de veriyle ayarlanır.
+Kahverengi leke tanımı (HSV, OpenCV ölçeği): H ∈ [5, 30), düşük–orta V (V < 120) ve soluk (S < 210) **veya** çok düşük V (V < 60) ama koyu doygun yeşil değil (H ≥ 30 ve S ≥ 120 değil). Doygunluk koşulları gölgeyi dışlar: gölge V'yi düşürür, H ve S'yi korur (history [23]). Eşikler `config.py`'de tutulur ve notebook 03'te veriyle kontrol edilir.
 
 **Veri setindeki ilk gözlem** (config'teki eşiklerle, median blur sonrası, sınıf medyanları):
 
