@@ -168,9 +168,14 @@ bileşenler gürültü olarak atılır. Üç öznitelik çıkarılır:
 Leke boyutu muz alanına bölünür, çünkü ham piksel alanı kamera mesafesine bağlıdır.
 
 **Renk oranları.** Yeşil piksel oranı (35 ≤ H < 85) ve sarı piksel oranı (20 ≤ H < 35),
-muz piksellerine oranla hesaplanır. Tonu güvenilir olmayan düşük doygunluklu pikseller
-(S < 50) iki orana da sayılmaz. Bu iki oran ham → yarı olgun → olgun geçişinin doğrudan
-yorumlanabilir bir göstergesidir.
+muz piksellerine oranla hesaplanır. Tonu güvenilir olmayan iki tür piksel iki orana da
+sayılmaz: düşük doygunluklu pikseller (S < 50) ve çok koyu pikseller (V < 40). Parlaklık sınırı
+ölçüm sonucunda eklenmiştir. Sınır yokken siyahlaşmış muzların neredeyse siyah pikselleri
+(V ≈ 7–8) rastgele yeşil ton aralığına düşüyor ve 203 `overripe` görüntünün 60'ında yeşil
+oranı 0,2'yi aşıyordu (en yüksek 0,67). V ≥ 40 sınırı bu görüntülerin hepsini düzeltir. Ham
+muzların gerçek yeşil oranını ise az etkiler (sınıf medyanı 0,88 → 0,84). Daha yüksek sınırlar
+(60, 80) gerçek koyu yeşil bölgeleri de kesmeye başlar. Bu iki oran ham → yarı olgun → olgun
+geçişinin doğrudan yorumlanabilir bir göstergesidir.
 
 **GLCM doku öznitelikleri.** Gri düzey eş-oluşum matrisi (GLCM), belirli bir mesafe ve
 yöndeki piksel çiftlerinin gri düzeylerinin birlikte görülme sıklığını sayar [5]. Gri görüntü

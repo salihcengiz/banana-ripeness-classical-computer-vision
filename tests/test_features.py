@@ -118,9 +118,11 @@ def test_color_ratios() -> None:
     green = color_ratio_features(*_banana(_hsv_color(60, 200, 180)))
     yellow = color_ratio_features(*_banana(_hsv_color(28, 200, 220)))
     pale = color_ratio_features(*_banana(_hsv_color(60, 20, 220)))  # doygunluk düşük
+    dark = color_ratio_features(*_banana(_hsv_color(60, 200, 10)))  # neredeyse siyah
     assert green == {"ratio_green": 1.0, "ratio_yellow": 0.0}
     assert yellow == {"ratio_green": 0.0, "ratio_yellow": 1.0}
     assert pale == {"ratio_green": 0.0, "ratio_yellow": 0.0}
+    assert dark == {"ratio_green": 0.0, "ratio_yellow": 0.0}
 
 
 # --- doku ---

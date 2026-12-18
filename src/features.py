@@ -149,18 +149,21 @@ def spot_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
 def color_ratio_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
     """Yeşil ve sarı piksellerin muz alanına oranı.
 
-    Yeşil = H ``GREEN_HUE_RANGE`` içinde, sarı = H ``YELLOW_HUE_RANGE`` içinde; ikisinde de
-    S >= ``COLOR_RATIO_S_MIN`` şartı aranır, çünkü doygunluğu düşük piksellerin tonu
-    güvenilmezdir. Ham → yarı olgun → olgun geçişinin yorumlanabilir bir göstergesidir.
+    Yeşil = H ``GREEN_HUE_RANGE`` içinde, sarı = H ``YELLOW_HUE_RANGE`` içinde. İkisinde de
+    S >= ``COLOR_RATIO_S_MIN`` ve V >= ``COLOR_RATIO_V_MIN`` şartı aranır: doygunluğu düşük
+    ya da çok koyu piksellerin tonu güvenilmezdir (siyahlaşmış muzun pikselleri rastgele
+    yeşil aralığına düşebiliyor). Oranın paydası bütün muz pikselleridir. Ham → yarı olgun →
+    olgun geçişinin yorumlanabilir bir göstergesidir.
     """
     mask = _check_inputs(image, mask)
     pixels = convert(image, "hsv")[mask]
     if len(pixels) == 0:
         return {"ratio_green": 0.0, "ratio_yellow": 0.0}
-    hue, saturated = pixels[:, 0], pixels[:, 1] >= config.COLOR_RATIO_S_MIN
+    hue = pixels[:, 0]
+    reliable = (pixels[:, 1] >= config.COLOR_RATIO_S_MIN) & (pixels[:, 2] >= config.COLOR_RATIO_V_MIN)
     return {
-        "ratio_green": float((_in_range(hue, config.GREEN_HUE_RANGE) & saturated).mean()),
-        "ratio_yellow": float((_in_range(hue, config.YELLOW_HUE_RANGE) & saturated).mean()),
+        "ratio_green": float((_in_range(hue, config.GREEN_HUE_RANGE) & reliable).mean()),
+        "ratio_yellow": float((_in_range(hue, config.YELLOW_HUE_RANGE) & reliable).mean()),
     }
 
 

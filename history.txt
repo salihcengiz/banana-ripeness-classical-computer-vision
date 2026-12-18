@@ -258,3 +258,18 @@ KAYITLAR
           bölgeler ([20]). 8'in 3'ü mavi zeminli kare (Green_177, 182, 184; [18]): orada
           beyaz dengesi uygulanmıyor. Leke eşikleri düzeltilirken bu kareler ayrıca
           kontrol edilmeli.
+
+[22] 2026-12-18 - Renk oranlarına parlaklık alt sınırı (COLOR_RATIO_V_MIN = 40)
+  Bulgu : Overripe'ta 203 görüntünün 60'ında yeşil oranı > 0,2 (en çok 0,67, Overripe_5).
+          Bu "yeşil" piksellerin V medyanı 7-8: neredeyse siyah pikseller, tonları anlamsız
+          ve rastgele yeşil aralığına düşüyor. Kuralda yalnız S >= 50 şartı vardı.
+  Karar : Yeşil ve sarı oranında piksel ayrıca V >= 40 olmalı (config.COLOR_RATIO_V_MIN).
+          Payda yine bütün muz pikselleri.
+  Ölçüm : V alt sınırı 0 / 40 / 60 / 80 için:
+            overripe'ta yeşil oranı > 0,2 olan görüntü : 60 / 0 / 0 / 0
+            unripe yeşil oranı medyanı                 : 0,88 / 0,84 / 0,78 / 0,59
+            overripe sarı oranı medyanı                : 0,25 / 0,19 / 0,13 / 0,09
+  Neden 40: Hatalı görüntülerin hepsini eleyen en küçük denenen değer; 60-80 gerçek koyu
+          yeşili de kesiyor. [20]'deki tablonun renk oranı satırları bu değişiklikten önceki
+          değerlerdir; güncel değerler notebooks/03 bölüm 2-3'te.
+  Not   : Rapor 3.4 güncellendi, test eklendi (neredeyse siyah yeşil muz -> oran 0).

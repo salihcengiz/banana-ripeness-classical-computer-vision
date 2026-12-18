@@ -114,6 +114,10 @@ SPOT_MIN_AREA: int = 3               # px; bundan küçük bileşenler gürült�
 GREEN_HUE_RANGE: tuple[int, int] = (35, 85)
 YELLOW_HUE_RANGE: tuple[int, int] = (20, 35)
 COLOR_RATIO_S_MIN: int = 50          # düşük doygunluklu pikseller sayılmaz
+# Çok koyu piksellerin tonu anlamsızdır: siyah muzlarda V ≈ 7–8 olan pikseller yeşil sayılıyordu
+# (overripe'ta yeşil oranı > 0,2 olan 60 görüntü). 40 bunların hepsini eler; 60–80 gerçek koyu
+# yeşili de kesmeye başlıyor (unripe yeşil oranı medyanı 0,88 → 0,78 / 0,59) (history [22]).
+COLOR_RATIO_V_MIN: int = 40
 
 # GLCM
 GLCM_DISTANCES: tuple[int, ...] = (1, 3)
