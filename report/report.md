@@ -76,7 +76,100 @@ segmentasyon parametreleriyle birlikte değerlendirilir (bkz. 3.3).
 ### 3.2 Renk Uzayları
 ### 3.3 Segmentasyon
 ### 3.4 Öznitelik Çıkarma
+
+Öznitelikler ön işlenmiş görüntüden ve yalnızca segmentasyon maskesinin içindeki
+piksellerden hesaplanır. Zemin, ışık ve kamera mesafesi sınıfa göre değiştiğinden (bkz. 2)
+arka plan pikselleri hiçbir özniteliğe katılmaz. Bütün eşikler `src/config.py` dosyasındadır.
+Renk aralıkları yarı açık tanımlanır (`alt ≤ x < üst`), böylece bitişik aralıklarda bir piksel
+iki kez sayılmaz.
+
+**Renk uzayına bağlı öznitelikler.** RGB, HSV ve Lab uzaylarının her birinde aynı şablon
+uygulanır. Her kanal için ortalama, standart sapma ve medyan hesaplanır. Ayrıca kanalın tüm
+değer aralığını kaplayan 16 binlik bir histogram çıkarılır. Histogram muz piksel sayısına
+bölünür (toplamı 1), böylece muzun görüntüde kapladığı alandan bağımsız olur. Ton (H)
+döngüsel bir değişkendir: OpenCV ölçeğinde 0 ile 179 komşudur ve doğrusal ortalama
+H = 2 ile H = 178 için 90 (yanlış renk) verir. Bu nedenle ortalama ton dairesel ortalama ile
+hesaplanır. Her ton değeri birim çember üzerinde θ = 2πH/180 açısına çevrilir ve ortalama,
+birim vektörlerin ortalamasının açısıdır:
+
+  H̄ = (180 / 2π) · atan2( (1/N) Σ sin θᵢ , (1/N) Σ cos θᵢ )
+
+Tonun standart sapması da ortalama vektörün uzunluğundan (R) dairesel standart sapma olarak
+hesaplanır: s = (180 / 2π) · √(−2 ln R). Medyan doğrusal bırakılmıştır, çünkü muz tonları
+(yaklaşık 5–90) 0/179 sınırından uzaktır. Bu sınırı yalnızca tonu anlamsız olan çok koyu
+pikseller geçebilir. Siyahlaşmış muzlarda S ve V çok düşük olduğundan ton güvenilir değildir.
+Bu örnekleri V/L kanalları ve leke öznitelikleri ayırır.
+
+**Kahverengi leke analizi.** Bir piksel şu durumlardan birinde leke sayılır: tonu kahverengi
+aralıktaysa ve parlaklığı düşük–ortaysa (5 ≤ H < 30 ve V < 120), ya da tonundan bağımsız
+olarak çok koyuysa (V < 60). İlk koşul kahverengi bölgeleri, ikincisi siyahlaşmış bölgeleri
+yakalar. Leke pikselleri 8-komşulukla bağlı bileşenlere ayrılır ve 3 pikselden küçük
+bileşenler gürültü olarak atılır. Üç öznitelik çıkarılır:
+
+- leke oranı: leke piksel sayısı / muz piksel sayısı,
+- leke sayısı,
+- ortalama leke boyutu: ortalama leke alanı / muz alanı.
+
+Leke boyutu muz alanına bölünür, çünkü ham piksel alanı kamera mesafesine bağlıdır.
+
+**Renk oranları.** Yeşil piksel oranı (35 ≤ H < 85) ve sarı piksel oranı (20 ≤ H < 35),
+muz piksellerine oranla hesaplanır. Tonu güvenilir olmayan düşük doygunluklu pikseller
+(S < 50) iki orana da sayılmaz. Bu iki oran ham → yarı olgun → olgun geçişinin doğrudan
+yorumlanabilir bir göstergesidir.
+
+**GLCM doku öznitelikleri.** Gri düzey eş-oluşum matrisi (GLCM), belirli bir mesafe ve
+yöndeki piksel çiftlerinin gri düzeylerinin birlikte görülme sıklığını sayar [4]. Gri görüntü
+32 düzeye nicemlenir. Mesafe d = 1 ve d = 3 piksel, yön 0°, 45°, 90° ve 135° alınır. Matristen
+P(i, j) olasılıklarıyla beş özellik hesaplanır: kontrast Σ(i−j)²P(i,j), farklılık
+(dissimilarity) Σ|i−j|P(i,j), homojenlik ΣP(i,j)/(1+(i−j)²), enerji √ΣP(i,j)² ve
+korelasyon. Muz–zemin sınırındaki çiftlerin dokuya karışmaması için maske dışındaki
+piksellere ayrı bir gri düzey verilir. Bu düzeyin satır ve sütunu matristen silinerek yalnızca
+iki pikseli de muz üzerinde olan çiftler kullanılır. Yönden bağımsızlık için her mesafede dört
+yönün ortalaması alınır. Sonuçta 5 özellik × 2 mesafe = 10 öznitelik elde edilir. Kısa mesafe
+ince benekleri, uzun mesafe daha geniş leke desenlerini yansıtır.
+
+**LBP doku öznitelikleri.** Yerel ikili örüntüde (LBP) her piksel, R = 1 yarıçaplı çember
+üzerindeki P = 8 komşusuyla karşılaştırılır. Komşu merkezden parlak veya ona eşitse 1, değilse
+0 yazılır ve sekiz bitlik bir desen oluşur [5]. Uniform LBP'de en fazla iki 0/1 geçişi olan
+desenler (kenar, köşe, düz bölge gibi) dönmeden bağımsız olarak ayrı binlerde, geri kalanlar
+tek bir binde toplanır. Böylece P + 2 = 10 binlik bir histogram elde edilir. Histogram, maskenin
+bir piksel aşındırılmış halinden alınır. Sınırdaki piksellerin komşuları zemine düşer ve bu
+pikseller muzun dokusunu değil kenarını kodlar.
+
+**Şekil öznitelikleri.** Ölçekten bağımsız üç öznitelik kullanılır:
+
+- solidity: alan / dışbükey zarf alanı,
+- eccentricity: maskeyle aynı ikinci momentlere sahip elipsin dış merkezliği,
+- extent: alan / sınırlayıcı kutu alanı.
+
+Ham alan ve çevre kullanılmaz, çünkü muzun görüntüde kapladığı alan sınıfa göre değişir
+(bkz. 2). Muzlar neredeyse hep yatay çekildiğinden eksene hizalı sınırlayıcı kutu yeterlidir.
+Şekil öznitelikleri olgunluk yerine muzun sapını veya çekim biçimini öğrenebilir. Bu gruptan
+gelen katkı ablation deneyinde ayrıca ölçülür (bkz. 4.4).
+
 ### 3.5 Öznitelik Vektörü
+
+Her görüntü için tek bir vektör oluşturulur. Vektör iki kısımdan oluşur:
+
+| Grup | Önek | Boyut |
+|---|---|---|
+| RGB kanal istatistikleri + histogram | `rgb_` | 57 |
+| HSV kanal istatistikleri + histogram | `hsv_` | 57 |
+| Lab kanal istatistikleri + histogram | `lab_` | 57 |
+| Kahverengi leke | `spot_` | 3 |
+| Renk oranları | `ratio_` | 2 |
+| GLCM | `glcm_` | 10 |
+| LBP | `lbp_` | 10 |
+| Şekil | `shape_` | 3 |
+| **Toplam** | | **199** |
+
+Üç renk uzayının her birinde boyut eşittir: 3 kanal × (3 istatistik + 16 bin) = 57. Böylece
+renk uzayı karşılaştırmasındaki başarı farkı vektör boyutundan değil, renk temsilinden
+kaynaklanır. Sabit öznitelikler (leke, renk oranları, doku ve şekil, toplam 28) renk
+uzayından bağımsızdır ve her deneyde aynıdır. Vektör uzunluğu her görüntüde sabittir. Maske
+boş çıkarsa bütün değerler 0 olur, böylece NaN oluşmaz. Öznitelikler farklı ölçeklerde
+olduğundan (ör. ton 0–179, oranlar 0–1) sınıflandırmadan önce `StandardScaler` ile
+standartlaştırılır. Ölçekleyici yalnızca eğitim verisinde öğrenilir.
 ### 3.6 Sınıflandırma
 ### 3.7 Renk Uzayı Karşılaştırma Deney Tasarımı
 ## 4. Deneyler ve Sonuçlar
@@ -98,3 +191,10 @@ doi: 10.1016/j.dib.2024.111239
 
 [3] K. Zuiderveld, "Contrast limited adaptive histogram equalization," in Graphics Gems IV,
 P. S. Heckbert, Ed. San Diego: Academic Press, 1994, pp. 474–485.
+
+[4] R. M. Haralick, K. Shanmugam ve I. Dinstein, "Textural features for image classification,"
+IEEE Transactions on Systems, Man, and Cybernetics, vol. SMC-3, no. 6, pp. 610–621, 1973.
+
+[5] T. Ojala, M. Pietikäinen ve T. Mäenpää, "Multiresolution gray-scale and rotation invariant
+texture classification with local binary patterns," IEEE Transactions on Pattern Analysis and
+Machine Intelligence, vol. 24, no. 7, pp. 971–987, 2002.
