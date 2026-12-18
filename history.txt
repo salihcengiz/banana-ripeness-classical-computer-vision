@@ -27,7 +27,9 @@ Devam eden iş:
 
 Sıradaki iş:
   - extract_features.py -> features.csv
-  - Açık sorunlar: semi_ripe .jpeg grubunda leke oranı ([24]), mavi zeminli kareler,
+  - KARAR BEKLİYOR: leke ton aralığı 5-30 -> 5-25 daraltılsın mı? ([25], Salih'in de görüşü)
+  - Train/test ayrımının sabitlenmesi ([25]); bundan sonraki eşik ayarları yalnız train'de
+  - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21])
   - Kural tabanlı baseline, train.py
 
@@ -327,3 +329,38 @@ KAYITLAR
           olarak da önemli: model "loş .jpeg -> semi_ripe" öğrenebilir. Çözüm seçenekleri
           açık (ekip kararı gerekiyor): ön işlemede zemine göre parlaklık normalizasyonu,
           leke V eşiğini zemin parlaklığına göre ölçeklemek veya leke ton aralığını daraltmak.
+
+[25] 2026-12-18 - semi_ripe .jpeg grubu: çözüm seçenekleri ölçüldü, karar bekliyor
+  Sorun ([24]): semi_ripe'taki 33 .jpeg görüntüde (ayrı, daha loş çekim oturumu) leke oranı
+          medyanı 0,50; muzun neredeyse tamamı leke sayılıyor. Leke > 0,4 olan 30 overripe dışı
+          görüntünün 23'ü bu grupta. Muzlar kahverengi değil, loş ışıkta yeşilimsi sarı; tonları
+          (27-28) leke aralığında (5-30), V < 120, S < 210.
+  Seçenek 1 - leke V eşiklerini zemin parlaklığına göre ölçeklemek (zemin = maske dışı,
+          S < 40; referans = veri seti medyanı 196). DENENDİ, YETMEDİ:
+            .jpeg grubu leke medyanı 0,50 -> 0,37; leke > 0,4 olan 30 -> 27.
+          Neden: grubun zemini yalnız %7 loş (V 182), muzu ise %17 koyu ve daha soluk (V 116,
+          S 143; diğer semi_ripe V 140, S 192). Fark ışık değil; kamera işleme ya da muzun
+          kendisi. Koda eklenmedi.
+  Seçenek 2 - ön işlemede bütün görüntüyü zemine göre parlaklık normalleştirmek. Ölçülmedi.
+          Seçenek 1 yetmediği için o da yetmez; ayrıca segmentasyon eşiklerini (V < 60)
+          değiştirir ve Aşama 5 aydınlatma dayanıklılığı deneyini anlamsızlaştırır (deneyin
+          değiştirdiği parlaklığı geri alır).
+  Seçenek 3 - leke ton aralığını daraltmak (5 <= H < üst). Ölçüm (leke oranı):
+            üst sınır                30     27     26     25     24     22
+            semi_ripe .jpeg medyan   0,50   0,30   0,21   0,16   0,11   0,05
+            > 0,4 (overripe hariç)   30     11     6      5      3      3
+            gölgeli 5 örnek          0,08   0,08   0,08   0,08   0,08   0,08
+            gerçek lekeli 5 örnek    0,44   0,43   0,42   0,41   0,40   0,38
+            Semi_ripe_203            0,38   0,32   0,29   0,26   0,23   0,19
+            sınıf medyanı (u/s/r/o)  30: 0,05/0,16/0,13/0,85   25: 0,03/0,09/0,12/0,85
+          Gerekçe: gerçek leke pikselleri çoğunlukla H 11-22, sağlıklı sarı kabuk 22-28; 30
+          sarı kabuğun çoğunu kapsıyor. Bedel: lekesi sarıya yakın tonlu muzlar (Semi_ripe_203)
+          lekenin bir kısmını kaybediyor.
+  Öneri : 25. Henüz uygulanmadı; ekip kararı bekleniyor.
+  Dikkat: 25 ile semi_ripe leke oranı ripe'ın altına iniyor (0,09 / 0,12). Eşik bu sıraya göre
+          seçilmedi, ama sınıf ayrımını etkilediği için raporda yazılmalı. Ayrıca "loş .jpeg ->
+          semi_ripe" çekim yanlılığı leke dışındaki özniteliklerde de (renk istatistikleri)
+          sürüyor; raporun Veri Seti kısıtlarına eklenmeli.
+  Not   : Bu kayda kadarki bütün eşikler (segmentasyon ve öznitelik) tüm veri setine bakılarak
+          seçildi; train/test ayrımı henüz yok. Bundan sonraki ayarlar sabitlenmiş train
+          kısmında yapılmalı (CLAUDE.md Aşama 4).
