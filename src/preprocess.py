@@ -4,7 +4,8 @@ Adımlar (parametreler ``config.py``):
 1. Uzun kenarı ``RESIZE_LONG_SIDE`` olacak şekilde küçültme (en-boy korunur, büyütme yok).
 2. Median blur — tuz-biber gürültüsünü kenarları koruyarak azaltır.
 3. Zemin referanslı gray-world beyaz dengesi — ışık kaynağından gelen renk kaymasını azaltır.
-4. Lab L kanalına CLAHE — renk bilgisini bozmadan kontrastı dengeler.
+4. Lab L kanalına CLAHE — renk bilgisini bozmadan kontrastı dengeler. Varsayılan olarak
+   kapalı (``USE_CLAHE = False``): gölgeleri koyulaştırıp maskeye sokuyordu.
 
 Her adım ayrı, saf bir fonksiyondur: BGR uint8 görüntü alır, yenisini döndürür, girdiyi
 değiştirmez. ``preprocess_steps`` ara sonuçları rapor figürleri için sırayla verir.

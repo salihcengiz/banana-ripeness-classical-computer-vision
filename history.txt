@@ -7,13 +7,14 @@ silinmez; bir karar değişirse yeni kayıt açılır ve eskisinin numarası yaz
 Tasarımın tamamı CLAUDE.md'de, bütün eşik ve parametreler src/config.py'dedir.
 
 
-GÜNCEL DURUM (2026-12-13)
+GÜNCEL DURUM (2026-12-18)
 -------------------------
 Hazır olanlar:
   - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
   - Raporun "Veri Seti" bölümü ve veri seti kaynakları
   - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
   - Ön işleme (src/preprocess.py) ve raporun 3.1 bölümü
+  - Segmentasyon (src/segment.py), raporun 3.3 bölümü ve ölçüm notebook'u (notebooks/02)
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller; içlerinde yalnızca açıklama var. Aşağıdaki segmentasyon ve
@@ -24,8 +25,7 @@ Devam eden iş:
   - Yok
 
 Sıradaki iş:
-  - segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek, CLAHE kararı
-    verilecek ([16])
+  - features.py + extract_features.py (Aşama 3)
 
 
 KAYITLAR
@@ -158,3 +158,34 @@ KAYITLAR
     - V eşiği CLAHE'li ve CLAHE'siz ölçülür, maskelere bakılır.
     - Gölge maskeye sızıyorsa: CLAHE kapatılır (USE_CLAHE = False) ya da V eşiği düşürülür.
     - Sızmıyorsa: CLAHE açık kalır.
+
+[17] 2026-12-18 - Aşama 2 (segment.py) başladı
+  Üstlenen: Salih Cengiz, dal: feature/segment
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
+
+[18] 2026-12-18 - Segmentasyon yazıldı (src/segment.py), CLAHE kapatıldı
+  Ne yapıyor: (S > Otsu VE hue 5-90) VEYA V < 60 -> opening -> closing -> en büyük
+          bileşen -> delik doldurma. Muz yoksa boş maske döner.
+  Karar 1: CLAHE kapatıldı (USE_CLAHE = False). [16]'daki kurala göre.
+  Neden : CLAHE gölgeleri koyulaştırıp maskeye sokuyordu. V < 60'ta gölgesi sızan ripe
+          görüntü: CLAHE'siz 2, CLAHE'li 13 (13'ü de gözle kontrol edildi, hepsi gölge).
+          Siyah muzlara bir katkısı görülmedi.
+  Karar 2: V eşiği 60'ta kaldı. Tam ön işlemeyle (CLAHE'siz) yeniden ölçüldü:
+            V < 60: overripe 60 görüntü kazanıyor, ripe 2 sızıntı
+            V < 70: ripe 13 sızıntı -> yükseltmek gölgeyi sokuyor
+          Yalnız median blur ile eski ölçüm ([6]) neredeyse aynen tekrarlandı (74 / 2).
+  Karar 3: S için Otsu eşiğine taban eklendi (SEG_S_MIN = 20).
+  Neden : Muz olmayan düz kâğıtta Otsu kâğıdı ikiye bölüp zemini muz sayıyordu (test
+          yakaladı). Veride en düşük Otsu eşiği 28 olduğu için hiçbir maske değişmiyor.
+  Gözlem: Green_176-186'da (11 görüntü, hepsi unripe) zemin açık mavi kâğıt. Hue aralığı
+          maviyi dışladığı için maskeler doğru. Beyaz kâğıt az olduğundan beyaz dengesi bu
+          karelerde uygulanmıyor (WB_BG_MIN_RATIO). Raporda çekim yanlılığı olarak yazıldı.
+          Sınıf başına 10 rastgele görüntü + özel durumlar gözle kontrol edildi.
+  Kısıt : Bazı overripe muzlarda kenara denk gelen gri-beyaz küflü bölgeler (ne renkli ne
+          koyu) maskeden düşebiliyor (ör. Overripe_203). Seyrek; raporda yazılacak.
+  Ölçümler: notebooks/02_segmentation_tuning.ipynb hepsini tüm veri setinde yeniden üretir
+          (beyaz dengesi, Otsu eşikleri, V taraması, CLAHE gölge görseli, maske kontrolü).
+          Maske görselleri results/masks/ altına kaydedilir.
+  Yapılacak:
+    - Leke öznitelikleri yazılırken küflü bölge sorunu tekrar kontrol edilir; sık çıkarsa
+      koyu piksel koşulu gri-düşük S pikselleri de kapsayacak şekilde genişletilir.
