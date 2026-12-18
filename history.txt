@@ -21,7 +21,7 @@ Henüz yazılmayanlar:
     tanımlıdır. Train/test ayrımı da train.py yazılınca group_id'ye göre yapılacak.
 
 Devam eden iş:
-  - Yok
+  - features.py (Buse Koca, dal: feature/features) ([17])
 
 Sıradaki iş:
   - segment.py; maskeler gözle kontrol edilecek, V eşiği yeniden ölçülecek, CLAHE kararı
@@ -158,3 +158,9 @@ KAYITLAR
     - V eşiği CLAHE'li ve CLAHE'siz ölçülür, maskelere bakılır.
     - Gölge maskeye sızıyorsa: CLAHE kapatılır (USE_CLAHE = False) ya da V eşiği düşürülür.
     - Sızmıyorsa: CLAHE açık kalır.
+
+[17] 2026-12-18 - Aşama 3 (features.py) başladı
+  Üstlenen: Buse Koca, dal: feature/features
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. features.py maskeyi girdi
+          olarak aldığı için segment.py'yi beklemeden yazılıyor; testler sentetik maskelerle.
+          extract_features.py segment.py bitince yazılacak.
