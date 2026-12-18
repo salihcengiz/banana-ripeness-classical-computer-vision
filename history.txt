@@ -27,10 +27,10 @@ Henüz yazılmayanlar:
     visualize); içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - Yok
+  - train.py + evaluate.py - Salih Cengiz, dal: feature/train ([36])
 
 Sıradaki iş:
-  - train.py + evaluate.py
+  - compare_color_spaces.py (E1-E5 + aydınlatma dayanıklılığı)
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21]),
     gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
@@ -582,3 +582,8 @@ KAYITLAR
           results/figures/baseline_confusion_cv.png (git'e girmez, komutla yeniden üretilir).
   Not   : Rapor 3.6 (yöntem) ve 4.1 (CV sonucu, karışıklık matrisi) yazıldı. 7 test eklendi,
           toplam 95 test geçiyor.
+
+[36] 2026-12-18 - train.py + evaluate.py başladı
+  Üstlenen: Salih Cengiz, dal: feature/train
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. compare_color_spaces.py
+          henüz kimsede değil.
