@@ -50,6 +50,7 @@ pytest tests/
 
 - `src/` — pipeline kodu (ön işleme → segmentasyon → öznitelik → sınıflandırma)
 - `data/` — veri seti, öznitelik CSV'leri (git'e eklenmez)
+- `splits/split.csv` — sabit train/test ayrımı (gruplu, stratified; herkes aynı test setini kullanır)
 - `notebooks/` — keşif ve parametre ayarlama
 - `results/` — figürler, örnek maskeler, metrikler
 - `report/` — akademik rapor

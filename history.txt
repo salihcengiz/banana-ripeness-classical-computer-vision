@@ -13,6 +13,7 @@ Hazır olanlar:
   - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
   - Raporun "Veri Seti" bölümü ve veri seti kaynakları
   - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
+  - Sabit train/test ayrımı: splits/split.csv (654 / 164) ([27])
   - Ön işleme (src/preprocess.py) ve raporun 3.1 bölümü
   - Segmentasyon (src/segment.py), raporun 3.3 bölümü ve ölçüm notebook'u (notebooks/02)
   - Öznitelik çıkarma (src/features.py, src/color_spaces.py), raporun 3.4–3.5 bölümleri ve
@@ -20,15 +21,15 @@ Hazır olanlar:
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller (extract_features, train, evaluate, ...); içlerinde yalnızca
-    açıklama var. Train/test ayrımı train.py yazılınca group_id'ye göre yapılacak.
+    açıklama var.
 
 Devam eden iş:
   - Yok
 
 Sıradaki iş:
   - extract_features.py -> features.csv
-  - KARAR BEKLİYOR: leke ton aralığı 5-30 -> 5-25 daraltılsın mı? ([25], Salih'in de görüşü)
-  - KARAR BEKLİYOR: train/test ayrımı nasıl ve ne zaman sabitlensin? ([26], Salih'in de görüşü)
+  - KARAR BEKLİYOR: leke ton aralığı 5-30 -> 5-25 daraltılsın mı? ([25], Salih'in de görüşü;
+    yalnız train ile ölçüm [27]'de)
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21])
   - Kural tabanlı baseline, train.py
@@ -390,3 +391,32 @@ KAYITLAR
   Tartışılacak: ayrımı kim, hangi dalda yazacak (train.py'yi yazacak kişinin kullanacağı
           biçimde olmalı); leke ton sınırı kararı ([25]) ayrımdan önce mi sonra mı verilecek
           (sonra verilirse yalnız train görüntülerine bakılarak).
+
+[27] 2026-12-18 - Train/test ayrımı sabitlendi (splits/split.csv) - [26]'daki öneri uygulandı
+  Ne yapıyor: io_utils.make_split: StratifiedGroupKFold (5 kat, shuffle, SEED = 42), ilk kat
+          test. Sonuç bir kez splits/split.csv'ye yazıldı (path, label, group_id, split) ve
+          git'e eklendi. Kod ayrımı yeniden hesaplamaz, load_split() ile dosyayı okur.
+          Yeniden üretmek için: python -m src.io_utils --make-split --force (YAPILMAMALI:
+          önceki sonuçlar karşılaştırılamaz olur).
+  Sonuç : train 654, test 164. Test oranı sınıf bazında: unripe 0,198, semi_ripe 0,202,
+          ripe 0,200, overripe 0,202. Hiçbir yakın kopya grubu bölünmedi (23 grubun 5'i test'te).
+  Alt gruplar: semi_ripe .jpeg ([24]) 30 train / 3 test (beklenen ~7; şans eseri az).
+          Mavi zeminli Green_176-186: 10 train / 1 test. Test'te bu iki alt grubun etkisi
+          ölçülürken sayıların küçük olduğu unutulmamalı.
+  Sağlama (önceki eşikler yalnız train ile yeniden ölçüldü; sonuçlar aynı):
+          [18] DARK_V_MAX: ripe'ta gölge sızıntısı V<60: 2, V<70: 11 (tüm veri 2 / 13);
+               overripe kazanılan 48 (tüm veri 60) -> 60 kalır.
+          [22] COLOR_RATIO_V_MIN: overripe'ta yeşil > 0,2 olan V>=0: 48, V>=40: 0;
+               unripe yeşil medyanı 0,87 -> 0,82 -> 40 kalır.
+          [23] leke kuralı: sınıf medyanları eski 0,08/0,26/0,20/0,93 -> yeni 0,05/0,15/0,13/0,87
+               (tüm veriyle aynı tablo).
+          [25] ton üst sınırı (yalnız train):
+                 üst sınır                     30     27     25     24
+                 sınıf medyanı (u/s/r/o)       0,05/0,15/0,13/0,87  .. 0,03/0,09/0,12/0,86 (25)
+                 > 0,4 (overripe hariç)        27     10     4      2
+                 semi_ripe .jpeg medyanı (30)  0,50   0,30   0,15   0,10
+               Karar hâlâ ekipte; ölçüm tüm veriyle aynı sonucu veriyor.
+  Not   : [23]'te gözle bakılan 5 gölgeli örnekten 2'si (Semi_ripe_178, Green_150) test'e
+          düştü; lekeli 5 örneğin hepsi train'de. Kural train'deki örneklerle de aynı sonucu
+          verdiği için karar değişmiyor. Bundan sonra eşik ayarı için yalnız train görüntülerine
+          bakılmalı. CLAUDE.md, README ve rapor 3.6 güncellendi; 4 test eklendi.

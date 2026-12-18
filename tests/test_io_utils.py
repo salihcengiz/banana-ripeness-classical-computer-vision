@@ -1,4 +1,4 @@
-"""io_utils.py testleri: okuma, listeleme ve yakın kopya gruplama."""
+"""io_utils.py testleri: okuma, listeleme, yakın kopya gruplama ve train/test ayrımı."""
 
 from pathlib import Path
 
@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.io_utils import (list_images, load_dataset_index, near_duplicate_groups,
-                          read_image, write_image)
+from src.io_utils import (list_images, load_dataset_index, load_split, make_split,
+                          near_duplicate_groups, read_image, write_image)
 
 
 def _noise(seed: int) -> np.ndarray:
@@ -73,6 +73,38 @@ def test_near_duplicates_share_group() -> None:
     assert groups[0] == groups[2] != groups[1]
 
 
+# --- train/test ayrımı ---
+
+def _fake_index(seed: int = 0) -> pd.DataFrame:
+    """4 sınıf × 50 görüntü; bazıları 2-3'lü yakın kopya gruplarında."""
+    rng = np.random.default_rng(seed)
+    rows, group = [], 0
+    for label in config.CLASSES:
+        n = 0
+        while n < 50:
+            size = int(rng.choice([1, 1, 1, 2, 3]))
+            rows += [(f"{label}/{n + i}.jpg", label, group) for i in range(size)]
+            n, group = n + size, group + 1
+    return pd.DataFrame(rows, columns=["path", "label", "group_id"])
+
+
+def test_split_keeps_groups_together_and_classes_balanced() -> None:
+    index = _fake_index()
+    index["split"] = make_split(index)
+    assert (index.groupby("group_id")["split"].nunique() == 1).all()
+    test_ratio = index.groupby("label")["split"].apply(lambda s: (s == "test").mean())
+    assert test_ratio.between(config.TEST_SIZE - 0.06, config.TEST_SIZE + 0.06).all()
+
+
+def test_split_is_deterministic() -> None:
+    assert make_split(_fake_index()).equals(make_split(_fake_index()))
+
+
+def test_missing_split_file_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        load_split(tmp_path / "yok.csv")
+
+
 # --- gerçek veri seti ---
 
 @pytest.fixture(scope="module")
@@ -94,3 +126,13 @@ def test_known_near_duplicates_grouped(dataset: pd.DataFrame) -> None:
 
 def test_groups_do_not_mix_classes(dataset: pd.DataFrame) -> None:
     assert (dataset.groupby("group_id")["label"].nunique() == 1).all()
+
+
+def test_saved_split_matches_dataset(dataset: pd.DataFrame) -> None:
+    """splits/split.csv güncel veri setiyle aynı görüntüleri, etiketleri ve grupları içermeli."""
+    split = load_split()
+    cols = ["path", "label", "group_id"]
+    pd.testing.assert_frame_equal(split[cols], dataset[cols], check_dtype=False)
+    assert set(split["split"]) == {"train", "test"}
+    assert (split.groupby("group_id")["split"].nunique() == 1).all()
+    assert abs((split["split"] == "test").mean() - config.TEST_SIZE) < 0.02
