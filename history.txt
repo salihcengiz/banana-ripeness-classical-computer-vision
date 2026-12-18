@@ -27,8 +27,8 @@ Devam eden iş:
 
 Sıradaki iş:
   - extract_features.py -> features.csv
-  - Açık sorunlar ([21]-[23]): mavi zeminli kareler, solidity'nin sap/kıvrım etkisi,
-    overripe'ta maskeden düşen küflü bölgeler ([18])
+  - Açık sorunlar: semi_ripe .jpeg grubunda leke oranı ([24]), mavi zeminli kareler,
+    solidity'nin sap/kıvrım etkisi ([21])
   - Kural tabanlı baseline, train.py
 
 
@@ -305,3 +305,25 @@ KAYITLAR
           şerit (ör. Semi_ripe_178 0,09, Green_150 0,13).
   Not   : Rapor 3.4, CLAUDE.md leke tanımı, notebooks/03 bölüm 6 güncellendi; iki test eklendi
           (gölge leke değil; soluk kahverengi ve siyah leke bulunur).
+
+[24] 2026-12-18 - Küflü bölgeler ([18] Kısıt) ölçüldü; yeni sorun: semi_ripe .jpeg grubu
+  Ölçüm 1 (küf): Maskenin 21 px closing ile kapanan çentiklerinde soluk (S < 60) ve zeminden
+          koyu piksel (küf adayı) / muz alanı: overripe'ta medyan 0,002, en çok 0,029.
+          Gözle doğrulanan küf kesiği: Overripe_202, Overripe_203. Overripe_179'da küf değil,
+          soluk koyu-gri bir kabuk şeridi maskeden düşüyor (aynı neden: ne renkli ne koyu).
+          Düşen bölgeler maskeye eklenince leke oranı en çok 0,011 değişiyor (Overripe_202).
+  Ölçüm 2: Dışbükey zarf içinde, maskeye bitişik, soluk ve orta-koyu alan / muz alanı ile
+          bakılınca en büyük örneklerin (0,13-0,28; Ripe_75, Semi_ripe_155, ...) hepsi gözle
+          gölge çıktı; maskede olmamaları doğru.
+  Karar : segment.py değiştirilmedi. Küf seyrek, etkisi küçük; gri/soluk pikselleri maskeye
+          alan bir kural gölgeyi de alır ([18]'deki CLAHE gölge sızıntısı gibi). Rapor 3.3
+          "Sınırlılıklar"a ölçüm eklendi.
+  Yeni sorun: Leke oranı 0,4'ü geçen 30 overripe dışı görüntünün 23'ü semi_ripe sınıfındaki
+          .jpeg uzantılı 33 görüntüden (ayrı bir çekim oturumu; uzantı yalnız bu sınıfta var).
+          Bu grup daha loş: zemin V medyanı 182 (diğer gruplar 190-210), muz V 116, S 143.
+          Leke oranı medyanı 0,50 (semi_ripe .jpg 0,14, .JPG 0,13). Gözle: muzlar kahverengi
+          değil, loş ışıkta yeşilimsi sarı. Neden: leke kuralındaki V < 120 mutlak; muzun
+          tamamı altında kalıyor, tonu (27-28) leke aralığında, S < 210. Çekim yanlılığı
+          olarak da önemli: model "loş .jpeg -> semi_ripe" öğrenebilir. Çözüm seçenekleri
+          açık (ekip kararı gerekiyor): ön işlemede zemine göre parlaklık normalizasyonu,
+          leke V eşiğini zemin parlaklığına göre ölçeklemek veya leke ton aralığını daraltmak.

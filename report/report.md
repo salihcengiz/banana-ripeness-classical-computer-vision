@@ -121,7 +121,13 @@ için önemlidir.
 **Sınırlılıklar.** Sınıf başına rastgele seçilen görüntüler ve zor durumlar gözle
 incelendiğinde maskelerin muzun sınırını izlediği, sapları kapsadığı ve gölgeleri dışarıda
 bıraktığı görülmüştür. Bazı `overripe` muzlarda ise muzun kenarına denk gelen gri-beyaz küflü
-bölgeler, ne renkli ne de koyu olduklarından maskeden düşebilmektedir.
+bölgeler, ne renkli ne de koyu olduklarından maskeden düşebilmektedir. Bu durum seyrektir
+(gözle bulunan örnekler: `Overripe_202`, `Overripe_203`; `Overripe_179`'da benzer şekilde soluk
+koyu-gri bir kabuk şeridi). Öznitelikler üzerindeki etkisi de küçüktür: düşen bölgeler maskeye
+eklendiğinde leke oranı en fazla 0,011 değişir. Kuralı bu bölgeleri kapsayacak şekilde
+genişletmek önerilmez. Soluk ve orta parlaklıktaki pikseller HSV'de muzun yanına düşen
+gölgeyle aynı görünür. Muzun dışbükey zarfı içinde maskeden düşen bu tür alanların gözle
+incelenen en büyük örneklerinin tamamı gölgedir.
 
 <!-- Şekil: segmentasyon adımları ve yalnız renk koşulu / koyu piksel koşulu eklenmiş kural karşılaştırması; visualize.py ile üretilecek. -->
 ### 3.4 Öznitelik Çıkarma
