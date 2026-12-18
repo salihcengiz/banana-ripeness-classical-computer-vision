@@ -8,17 +8,23 @@ duyarsızdır (``.jpg``, ``.JPG``, ``.jpeg``).
 Her görüntüye bir ``group_id`` verilir: küçültülmüş görüntüler arası RMSE'si
 ``NEAR_DUP_RMSE_MAX`` altında kalan yakın kopyalar aynı gruptadır (veri sızıntısı önlemi).
 
+Gruplu ve stratified train/test ayrımı bir kez üretilip ``splits/split.csv``'de sabitlenir
+(``make_split``, ``load_split``).
+
 Veri seti özeti ve ``dataset_index.csv`` için: ``python -m src.io_utils``
+Ayrımı üretmek için (yalnızca bir kez): ``python -m src.io_utils --make-split``
 """
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pandas as pd
 from scipy.sparse.csgraph import connected_components
+from sklearn.model_selection import StratifiedGroupKFold
 
 from src import config
 
@@ -92,8 +98,45 @@ def load_dataset_index(raw_dir: Path = config.RAW_DIR) -> pd.DataFrame:
     return index
 
 
+def make_split(index: pd.DataFrame) -> pd.Series:
+    """Gruplu ve sınıf oranlarını koruyan train/test ayrımı (``train`` / ``test``).
+
+    ``StratifiedGroupKFold`` veriyi ``1 / TEST_SIZE`` kata böler ve ilk kat test olur
+    (``TEST_SIZE = 0.2`` → 5 kat, yaklaşık %20 test). Gruplu: aynı ``group_id``'li yakın
+    kopyalar hep aynı tarafta kalır, yoksa test başarısı yapay olarak yükselir. Stratified:
+    her sınıfın oranı iki tarafta da yaklaşık aynıdır. Karıştırma ``config.SEED`` ile sabittir.
+    """
+    folds = StratifiedGroupKFold(n_splits=round(1 / config.TEST_SIZE), shuffle=True,
+                                 random_state=config.SEED)
+    _, test_rows = next(folds.split(index, index["label"], index["group_id"]))
+    split = pd.Series("train", index=index.index, name="split")
+    split.iloc[test_rows] = "test"
+    return split
+
+
+def load_split(path: Path = config.SPLIT_CSV) -> pd.DataFrame:
+    """Sabitlenmiş ayrımı okur: ``path``, ``label``, ``group_id``, ``split``.
+
+    Ayrım bir kez üretilip git'e eklenmiştir; kod onu yeniden hesaplamaz, bu dosyayı kullanır.
+    Bütün eşik ayarı, model seçimi ve çapraz doğrulama yalnızca ``train`` satırlarında yapılır.
+    """
+    if not path.is_file():
+        raise FileNotFoundError(f"Ayrım dosyası yok: {path} (python -m src.io_utils --make-split)")
+    return pd.read_csv(path)
+
+
 def main() -> None:
-    """Listeyi ``data/processed/dataset_index.csv``'ye yazar ve özetini basar."""
+    """Listeyi ``data/processed/dataset_index.csv``'ye yazar ve özetini basar.
+
+    ``--make-split`` ile ayrıca ``splits/split.csv`` üretilir. Bu dosya git'te olduğu için
+    varsa üzerine yazılmaz (``--force`` gerekir): ayrım değişirse önceki sonuçlar
+    karşılaştırılamaz olur.
+    """
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--make-split", action="store_true", help="splits/split.csv üret")
+    parser.add_argument("--force", action="store_true", help="var olan ayrımın üzerine yaz")
+    args = parser.parse_args()
+
     index = load_dataset_index()
     out = config.PROCESSED_DIR / "dataset_index.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -104,6 +147,15 @@ def main() -> None:
     print(f"Toplam: {len(index)} görüntü, {len(sizes)} grup")
     print(f"Yakın kopya: {(sizes > 1).sum()} grup, {sizes[sizes > 1].sum()} görüntü")
     print(f"Yazıldı: {out}")
+
+    if args.make_split:
+        if config.SPLIT_CSV.exists() and not args.force:
+            raise SystemExit(f"{config.SPLIT_CSV} zaten var; değiştirmek için --force")
+        index["split"] = make_split(index)
+        config.SPLIT_CSV.parent.mkdir(parents=True, exist_ok=True)
+        index.to_csv(config.SPLIT_CSV, index=False)
+        print(pd.crosstab(index["label"], index["split"], margins=True).to_string())
+        print(f"Yazıldı: {config.SPLIT_CSV}")
 
 
 if __name__ == "__main__":

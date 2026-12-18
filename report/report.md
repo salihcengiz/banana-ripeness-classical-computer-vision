@@ -262,6 +262,20 @@ boş çıkarsa bütün değerler 0 olur, böylece NaN oluşmaz. Öznitelikler fa
 olduğundan (ör. ton 0–179, oranlar 0–1) sınıflandırmadan önce `StandardScaler` ile
 standartlaştırılır. Ölçekleyici yalnızca eğitim verisinde öğrenilir.
 ### 3.6 Sınıflandırma
+
+**Eğitim/test ayrımı.** Veri seti bir kez, yaklaşık %80 eğitim ve %20 test olacak şekilde
+ayrılmıştır (654 / 164 görüntü). Ayrım gruplu ve katmanlıdır (`StratifiedGroupKFold`, 5 kat,
+sabit tohum; ilk kat test). Gruplu olması, yakın kopya gruplarının (bkz. 2) hep aynı tarafta
+kalmasını sağlar. Katmanlı olması, her sınıfın test oranını %19,8–20,2 aralığında tutar.
+Ayrım bir dosyada sabitlenmiştir ve bütün deneylerde aynı test seti kullanılır. Model seçimi,
+hiperparametre araması ve çapraz doğrulama yalnızca eğitim kısmında yapılır. Test seti
+yalnızca son değerlendirmede kullanılır.
+
+Ön işleme, segmentasyon ve öznitelik eşikleri bu ayrımdan önce, tüm veri üzerinde seçilmiştir.
+Bu seçimler sınıflandırma başarısına göre değil, görüntülerin gözle incelenmesine ve fiziksel
+gerekçelere (ör. gölgenin tonu ve doygunluğu korurken yalnızca parlaklığı düşürmesi)
+dayanır. Olası bir sızıntıyı kontrol etmek için eşik ölçümleri yalnızca eğitim kısmıyla
+tekrarlanmış ve aynı eşikler elde edilmiştir.
 ### 3.7 Renk Uzayı Karşılaştırma Deney Tasarımı
 ## 4. Deneyler ve Sonuçlar
 ### 4.1 Model Karşılaştırması

@@ -27,6 +27,9 @@ RESULTS_DIR: Path = ROOT_DIR / "results"
 FIGURES_DIR: Path = RESULTS_DIR / "figures"
 MASKS_DIR: Path = RESULTS_DIR / "masks"
 METRICS_DIR: Path = RESULTS_DIR / "metrics"
+# Sabit train/test ayrımı. data/ git'e girmediği için ayrı klasörde ve git'te tutulur: herkes aynı
+# test setini kullanır, scikit-learn sürümü değişse de ayrım değişmez (history [27]).
+SPLIT_CSV: Path = ROOT_DIR / "splits" / "split.csv"
 
 # Karşılaştırma küçük harfle yapılır (veri setinde .jpg, .JPG ve .jpeg karışık)
 IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png")

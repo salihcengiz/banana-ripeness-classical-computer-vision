@@ -94,7 +94,8 @@ banana-ripeness-classical-computer-vision/
 ├── src/                      # Tüm kaynak kod
 │   ├── __init__.py
 │   ├── config.py             # Sabitler: sınıflar, görüntü boyutu, eşik değerleri, yollar, random seed
-│   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES, group_id)
+│   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES, group_id),
+│   │                         #   train/test ayrımı (make_split, load_split)
 │   ├── preprocess.py         # AŞAMA 1: resize, denoise (median/gaussian), beyaz dengesi, CLAHE
 │   ├── segment.py            # AŞAMA 2: muzu arka plandan ayırma → ikili maske
 │   │                         #   HSV'de (S Otsu + hue aralığı) VEYA düşük V,
@@ -124,6 +125,9 @@ banana-ripeness-classical-computer-vision/
 │
 ├── models/                   # Eğitilmiş model (.joblib) + scaler — git'e eklenmez
 │
+├── splits/
+│   └── split.csv             # Sabit train/test ayrımı (path, label, group_id, split) — git'te
+│
 ├── results/                  # Üretilen çıktılar
 │   ├── figures/              # Pipeline görselleri, histogramlar, confusion matrix
 │   ├── masks/                # Örnek segmentasyon maskeleri (kalite kontrolü için)
@@ -137,7 +141,7 @@ banana-ripeness-classical-computer-vision/
 └── tests/                    # Basit birim testleri
     ├── test_config.py        # Sınıf/klasör eşlemesi ve eşik aralıkları tutarlı mı
     ├── test_dataset.py       # data/raw beklenen görüntü sayılarını içeriyor mu (veri yoksa atlanır)
-    ├── test_io_utils.py      # Okuma, listeleme, yakın kopya grupları
+    ├── test_io_utils.py      # Okuma, listeleme, yakın kopya grupları, train/test ayrımı
     ├── test_preprocess.py    # Boyutlandırma, beyaz dengesi, CLAHE, adım zinciri
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
     └── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
@@ -217,7 +221,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 ### Aşama 4 — Sınıflandırma (`train.py`)
 1. **Baseline:** Kural tabanlı sınıflandırıcı (ör. yeşil oranı, ortalama ton ve leke oranı eşikleri) — ML olmadan ne kadar gidilebildiğini gösterir.
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
-3. `StandardScaler` + `Pipeline`, **gruplu ve stratified** train/test ayrımı (~%80/%20) ve 5-fold `StratifiedGroupKFold`, GridSearchCV. Grup = `group_id`; yakın kopyalar train ve test'e dağılırsa başarı yapay olarak yükselir. Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir.
+3. `StandardScaler` + `Pipeline`, **gruplu ve stratified** train/test ayrımı (~%80/%20) ve 5-fold `StratifiedGroupKFold`, GridSearchCV. Grup = `group_id`; yakın kopyalar train ve test'e dağılırsa başarı yapay olarak yükselir. Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
 5. **Ablation:** renk / renk + leke / renk + leke + doku / tümü karşılaştırması.
 
@@ -263,6 +267,8 @@ pip install -r requirements.txt
 
 # Veri seti özeti + data/processed/dataset_index.csv (path, label, group_id)
 python -m src.io_utils
+# Train/test ayrımı: splits/split.csv zaten git'te; YENİDEN ÜRETME (--force gerekir)
+# python -m src.io_utils --make-split
 
 # Öznitelik çıkarma (tüm veri seti)
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
@@ -328,6 +334,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 1. [x] Repo iskeleti, `requirements.txt`, `.gitignore`, `config.py`
 2. [x] Veri setini `data/raw/` altına yerleştir, sınıf dağılımını ve kopyaları kontrol et
    - [x] `io_utils.py` — görüntü okuma, listeleme, `group_id`
+   - [x] Sabit train/test ayrımı (`splits/split.csv`)
 3. [ ] `notebooks/01` — renk uzayı keşfi
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [ ] `features.py` + `extract_features.py` → `features.csv`
