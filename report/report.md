@@ -453,6 +453,25 @@ gerekçelere (ör. gölgenin tonu ve doygunluğu korurken yalnızca parlaklığ�
 dayanır. Olası bir sızıntıyı kontrol etmek için eşik ölçümleri yalnızca eğitim kısmıyla
 tekrarlanmış ve aynı eşikler elde edilmiştir.
 
+**Kural tabanlı temel model (baseline).** Makine öğrenmesi kullanmadan ne kadar başarı elde
+edilebildiğini göstermek için, ödevin zorunlu özniteliklerinden üçüyle bir karar listesi
+kurulmuştur. Kurallar sırayla denenir ve ilk sağlanan kural sınıfı belirler:
+
+1. kahverengi leke oranı ≥ t₁ ise `overripe`,
+2. değilse yeşil piksel oranı ≥ t₂ ise `unripe`,
+3. değilse ortalama ton ≥ t₃ ise `semi_ripe`,
+4. hiçbiri sağlanmazsa `ripe`.
+
+Kuralların sırası, kullanılan öznitelikler ve yönleri veriden değil, fiziksel gerekçeden
+gelir. Aşırı olgun muzda siyahlaşmış bölgelerin tonu güvenilmezdir, ama leke oranı çok
+belirgindir; bu yüzden leke kuralı önce gelir. Ham muz yeşil oranıyla, yarı olgun muz ise
+olgun muzdan daha yüksek tonuyla (sarı-yeşil tarafı) ayrılır. Veriden yalnızca üç eşik
+seçilir. Her eşik, önceki kuralların yakalamadığı eğitim örnekleri üzerinde "bu sınıf / geri
+kalanlar" ayrımının dengeli doğruluğunu (duyarlılık ve özgüllüğün ortalaması) en büyük yapacak
+şekilde belirlenir. Dengeli doğruluk kullanılır, çünkü kalan örneklerde sınıflar dengesizdir.
+Başarı, eğitim kısmı içinde 5 katlı gruplu ve katmanlı çapraz doğrulamayla ölçülür; eşikler
+her katta yalnızca o katın eğitim bölümünden yeniden seçilir.
+
 ### 3.7 Renk Uzayı Karşılaştırma Deney Tasarımı
 
 **Soru.** Maske, öznitelik şablonu ve sınıflandırıcılar aynı kaldığında, öznitelikleri RGB,
@@ -547,6 +566,31 @@ ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
 
 ## 4. Deneyler ve Sonuçlar
 ### 4.1 Model Karşılaştırması
+
+**Kural tabanlı temel model.** Eğitim kısmında (654 görüntü) 5 katlı gruplu çapraz doğrulamada
+doğruluk 0,890 ± 0,014, F1-macro 0,890 ± 0,014'tür. Bütün eğitim kısmında seçilen eşikler:
+leke oranı ≥ 0,363 → `overripe`, yeşil oranı ≥ 0,123 → `unripe`, ortalama ton ≥ 23,9 →
+`semi_ripe`, aksi hâlde `ripe`. Ton ve yeşil oranı eşikleri katlar arasında kararlıdır
+(23,86–23,93; 0,114–0,123). Leke eşiği daha çok değişir (0,29–0,36), çünkü olgun ve aşırı olgun
+muzların leke oranları örtüşür.
+
+| Gerçek \ Tahmin | `unripe` | `semi_ripe` | `ripe` | `overripe` |
+|---|---|---|---|---|
+| `unripe` | **157** | 13 | 0 | 0 |
+| `semi_ripe` | 4 | **140** | 11 | 7 |
+| `ripe` | 0 | 10 | **137** | 13 |
+| `overripe` | 0 | 11 | 3 | **148** |
+
+*Kural tabanlı temel modelin eğitim kısmındaki çapraz doğrulama karışıklık matrisi (her örnek,
+eşikleri kendisini görmeden seçilmiş bir modelle tahmin edilmiştir).*
+
+Hataların çoğu komşu sınıflar arasındadır. `semi_ripe` ile `ripe` arasında 21 hata vardır,
+çünkü iki sınıfın ortalama tonları örtüşür. Leke oranı yüksek olgun muzlar (13) `overripe`
+sayılır. Lekesi eşiğin altında kalan aşırı olgun muzlar ise tonları yüksek olduğundan (11)
+`semi_ripe` sayılır. Test seti henüz kullanılmamıştır; bütün yöntemler en sonda birlikte
+değerlendirilecektir.
+
+<!-- Şekil: results/figures/baseline_confusion_cv.png -->
 ### 4.2 Renk Uzayı Karşılaştırması
 ### 4.3 Aydınlatma Dayanıklılığı
 ### 4.4 Ablation

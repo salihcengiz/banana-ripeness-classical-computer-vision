@@ -170,6 +170,17 @@ TEST_SIZE: float = 0.2
 CV_FOLDS: int = 5
 # features.csv'de özniteliklerden önce gelen, modele verilmeyen sütunlar
 META_COLUMNS: tuple[str, ...] = ("path", "label", "group_id", "split")
+
+# Kural tabanlı baseline: sırayla denenen (sınıf, öznitelik) kuralları; "öznitelik >= eşik"
+# ise o sınıf. Hiçbir kural tutmazsa BASELINE_DEFAULT. Sıra ve yön fiziksel gerekçeyle sabit:
+# aşırı olgunda ton güvenilmez (siyah bölgeler) ama leke belirgin, bu yüzden leke önce gelir;
+# ham muzu yeşil oranı, yarı olgunu olgundan ton ayırır. Eşikler yalnız train'den seçilir.
+BASELINE_RULES: tuple[tuple[str, str], ...] = (
+    ("overripe", "spot_ratio"),
+    ("unripe", "ratio_green"),
+    ("semi_ripe", "hsv_h_mean"),
+)
+BASELINE_DEFAULT: str = "ripe"
 FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
     "rgb": ("rgb_",),
     "hsv": ("hsv_",),
