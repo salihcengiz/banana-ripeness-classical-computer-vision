@@ -26,7 +26,9 @@ Devam eden iş:
   - Yok
 
 Sıradaki iş:
-  - extract_features.py -> features.csv; leke eşikleri gölgeye karşı düzeltilecek ([20])
+  - extract_features.py -> features.csv
+  - Açık sorunlar ([21]-[23]): mavi zeminli kareler, solidity'nin sap/kıvrım etkisi,
+    overripe'ta maskeden düşen küflü bölgeler ([18])
   - Kural tabanlı baseline, train.py
 
 
@@ -273,3 +275,33 @@ KAYITLAR
           yeşili de kesiyor. [20]'deki tablonun renk oranı satırları bu değişiklikten önceki
           değerlerdir; güncel değerler notebooks/03 bölüm 2-3'te.
   Not   : Rapor 3.4 güncellendi, test eklendi (neredeyse siyah yeşil muz -> oran 0).
+
+[23] 2026-12-18 - Leke kuralına doygunluk koşulları (gölge leke sayılmasın)
+  Bulgu : Eski kural (5 <= H < 30 ve V < 120) veya V < 60, muzun gölgeli tarafını leke
+          sayıyordu. Gölgeli örneklerde leke oranı 0,46-0,63 çıkıyordu. Ham muzların üst
+          çeyreği 0,21, en yükseği 0,63 idi.
+  Neden : Sarı kabuğun tonu (H 22-28) kahverengi aralıkta; gölgede V < 120'ye inince leke
+          sayılıyor. Gölgedeki yeşil kabuk V < 60'a iniyor. Piksel ölçümü: gölge H ve S'yi
+          korur (Semi_ripe_178 gölge H 27 / S 236, aydınlık H 28 / S 240), gerçek leke
+          soluklaşır (Ripe_114 S 161 / 193, Overripe_116 S 144 / 190). Koyu yeşil gölge doygun
+          (S 195-244), siyahlaşmış bölge soluk (V < 60'ta overripe S medyanı 78).
+  Karar : kahverengi = 5 <= H < 30, V < 120 VE S < 210 (SPOT_S_MAX)
+          koyu       = V < 60 VE (H >= 30 ve S >= 120) DEĞİL (SPOT_DARK_GREEN_S_MIN)
+  Denenip bırakılanlar (ölçüm, 5 gölgeli + 5 lekeli seçilmiş görüntü; leke oranı ortalaması):
+            eski kural                        gölge 0,51  leke 0,46  overripe medyan 0,92
+            muzun kendi S'sine göreli eşik    gölge 0,12-0,20  leke 0,13-0,26  overripe 0,37-0,58
+            yerel kontrast (black-hat)        gölge 0,09-0,14  leke 0,15-0,29  overripe 0,19-0,37
+            seçilen (S < 210, koyu yeşil hariç) gölge 0,08  leke 0,44  overripe 0,85
+          Göreli eşik ve black-hat tamamen kararmış muzda çöküyor (referans renk de siyah,
+          geniş siyah bölge yerel olarak koyu değil).
+  Sonuç : Sınıf medyanları (üst çeyrek), eski -> yeni:
+            unripe 0,08 (0,21) -> 0,05 (0,08)    semi_ripe 0,26 (0,38) -> 0,16 (0,23)
+            ripe   0,19 (0,26) -> 0,13 (0,20)    overripe  0,92 (0,98) -> 0,85 (0,94)
+          semi_ripe > ripe sırası kaldı. Görsellerde semi_ripe muzlarda gerçek kahverengi
+          izler var (ör. Semi_ripe_203); bu, gölge hatası değil veri setinin özelliği olabilir.
+  Dikkat: Eşikler seçilmiş görüntülere gözle bakarak seçildi, sınıflandırma başarısına göre
+          ayarlanmadı (train/test ayrımı henüz yok). Bundan sonra test başarısına bakarak
+          değiştirilmemeli. Kalan yanlış pozitif: bazı muzlarda gölgeli kenar boyunca ince bir
+          şerit (ör. Semi_ripe_178 0,09, Green_150 0,13).
+  Not   : Rapor 3.4, CLAUDE.md leke tanımı, notebooks/03 bölüm 6 güncellendi; iki test eklendi
+          (gölge leke değil; soluk kahverengi ve siyah leke bulunur).

@@ -108,6 +108,23 @@ def test_spot_features_count_and_ratio() -> None:
     assert features["spot_mean_size"] == pytest.approx(25 / area)
 
 
+def test_shadow_is_not_a_spot() -> None:
+    # Gölge yalnızca V'yi düşürür: tonu ve doygunluğu aynı kalan koyu sarı / koyu yeşil yarı.
+    for h, s, v_lit, v_shadow in ((25, 235, 200, 100), (36, 240, 100, 45)):
+        image, mask = _banana(_hsv_color(h, s, v_lit))
+        image[SIZE // 2:][mask[SIZE // 2:] > 0] = _hsv_color(h, s, v_shadow)
+        assert not spot_mask(image, mask).any()
+
+
+def test_brown_and_black_spots_are_found() -> None:
+    image, mask = _banana(_hsv_color(25, 235, 200))
+    image[60:68, 30:40] = _hsv_color(17, 150, 100)              # soluk kahverengi leke
+    image[60:68, 80:90] = _hsv_color(40, 60, 30)                # siyahlaşmış bölge (ton anlamsız)
+    spots = spot_mask(image, mask)
+    assert spots[60:68, 30:40].all() and spots[60:68, 80:90].all()
+    assert spots.sum() == 160
+
+
 def test_spots_outside_mask_are_ignored() -> None:
     image, mask = _banana(_hsv_color(25, 200, 220))
     image[:10, :10] = 20                                        # zeminde koyu leke

@@ -109,17 +109,26 @@ def color_features(image: np.ndarray, mask: np.ndarray, space: str) -> dict[str,
 def spot_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """Muz üzerindeki kahverengi/siyah leke pikselleri (bool).
 
-    Leke = (H ``SPOT_HUE_RANGE`` içinde VE V < ``SPOT_V_MAX``) VEYA V < ``SPOT_DARK_V_MAX``.
-    İlk koşul kahverengi (turuncu tonlu, koyulaşmış) bölgeleri, ikincisi tonu anlamını
-    yitirmiş siyah bölgeleri yakalar. ``SPOT_MIN_AREA``'dan küçük bağlı bileşenler gürültü
-    sayılıp atılır. Rapor figürlerinde leke haritası olarak da kullanılır.
+    İki tür leke:
+    - kahverengi: H ``SPOT_HUE_RANGE`` içinde, V < ``SPOT_V_MAX`` ve S < ``SPOT_S_MAX``;
+    - koyu: V < ``SPOT_DARK_V_MAX``, ama koyu doygun yeşil değil (H >= leke aralığının üstü
+      ve S >= ``SPOT_DARK_GREEN_S_MIN`` olan piksel leke sayılmaz).
+
+    Doygunluk koşulları gölgeyi ayırmak içindir. Gölge ışığı azaltır ama kabuğun rengini
+    değiştirmez; HSV'de H ve S ışık şiddetinin ölçeklenmesine karşı (yaklaşık) değişmezdir,
+    yalnızca V düşer. Gölgedeki sarı kabuk bu yüzden doygun kalır, kahverengi leke ise
+    soluktur. Gölgedeki yeşil kabuk da koyu ama doygundur; siyahlaşmış bölgelerin
+    doygunluğu ise düşüktür. ``SPOT_MIN_AREA``'dan küçük bağlı bileşenler gürültü sayılıp
+    atılır. Rapor figürlerinde leke haritası olarak da kullanılır.
     """
     mask = _check_inputs(image, mask)
     hsv = convert(image, "hsv")
-    hue, value = hsv[..., 0], hsv[..., 2]
-    spots = (_in_range(hue, config.SPOT_HUE_RANGE) & (value < config.SPOT_V_MAX)) \
-        | (value < config.SPOT_DARK_V_MAX)
-    spots &= mask
+    hue, sat, value = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    brown = _in_range(hue, config.SPOT_HUE_RANGE) & (value < config.SPOT_V_MAX) \
+        & (sat < config.SPOT_S_MAX)
+    dark_green = (hue >= config.SPOT_HUE_RANGE[1]) & (sat >= config.SPOT_DARK_GREEN_S_MIN)
+    dark = (value < config.SPOT_DARK_V_MAX) & ~dark_green
+    spots = (brown | dark) & mask
     n, labels, stats, _ = cv2.connectedComponentsWithStats(spots.astype(np.uint8), connectivity=8)
     keep = np.zeros(n, dtype=bool)
     keep[1:] = stats[1:, cv2.CC_STAT_AREA] >= config.SPOT_MIN_AREA

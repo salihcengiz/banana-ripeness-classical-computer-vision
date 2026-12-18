@@ -155,11 +155,34 @@ için doğrusal bırakılmıştır. Siyahlaşmış muzlarda S ve V çok düşük
 güvenilir değildir: `overripe` sınıfında ortalama ton 10 ile 71 arasında dağılır. Bu örnekleri
 V/L kanalları ve leke öznitelikleri ayırır.
 
-**Kahverengi leke analizi.** Bir piksel şu durumlardan birinde leke sayılır: tonu kahverengi
-aralıktaysa ve parlaklığı düşük–ortaysa (5 ≤ H < 30 ve V < 120), ya da tonundan bağımsız
-olarak çok koyuysa (V < 60). İlk koşul kahverengi bölgeleri, ikincisi siyahlaşmış bölgeleri
-yakalar. Leke pikselleri 8-komşulukla bağlı bileşenlere ayrılır ve 3 pikselden küçük
-bileşenler gürültü olarak atılır. Üç öznitelik çıkarılır:
+**Kahverengi leke analizi.** İki tür leke pikseli tanımlanır:
+
+- kahverengi leke: 5 ≤ H < 30, V < 120 ve S < 210;
+- koyu leke: V < 60, ancak koyu ve doygun yeşil olmayan (H ≥ 30 ve S ≥ 120 olan koyu
+  pikseller leke sayılmaz).
+
+İlk kural yalnızca ton ve parlaklığa bakıyordu (5 ≤ H < 30 ve V < 120, ya da V < 60). Bu
+kural muzun gölgede kalan tarafını da leke sayıyordu. Gölgeli tarafın leke oranı 0,5–0,6'ya
+çıkabiliyordu ve ham muzların bile leke oranı en fazla 0,63 çıkıyordu. Nedeni, sarı kabuğun
+tonunun (H ≈ 22–28) kahverengi aralığın içinde kalmasıdır. Gölgede kalan sarı kabuk V < 120
+koşulunu sağladığı için leke sayılıyordu. Gölgedeki yeşil kabuk da V < 60 koşuluna
+takılıyordu.
+
+Doygunluk koşulları bu sorunu fiziksel bir gözleme dayanarak çözer. Gölge ışığı azaltır, ama
+kabuğun rengini değiştirmez. Işık şiddeti üç kanalı aynı oranda ölçeklediğinde HSV'de H ve S
+değişmez, yalnızca V düşer. Ölçümler de bunu doğrulamaktadır. Gölgedeki sarı kabuğun ton ve
+doygunluğu muzun aydınlık kısmıyla neredeyse aynıdır (ör. H 27 / 28, S 236 / 240). Gerçek
+kahverengi lekenin tonu ise biraz düşer ve doygunluğu belirgin azalır (S ≈ 140–160, aydınlık
+kabukta ≈ 190). Gölgedeki yeşil kabuk koyu ama doygundur. Siyahlaşmış bölgelerin doygunluğu
+düşüktür (V < 60 olan piksellerde `overripe` S medyanı 78).
+
+Eşikler, bilinen gölgeli ve lekeli görüntüler üzerinde gözle karşılaştırılarak seçilmiştir.
+Sınıflandırma başarısına göre ayarlanmamıştır. Yeni kural gölgeli örneklerde leke oranını
+ortalama 0,51'den 0,08'e indirir. Gerçek lekeli örneklerde oran 0,46'dan 0,44'e iner, yani
+lekelerin neredeyse tamamı korunur. Muzun kendi rengine göreli bir eşik ve yerel kontrast
+(morfolojik black-hat) da denenmiştir. İki yöntem de tamamen kararmış muzlarda başarısız olmuş,
+leke oranını 0,92'den 0,19–0,58'e düşürmüştür. Leke pikselleri 8-komşulukla bağlı bileşenlere
+ayrılır ve 3 pikselden küçük bileşenler gürültü olarak atılır. Üç öznitelik çıkarılır:
 
 - leke oranı: leke piksel sayısı / muz piksel sayısı,
 - leke sayısı,
