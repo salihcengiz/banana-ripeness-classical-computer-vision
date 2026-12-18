@@ -106,6 +106,21 @@ MIN_COMPONENT_AREA_RATIO: float = 0.01  # salkım modu için alt alan eşiği
 # ---------------------------------------------------------------------------
 COLOR_SPACES: tuple[str, ...] = ("rgb", "hsv", "lab")
 HIST_BINS: int = 16                  # kanal başına; 3 × (3 istatistik + 16) = 57
+# Histogram aralıkları, kanalın teorik aralığı yerine muz piksellerinin train setinde aldığı
+# değerlerden: HIST_RANGE_PERCENTILES yüzdelikleri, genişlik HIST_BINS'in katına yuvarlanmış
+# (her bin aynı sayıda tam sayı değeri kapsar). Aralık dışı değerler uç bine kırpılır.
+# Neden: 0–255'e yayılan histogramda Lab a*/b* binlerinin yalnız 3–5'i doluyordu (history [28]).
+# Hesap: color_spaces.hist_range, notebooks/03 bölüm 10. Uzay başına üç kanal, [alt, üst).
+HIST_RANGE_PERCENTILES: tuple[float, float] = (1.0, 99.0)
+HIST_RANGES: dict[str, tuple[tuple[int, int], ...]] = {
+    "rgb": ((0, 240), (0, 208), (0, 96)),
+    "hsv": ((5, 85), (16, 256), (1, 241)),
+    "lab": ((2, 210), (98, 146), (127, 207)),
+}
+# H döngüseldir: bu değer ve üstündeki tonlar (kırmızı uç, siyahlaşmış bölgelerde görülür)
+# histogramdan önce 180 çıkarılarak 0'ın altına, fiziksel komşuları olan kırmızı/kahve tarafına
+# taşınır. Muz tonları 0–90'da; 150–179 arası train piksellerinin binde 2'si.
+HUE_WRAP: int = 150
 
 # Kahverengi leke (HSV, OpenCV ölçeği) — notebook 02'de veriyle ayarlanır
 SPOT_HUE_RANGE: tuple[int, int] = (5, 30)

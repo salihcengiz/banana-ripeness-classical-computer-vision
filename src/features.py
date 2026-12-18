@@ -6,7 +6,8 @@ Bütün öznitelikler yalnızca maske içinden hesaplanır; arka plan sınıfa g
 
 Gruplar ve sütun önekleri:
 - ``color_features(img, mask, space)`` → ``rgb_*`` / ``hsv_*`` / ``lab_*``: her kanal için
-  ortalama (H için dairesel), std, medyan ve ``HIST_BINS`` binlik normalize histogram.
+  ortalama (H için dairesel), std, medyan ve ``HIST_BINS`` binlik normalize histogram
+  (aralıklar train setinden, ``config.HIST_RANGES``).
   Üç uzayda da aynı şablon: 3 × (3 + 16) = 57 boyut.
 - ``spot_features`` → ``spot_*``: kahverengi leke oranı, sayısı, ortalama boyutu.
 - ``color_ratio_features`` → ``ratio_*``: yeşil ve sarı piksel oranı.
@@ -26,7 +27,7 @@ from skimage.feature import graycomatrix, graycoprops, local_binary_pattern
 from skimage.measure import regionprops
 
 from src import config
-from src.color_spaces import CIRCULAR_CHANNELS, SPACES, convert
+from src.color_spaces import CIRCULAR_CHANNELS, SPACES, convert, histogram_values
 
 
 def _check_inputs(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -70,8 +71,12 @@ def color_features(image: np.ndarray, mask: np.ndarray, space: str) -> dict[str,
 
     Her kanal için ortalama, std, medyan ve ``HIST_BINS`` binlik histogram; histogram maske
     piksel sayısına bölünür (toplamı 1), böylece muzun görüntüde kapladığı alandan
-    bağımsızdır. Bin aralıkları kanalın tüm değer aralığını kapsar (H: 0–179, diğerleri
-    0–255), yani bin genişliği H'de 11,25, diğerlerinde 16 birimdir.
+    bağımsızdır. Histogram aralığı kanalın teorik aralığı (0–255) değil, muz piksellerinin
+    train setinde aldığı aralıktır (``config.HIST_RANGES``): teorik aralıkta Lab a*/b*
+    binlerinin çoğu her görüntüde boş kalıyor, uzaylar farklı çözünürlükte ölçülüyordu.
+    Aralık dışı değerler uç bine kırpılır, böylece toplam hep 1'dir (ör. parlaklığı
+    değiştirilmiş ya da dış görüntüler). H'de kırmızı ucundaki tonlar önce 0'ın altına
+    taşınır (``color_spaces.histogram_values``).
 
     HSV'nin H kanalında ortalama ve std dairesel hesaplanır (bkz. ``_circular_mean_std``).
     Medyan doğrusal kalır: muz tonları (yaklaşık 5–90) 0/179 sınırından uzaktır, sınırı
@@ -82,7 +87,7 @@ def color_features(image: np.ndarray, mask: np.ndarray, space: str) -> dict[str,
     spec = SPACES[space]
     pixels = convert(image, space)[mask]
     features: dict[str, float] = {}
-    for i, (channel, value_range) in enumerate(zip(spec.channels, spec.ranges)):
+    for i, channel in enumerate(spec.channels):
         name = f"{space}_{channel}"
         values = pixels[:, i]
         if values.size == 0:
@@ -95,7 +100,9 @@ def color_features(image: np.ndarray, mask: np.ndarray, space: str) -> dict[str,
             else:
                 mean, std = _circular_mean_std(values, period)
             stats = (mean, std, float(np.median(values)))
-            hist = np.histogram(values, bins=config.HIST_BINS, range=value_range)[0] / values.size
+            lo, hi = config.HIST_RANGES[space][i]
+            clipped = np.clip(histogram_values(values, space, i), lo, hi - 1)
+            hist = np.histogram(clipped, bins=config.HIST_BINS, range=(lo, hi))[0] / values.size
         features.update({f"{name}_mean": stats[0], f"{name}_std": stats[1],
                          f"{name}_median": stats[2]})
         features.update({f"{name}_hist{b:02d}": float(v) for b, v in enumerate(hist)})

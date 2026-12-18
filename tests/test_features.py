@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from src import config
+from src.color_spaces import hist_range, value_bounds
 from src.features import (_circular_mean_std, color_features, color_ratio_features,
                           extract_all, glcm_features, lbp_features, shape_features,
                           spot_features, spot_mask)
@@ -91,6 +92,36 @@ def test_hue_mean_of_flat_banana() -> None:
     features = color_features(*_banana(_hsv_color(30, 220, 200)), "hsv")
     assert features["hsv_h_mean"] == pytest.approx(30, abs=1)
     assert features["hsv_h_std"] == pytest.approx(0, abs=1e-6)
+
+
+def test_hist_ranges_are_bin_aligned_and_valid() -> None:
+    for space in config.COLOR_SPACES:
+        assert len(config.HIST_RANGES[space]) == 3
+        for i, (lo, hi) in enumerate(config.HIST_RANGES[space]):
+            bounds = value_bounds(space, i)
+            assert (hi - lo) % config.HIST_BINS == 0 and hi > lo
+            assert bounds[0] <= lo and hi <= bounds[1]
+
+
+def test_hue_at_red_end_goes_to_lowest_bin() -> None:
+    # H = 178 kırmızıdır, 0'a komşudur: yeşil tarafındaki üst bine değil, alt bine düşmeli.
+    features = color_features(*_banana(_hsv_color(178, 200, 150)), "hsv")
+    assert features["hsv_h_hist00"] == pytest.approx(1.0)
+
+
+def test_values_outside_range_are_clipped_into_edge_bins() -> None:
+    image, mask = _banana((250, 30, 5))                         # BGR: B = 250 > B aralığı
+    features = color_features(image, mask, "rgb")
+    assert features["rgb_b_hist15"] == pytest.approx(1.0)       # üst uç bin
+    assert features["rgb_r_hist00"] == pytest.approx(1.0)       # R = 5 ilk binde
+
+
+def test_hist_range_covers_percentiles_with_aligned_width() -> None:
+    values = np.random.default_rng(0).integers(100, 141, 10_000)
+    lo, hi = hist_range(values, (0, 256))
+    assert (hi - lo) % config.HIST_BINS == 0
+    assert lo <= 100 and hi >= 141
+    assert hist_range(values + 110, (0, 256))[1] <= 256       # sınırı aşmaz, kaydırılır
 
 
 # --- leke ve renk oranları ---

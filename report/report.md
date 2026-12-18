@@ -1,6 +1,43 @@
 # Muz Olgunluk Sınıflandırması — Klasik Görüntü İşleme
 
 ## 1. Giriş
+
+Muzun olgunluğu en çok kabuğunun renginden anlaşılır. Ham muz yeşildir, olgunlaştıkça sararır.
+Aşırı olgunlukta kabukta kahverengi lekeler belirir ve kabuk giderek kararır. Olgunluk
+depolama, taşıma ve satış kararlarında kullanılır. Bu değerlendirme çoğunlukla gözle yapılır,
+bu yüzden kişiden kişiye değişir ve büyük hacimde yavaştır. Olgunluğun görüntü analiziyle,
+kabuğun renk, leke ve doku ölçümlerinden belirlenebileceği daha önce gösterilmiştir [7, 8].
+
+Bu çalışmada muz fotoğraflarını dört olgunluk sınıfına (ham, yarı olgun, olgun, aşırı olgun)
+ayıran bir sistem geliştirilmiştir. Çalışmanın temel kısıtı şudur: görüntü işleme aşamasında
+derin öğrenme ve veriden öğrenen yöntemler kullanılmaz. Bunlara sinir ağları, önceden
+eğitilmiş modellerden öznitelik çıkarma ve K-means, GrabCut gibi kümeleme tabanlı
+segmentasyon dahildir. Görüntü yalnızca klasik görüntü işleme yöntemleriyle sabit uzunlukta
+bir öznitelik vektörüne dönüştürülür. Bu yöntemler renk uzayı dönüşümleri, filtreleme,
+eşikleme, morfoloji ve doku tanımlayıcılarıdır. Makine öğrenmesi yalnızca bu vektör üzerinde,
+sınıflandırma aşamasında kullanılır. Böylece her adım açıklanabilir ve sınıflandırıcının hangi
+ölçüme dayandığı izlenebilir.
+
+Sistem dört aşamadan oluşur:
+
+- ön işleme (3.1),
+- HSV uzayında arka plan ayırma (3.3),
+- maske içinden öznitelik çıkarma (3.4–3.5),
+- sınıflandırma (3.6).
+
+Öznitelikler ortalama ton, renk histogramı ve kahverengi leke oranıdır. Bunlara renk oranları,
+doku ve şekil öznitelikleri eklenmiştir.
+
+Çalışmanın ana deneyi, özniteliklerin çıkarıldığı renk uzayının etkisidir. RGB, HSV ve Lab aynı
+rengi farklı biçimde temsil eder. RGB'de renk ve parlaklık üç kanala dağılmıştır. HSV ve Lab
+ise parlaklığı ayrı bir kanalda tutar (3.2). Deneyde maske, öznitelik şablonu, eğitim/test
+ayrımı ve sınıflandırıcılar sabit tutulur, yalnızca renk uzayı değiştirilir. Böylece hangi
+temsilin olgunluğu daha iyi ayırdığı ve hangisinin ışık değişimine daha dayanıklı olduğu
+ölçülür (3.7).
+
+Raporun 2. bölümü veri setini ve kısıtlarını, 3. bölümü yöntemin her adımını gerekçesiyle
+anlatır. 4. bölümde deney sonuçları, 5. bölümde hata analizi sunulur.
+
 ## 2. Veri Seti
 
 Çalışmada BananaImageBD veri setinin [1, 2] olgunluk aşamalarına ait orijinal görüntüleri kullanılmıştır
@@ -34,7 +71,10 @@ doğrulamada gruplar bölünmez.
 verilmediğinden, aynı muzun kareleri farklı kümelere düşmüş olabilir; test başarısı bu nedenle iyimser olabilir. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
 zemini açık mavi kâğıt olan 11 görüntünün tamamı `unripe` sınıfındadır. Bu
 yanlılığın etkisini azaltmak için öznitelikler yalnızca muz maskesinin içinden çıkarılır ve muzun
-görüntüdeki alanı öznitelik olarak kullanılmaz.
+görüntüdeki alanı öznitelik olarak kullanılmaz (muzun görüntüdeki medyan alanı `unripe` ve
+`semi_ripe`'ta yaklaşık %14, `ripe` ve `overripe`'ta %8–9'dur). Son olarak etiketler ölçüme
+dayalı bir ölçütle değil gözle verildiğinden komşu sınıfların, özellikle `semi_ripe` ile
+`ripe`'ın sınırı özneldir.
 
 ## 3. Metodoloji
 ### 3.1 Ön İşleme
@@ -66,7 +106,10 @@ ve `ripe` sınıflarında 11–15'e çıkmıştır. Neredeyse siyah olan `overri
 görülmemiştir. Sınıfa göre değişen bu renk kayması özellikle renk uzaylarının
 karşılaştırıldığı bir çalışmada yanıltıcı olur. Bu nedenle kazançlar yalnızca doygunluğu
 düşük zemin piksellerinden (S < 40, yani beyaz kâğıt) hesaplanmıştır. Bu zemin referanslı
-yaklaşımla zeminin renk farkı tüm sınıflarda 0,3–0,4'e inmiştir.
+yaklaşımla zeminin renk farkı tüm sınıflarda 0,3–0,4'e inmiştir. Zemin piksellerinin oranı
+%5'in altındaysa beyaz dengesi uygulanmaz ve görüntü olduğu gibi bırakılır. Veri setinde bu
+yalnızca zemini açık mavi kâğıt olan 11 karede (`Green_176`–`186`) olur. Mavi kâğıdın
+doygunluğu yüksek olduğundan bu karelerde zemin referansı bulunamaz.
 
 **Kontrast dengeleme.** Görüntü Lab uzayına çevrilir ve yalnızca L (açıklık) kanalına CLAHE
 uygulanır (kırpma sınırı 2,0, 8×8 bölge) [3]. CLAHE kontrastı görüntünün
@@ -79,7 +122,97 @@ muzların maskelerine ise belirgin bir katkısı olmamıştır. Bu nedenle CLAHE
 zincirinden çıkarılmıştır; ön işleme median filtre ve beyaz dengesinden oluşur.
 
 <!-- Şekil: ön işleme adımları (orijinal → median → beyaz dengesi) ve CLAHE'nin gölgeye etkisi; visualize.py ile üretilecek. -->
+
 ### 3.2 Renk Uzayları
+
+Görüntüler OpenCV ile 8 bitlik BGR olarak okunur ve üç renk uzayına çevrilir. Dönüşümler
+`src/color_spaces.py` dosyasındadır. Her uzay üç kanaldan oluşur, ama renk ile parlaklığı
+farklı biçimde ayırır.
+
+**RGB.** Kameranın kaydettiği kırmızı, yeşil ve mavi değerleridir (0–255). JPEG görüntüler
+sRGB kodlamasıyla saklanır [11]. Bu kodlamada piksel değeri ışık şiddetiyle doğrusal değildir,
+yaklaşık 1/2,2 kuvvetiyle artar. RGB'de renk ve parlaklık ayrı kanallarda değildir. Rengi aynı
+kalan bir yüzey daha çok ışık aldığında üç kanalın değeri birlikte artar. Bu yüzden sarı
+kabuğun gölgedeki kısmı ile kahverengi bir leke RGB'de birbirine yakın değerler alabilir.
+
+**HSV.** HSV, RGB'nin silindirik bir yeniden düzenlemesidir [9]. R, G ve B 0–1 aralığına
+ölçeklenir. Parlaklık ve doygunluk şöyle hesaplanır:
+
+  V = max(R, G, B),  S = (V − min(R, G, B)) / V  (V = 0 ise S = 0)
+
+Ton (H) en büyük kanala göre derece cinsinden hesaplanır:
+
+  H = 60 · (G − B) / (V − min)          (V = R ise)
+  H = 120 + 60 · (B − R) / (V − min)    (V = G ise)
+  H = 240 + 60 · (R − G) / (V − min)    (V = B ise)
+
+H negatif çıkarsa 360 eklenir. OpenCV 8 bitte H'yi 2'ye böler (0–179), S ve V'yi 255 ile
+çarpar. V parlaklığı, S rengin canlılığını, H ise rengin kendisini (sarı, yeşil vb.) taşır.
+H döngüseldir: 0 ile 179 komşudur, bu yüzden ortalaması dairesel alınır (bkz. 3.4). S veya V
+sıfıra yaklaştığında H tanımsızlaşır, yani neredeyse gri ya da siyah bir pikselin tonu
+gürültüden ibarettir. Bu durum siyahlaşmış `overripe` muzlarda belirgindir.
+
+**Lab (CIE L\*a\*b\*).** Lab, insan algısına yakın olacak biçimde tasarlanmış bir uzaydır
+[10]. İki renk arasındaki Öklid uzaklığı algılanan farka yaklaşık olarak karşılık gelir. Gıda
+renginin ölçümünde sık kullanılır [8]. Dönüşüm üç adımda yapılır:
+
+1. sRGB değerleri doğrusal ışık şiddetine çevrilir (gama açma).
+2. Doğrusal RGB, 3×3 bir matrisle CIE XYZ uzayına dönüştürülür.
+3. D65 beyaz noktasına (Xn, Yn, Zn) göre şu değerler hesaplanır:
+
+  L\* = 116 · f(Y/Yn) − 16
+  a\* = 500 · (f(X/Xn) − f(Y/Yn))
+  b\* = 200 · (f(Y/Yn) − f(Z/Zn))
+
+Burada f(t) = t^(1/3)'tür; çok küçük t değerlerinde yerine doğrusal bir parça kullanılır.
+L\* açıklıktır (0–100). a\* yeşil (−) ile kırmızı (+), b\* mavi (−) ile sarı (+) arasındaki
+eksendir. OpenCV 8 bitte L = L\*·255/100, a = a\* + 128, b = b\* + 128 olarak saklar. Bu
+yüzden raporda verilen a ve b değerlerinde 128 nötr (gri) noktadır. Muzun olgunlaşması bu
+eksenlerde doğrudan görülür. Yeşil kabukta a\* negatiftir, sararınca sıfıra yaklaşır.
+b\* sarı kabukta en yüksektir, kabuk kahverengileşip karardıkça düşer.
+
+| Uzay | Kanal | OpenCV 8 bit aralığı | Histogram aralığı (3.4) |
+|---|---|---|---|
+| RGB | R, G, B | 0–255 | 0–239, 0–207, 0–95 |
+| HSV | H | 0–179 | 5–84 |
+| HSV | S, V | 0–255 | 16–255, 1–240 |
+| Lab | L | 0–255 (L\* × 255/100) | 2–209 |
+| Lab | a, b | 0–255 (128 = nötr) | 98–145, 127–206 |
+
+Son sütun, train muz piksellerinin %1–%99 yüzdeliklerine göre seçilen ve 16 bine hizalanan
+aralıklardır. a ve b kanallarının dar olması, muz renklerinin Lab'da nötr noktaya yakın küçük
+bir bölgede kaldığını gösterir.
+
+**Parlaklık değişimine davranış.** Işık şiddeti k katına çıkarsa (gölge veya pozlama farkı)
+kodlanmış R, G, B değerleri de yaklaşık k katına çıkar (255'te kırpılana kadar). Bu
+ölçeklemede üç uzay farklı davranır:
+
+- **RGB:** üç kanal da k ile değişir.
+- **HSV:** V, k ile ölçeklenir. S ve H kanal oranlarından hesaplandığı için değişmez
+  (yuvarlama ve kırpılma dışında).
+- **Lab:** L\* değişir. a\* ve b\* de değişir: doğrusal ışık şiddeti yaklaşık k^2,4 ile
+  ölçeklenir, küp kök bunu k^0,8'e indirir ve a\*, b\* birlikte bu oranda değişir. Değişmeyen
+  yalnızca (a\*, b\*) düzlemindeki açıdır, yani ton açısı h = atan2(b\*, a\*). Rengin
+  doygunluğu (kroma) parlaklıkla değişir. Bu yüzden Lab'da a\* ve b\* parlaklıktan yalnızca
+  kısmen ayrıdır.
+
+Davranış veride de ölçülmüştür (notebook 01, bölüm 5). Ön işlenmiş train görüntüleri k = 0,6
+ile çarpılmış, maske sabit tutularak kanal ortalamaları yeniden hesaplanmıştır. Aşağıda kanal
+ortalamalarının medyan kayması, kanalın sınıf içi standart sapmasının katı olarak verilmiştir:
+
+| | R | G | B | H | S | V | L | a\* | b\* |
+|---|---|---|---|---|---|---|---|---|---|
+| k = 0,6 | 2,24 | 2,71 | 1,01 | 0,00 | 0,00 | 2,42 | 2,62 | 0,50 | 1,65 |
+
+H ve S hiç kaymaz, b\* ise bir sınıf içi standart sapmadan fazla kayar. a\*'nın az kayması,
+sarı ve kahverengi kabukta a\*'nın zaten nötre yakın olmasındandır. Tek bir sarı kabuk
+pikselinde (BGR 40, 170, 210) k = 0,6 kromayı 67'den 44'e düşürür, ton açısını ise yalnızca
+87°'den 89°'ye kaydırır. Aynı pikselin HSV'deki H ve S değerleri değişmez. Bu ölçüm, aydınlatma
+dayanıklılığı testinde (3.7) HSV'nin H ve S kanallarının avantajlı olacağı, Lab'ın ise RGB ile
+HSV arasında kalacağı hipotezini doğurur. Bu yalnızca bir hipotezdir. Sınıflandırıcı
+özniteliklerin hepsini birlikte kullanır ve parlaklık kanallarına ne kadar dayandığı deneyle
+ölçülür.
+
 ### 3.3 Segmentasyon
 
 Muz, ön işlenmiş görüntüde HSV uzayında arka plandan ayrılır. HSV, rengin tonunu (H),
@@ -139,10 +272,21 @@ Renk aralıkları yarı açık tanımlanır (`alt ≤ x < üst`), böylece biti�
 iki kez sayılmaz.
 
 **Renk uzayına bağlı öznitelikler.** RGB, HSV ve Lab uzaylarının her birinde aynı şablon
-uygulanır. Her kanal için ortalama, standart sapma ve medyan hesaplanır. Ayrıca kanalın tüm
-değer aralığını kaplayan 16 binlik bir histogram çıkarılır. Histogram muz piksel sayısına
-bölünür (toplamı 1), böylece muzun görüntüde kapladığı alandan bağımsız olur. Ton (H)
-döngüsel bir değişkendir: OpenCV ölçeğinde 0 ile 179 komşudur ve doğrusal ortalama
+uygulanır. Her kanal için ortalama, standart sapma ve medyan hesaplanır. Ayrıca her kanal için
+16 binlik bir histogram çıkarılır. Histogram muz piksel sayısına bölünür (toplamı 1), böylece
+muzun görüntüde kapladığı alandan bağımsız olur. Histogram aralığı kanalın teorik aralığı
+(0–255, H'de 0–179) değildir. Muz pikselleri bazı kanallarda dar bir bölgede kalır: teorik
+aralıkla train görüntülerinde Lab a* kanalının 16 bininden yalnız 3'ü, b* kanalının 5'i,
+B ve H kanallarının 6'sı ortalamada %1'den fazla doluydu. Üç uzay aynı boyutta ama farklı
+çözünürlükte ölçülüyor, karşılaştırma Lab'ın aleyhine bozuluyordu. Bu yüzden her kanalın
+aralığı yalnız train görüntülerinin muz piksellerinden belirlenir: %1 ve %99 yüzdelikleri
+alınır, genişlik 16'nın katına yuvarlanır (her bin aynı sayıda tam sayı değeri kapsar).
+Aralık dışı değerler uç binlere kırpılır, böylece parlaklığı değiştirilmiş ya da dış
+görüntülerde de toplam 1 kalır. H'de 150 ve üstü tonlar önce 180 çıkarılarak kırmızı/kahve
+tarafına taşınır. Yeni aralıklarla hiçbir bin sütunu hep 0 değildir; ortalamada %1'den fazla
+dolu bin sayısı a*'da 14, b*'de 16, B'de 15, H'de 11'dir.
+
+Ton (H) döngüsel bir değişkendir: OpenCV ölçeğinde 0 ile 179 komşudur ve doğrusal ortalama
 H = 2 ile H = 178 için 90 (yanlış renk) verir. Bu nedenle ortalama ton dairesel ortalama ile
 hesaplanır. Her ton değeri birim çember üzerinde θ = 2πH/180 açısına çevrilir ve ortalama,
 birim vektörlerin ortalamasının açısıdır:
@@ -235,6 +379,9 @@ pikseller muzun dokusunu değil kenarını kodlar.
 
 Ham alan ve çevre kullanılmaz, çünkü muzun görüntüde kapladığı alan sınıfa göre değişir
 (bkz. 2). Muzlar neredeyse hep yatay çekildiğinden eksene hizalı sınırlayıcı kutu yeterlidir.
+Train görüntülerinin 53'ünde muz kadrajdan taşar ve maske görüntünün kenarına değer.
+Bunların 50'si `unripe` veya `semi_ripe` sınıfındadır. Bu görüntülerde şekil öznitelikleri
+muzun kesik halini ölçer; bu, sınıfa bağlı ikinci bir çekim yanlılığıdır.
 Şekil öznitelikleri olgunluk yerine muzun sapını veya çekim biçimini öğrenebilir. Bu gruptan
 gelen katkı ablation deneyinde ayrıca ölçülür (bkz. 4.4).
 
@@ -261,6 +408,7 @@ uzayından bağımsızdır ve her deneyde aynıdır. Vektör uzunluğu her gör�
 boş çıkarsa bütün değerler 0 olur, böylece NaN oluşmaz. Öznitelikler farklı ölçeklerde
 olduğundan (ör. ton 0–179, oranlar 0–1) sınıflandırmadan önce `StandardScaler` ile
 standartlaştırılır. Ölçekleyici yalnızca eğitim verisinde öğrenilir.
+
 ### 3.6 Sınıflandırma
 
 **Eğitim/test ayrımı.** Veri seti bir kez, yaklaşık %80 eğitim ve %20 test olacak şekilde
@@ -276,7 +424,99 @@ Bu seçimler sınıflandırma başarısına göre değil, görüntülerin gözle
 gerekçelere (ör. gölgenin tonu ve doygunluğu korurken yalnızca parlaklığı düşürmesi)
 dayanır. Olası bir sızıntıyı kontrol etmek için eşik ölçümleri yalnızca eğitim kısmıyla
 tekrarlanmış ve aynı eşikler elde edilmiştir.
+
 ### 3.7 Renk Uzayı Karşılaştırma Deney Tasarımı
+
+**Soru.** Maske, öznitelik şablonu ve sınıflandırıcılar aynı kaldığında, öznitelikleri RGB,
+HSV veya Lab'dan çıkarmak sınıflandırma başarısını ve ışık değişimine dayanıklılığı nasıl
+etkiler?
+
+**Sabit tutulanlar.** Karşılaştırmanın adil olması için renk uzayı dışındaki her şey sabittir:
+
+- **Maske:** her deneyde aynı HSV segmentasyonu kullanılır (3.3). Üç uzay da aynı piksellere
+  bakar.
+- **Öznitelik şablonu:** her uzayda kanal başına ortalama, std, medyan ve 16 binlik histogram
+  çıkarılır, toplam 57 boyut (3.4–3.5). Histogram aralıkları her kanalda train muz
+  piksellerinden aynı kuralla seçilir. Böylece bir uzayın kanalları diğerlerinden daha kaba
+  ölçülmez.
+- **Veri:** aynı sabit eğitim/test ayrımı (654 / 164, bkz. 3.6) ve aynı tohum kullanılır.
+- **Modeller:** SVM (RBF), kNN, Random Forest ve Logistic Regression. Her model bir `Pipeline`
+  içinde `StandardScaler` ile birlikte, her uzayda aynı hiperparametre ızgarasıyla eğitilir.
+  Hiperparametreler eğitim kısmında 5 katlı `StratifiedGroupKFold` ile seçilir; yakın kopya
+  grupları katlar arasında bölünmez.
+- **Metrikler:** accuracy ve F1-macro. Çapraz doğrulamanın ortalaması ± standart sapması ile
+  test seti skoru ayrı raporlanır. Test seti her konfigürasyonda yalnızca bir kez, seçilen
+  modelle kullanılır.
+
+**Konfigürasyonlar.**
+
+| # | Öznitelik seti | Boyut | Amaç |
+|---|---|---|---|
+| E1 | `rgb_*` | 57 | Referans: ham renk temsili |
+| E2 | `hsv_*` | 57 | Ton, doygunluk ve parlaklığı ayırmanın etkisi |
+| E3 | `lab_*` | 57 | Algısal olarak düzgün uzayın etkisi |
+| E4 | `hsv_*` + `lab_*` | 114 | İki uzayın birleşimi ek bilgi katıyor mu? |
+| E5 | E1, E2 veya E3 + sabit öznitelikler | 57 + 28 = 85 | Ek öznitelikler varken fark sürüyor mu? |
+
+E1, E2 ve E3 aynı boyuttadır, bu yüzden aralarındaki fark doğrudan renk temsiline
+bağlanabilir. E4'ün boyutu iki katıdır. E4, E2'den iyi çıkarsa farkın bir kısmı boyut
+artışından gelebilir; sonuç bu not düşülerek yorumlanır. E5'te sabit öznitelikler (leke, renk
+oranları, doku ve şekil) her uzayda aynıdır. Leke ve renk oranları HSV eşikleriyle
+tanımlandığı için (3.4) E5, HSV'den gelen bilgiyi her uzaya taşır. Bu yüzden E5'te uzaylar
+arasındaki farkın E1–E3'tekinden küçük çıkması beklenebilir.
+
+**Aydınlatma dayanıklılığı testi.** Modeller orijinal eğitim görüntüleriyle eğitilir. Ardından
+test görüntülerinin parlaklığı yapay olarak değiştirilir ve başarı yeniden ölçülür:
+
+- **Değişim:** okunan görüntünün üç kanalı k ∈ {0,6; 0,8; 1,2; 1,4} katsayısıyla çarpılır ve
+  0–255'e kırpılır. Bu, renk değişmeden ışık şiddetinin değişmesine karşılık gelir ve HSV'de
+  V'yi ölçeklemekle aynıdır.
+- **Zincir:** değiştirilmiş görüntü ön işleme, segmentasyon ve öznitelik çıkarmanın tamamından
+  geçer, yani gerçek bir pozlama farkı gibi işlenir. Beyaz dengesi kazançları ölçeklemeden
+  etkilenmez, çünkü kazanç kanal ortalamalarının oranıdır.
+- **Maske:** maske değişebilir. Segmentasyondaki V < 60 koşulu, karartılmış görüntüde daha çok
+  pikseli muz sayar. Maske bütün uzaylarda aynı olduğu için bu etki karşılaştırmayı bozmaz,
+  ama mutlak başarıyı düşürür. Bu yüzden maskenin orijinal görüntüden alınıp sabit tutulduğu
+  ikinci bir ölçüm de raporlanır. Bu ölçüm yalnızca renk temsilinin etkisini gösterir.
+- **Kurallar:** model her k için yeniden eğitilmez. Hiçbir eşik değiştirilmiş veriyle
+  ayarlanmaz.
+
+k = 1,4'te muz piksellerinin ortalama %13'ünde en az bir kanal 255'e kırpılır (notebook 01).
+Bu düzeyde rengin kendisi de bozulur, sonuçlar bu not düşülerek yorumlanır.
+
+**Tek kanal analizi.** Dokuz kanalın her biri tek başına kullanılır. Kanal başına 19
+öznitelik vardır: ortalama, std, medyan ve 16 bin. Her kanal aynı modellerle eğitilir. Böylece
+en ayırıcı kanal ve bir uzayın başarısının tek bir kanaldan gelip gelmediği görülür.
+
+**İstatistiksel karşılaştırma.** 5 katlı çapraz doğrulama yalnızca 5 eşleştirilmiş skor verir.
+İki yönlü Wilcoxon işaretli sıra testi 5 eşleştirmeyle p < 0,05 düzeyine ulaşamaz (en küçük
+p = 2/32 = 0,0625). Ayrıca katlardaki skorlar birbirinden bağımsız değildir, çünkü eğitim
+kümeleri örtüşür. Bu nedenle CV skorları betimsel olarak (ortalama ± std) verilir. İki uzayın
+en iyi modelleri arasındaki fark, test setindeki tahminler üzerinde McNemar testiyle sınanır
+[12]. Test seti 164 görüntü olduğu için birkaç görüntülük farklar anlamlı çıkmayabilir. Bu da
+bir sonuç olarak raporlanır.
+
+**Ön gözlemler (notebook 01).** Sınıflandırıcı eğitmeden, yalnızca train görüntülerinde kanal
+ortalamalarının sınıfları nasıl ayırdığına bakılmıştır. Ölçüler Fisher oranı (sınıf
+ortalamalarının varyansı / sınıf içi varyansların ortalaması) ve komşu iki sınıfı tek eşikle
+ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
+
+- **En ayırıcı kanal:** dört sınıfı tek başına en iyi ayıran kanal Lab a\*'dır (Fisher oranı
+  6,3). Onu R (3,2), G, V ve L (2,9–3,0) izler. En zayıf kanal B'dir (0,06).
+- **Komşu sınırlar:** her komşu sınırı farklı kanallar ayırır.
+  - Ham–yarı olgun ve yarı olgun–olgun sınırlarını renk kanalları ayırır. Tek eşikle AUC:
+    H 1,00 / 0,95; a\* 1,00 / 0,96; R 0,99 / 0,92.
+  - Olgun–aşırı olgun sınırını parlaklık kanalları ayırır (V, L, R ve G'de AUC 1,00). H ve a\*
+    bu sınırda neredeyse ayırt edemez (0,56 ve 0,61). Kararmış kabukta ton güvenilir değildir
+    (3.2), a\* ise sarı ve kahverengi kabukta nötre yakındır.
+- **Uzaylar arası fark:** her uzayın en iyi kanalı, her komşu sınırda benzer düzeydedir. En
+  zor sınır olan yarı olgun–olgunda uzay başına en iyi AUC RGB'de 0,92, HSV'de 0,95, Lab'da
+  0,96'dır. Tek kanal ölçülerinde uzaylar arasında büyük bir fark beklenmemelidir. Fark,
+  kanalların birlikte taşıdığı bilgiden ve ışık değişimine dayanıklılıktan gelebilir.
+- **Korelasyon:** kanal ortalamaları arasındaki korelasyon uzay içinde RGB'de en yüksek
+  (ortalama |r| 0,53), Lab'da en düşüktür (0,35). Lab'ın üç kanalı birbirinden daha bağımsız
+  bilgi taşır.
+
 ## 4. Deneyler ve Sonuçlar
 ### 4.1 Model Karşılaştırması
 ### 4.2 Renk Uzayı Karşılaştırması
@@ -306,3 +546,21 @@ IEEE Transactions on Systems, Man, and Cybernetics, vol. SMC-3, no. 6, pp. 610�
 [6] T. Ojala, M. Pietikäinen ve T. Mäenpää, "Multiresolution gray-scale and rotation invariant
 texture classification with local binary patterns," IEEE Transactions on Pattern Analysis and
 Machine Intelligence, vol. 24, no. 7, pp. 971–987, 2002.
+
+[7] F. Mendoza ve J. M. Aguilera, "Application of image analysis for classification of ripening
+bananas," Journal of Food Science, vol. 69, no. 9, pp. E471–E477, 2004.
+
+[8] F. Mendoza, P. Dejmek ve J. M. Aguilera, "Calibrated color measurements of agricultural foods
+using image analysis," Postharvest Biology and Technology, vol. 41, no. 3, pp. 285–295, 2006.
+
+[9] A. R. Smith, "Color gamut transform pairs," Computer Graphics (Proc. SIGGRAPH '78), vol. 12,
+no. 3, pp. 12–19, 1978.
+
+[10] CIE, Colorimetry, 3rd ed., CIE 15:2004. Vienna: Commission Internationale de l'Éclairage,
+2004.
+
+[11] IEC 61966-2-1:1999, Multimedia systems and equipment — Colour measurement and management —
+Part 2-1: Colour management — Default RGB colour space — sRGB.
+
+[12] T. G. Dietterich, "Approximate statistical tests for comparing supervised classification
+learning algorithms," Neural Computation, vol. 10, no. 7, pp. 1895–1923, 1998.
