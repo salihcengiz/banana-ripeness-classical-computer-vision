@@ -156,6 +156,23 @@ def test_brown_and_black_spots_are_found() -> None:
     assert spots.sum() == 160
 
 
+def test_dim_yellow_peel_is_not_a_spot() -> None:
+    # Loş ışıkta V < 120'ye inen, soluklaşmış sarı kabuk (H 27): ton leke aralığının dışında.
+    image, mask = _banana(_hsv_color(27, 150, 100))
+    image[60:68, 30:40] = _hsv_color(18, 150, 100)              # gerçek kahverengi leke
+    spots = spot_mask(image, mask)
+    assert spots[60:68, 30:40].all() and spots.sum() == 80
+
+
+def test_dark_olive_spot_kept_dark_green_excluded() -> None:
+    # Koyu piksellerde yeşil sınırı kahverengi aralığın üst sınırından ayrıdır:
+    # H 27 koyu zeytin-siyah leke sayılır, H 36 koyu doygun yeşil (gölgede yeşil kabuk) sayılmaz.
+    image, mask = _banana(_hsv_color(36, 150, 40))
+    image[60:68, 30:40] = _hsv_color(27, 150, 40)
+    spots = spot_mask(image, mask)
+    assert spots[60:68, 30:40].all() and spots.sum() == 80
+
+
 def test_spots_outside_mask_are_ignored() -> None:
     image, mask = _banana(_hsv_color(25, 200, 220))
     image[:10, :10] = 20                                        # zeminde koyu leke

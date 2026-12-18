@@ -25,6 +25,10 @@ def test_color_vector_size_is_57() -> None:
     assert 3 * (3 + config.HIST_BINS) == 57
 
 
+def test_dark_green_starts_above_brown_spot_range() -> None:
+    assert config.SPOT_HUE_RANGE[1] <= config.SPOT_DARK_GREEN_H_MIN <= 179
+
+
 def test_hue_thresholds_in_opencv_range() -> None:
     for lo, hi in (config.BANANA_HUE_RANGE, config.SPOT_HUE_RANGE,
                    config.GREEN_HUE_RANGE, config.YELLOW_HUE_RANGE):
