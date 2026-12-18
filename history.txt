@@ -15,7 +15,8 @@ Hazır olanlar:
   - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
   - Ön işleme (src/preprocess.py) ve raporun 3.1 bölümü
   - Segmentasyon (src/segment.py), raporun 3.3 bölümü ve ölçüm notebook'u (notebooks/02)
-  - Öznitelik çıkarma (src/features.py, src/color_spaces.py) ve raporun 3.4–3.5 bölümleri ([20])
+  - Öznitelik çıkarma (src/features.py, src/color_spaces.py), raporun 3.4–3.5 bölümleri ve
+    analiz notebook'u (notebooks/03) ([20], [21])
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller (extract_features, train, evaluate, ...); içlerinde yalnızca
@@ -233,3 +234,27 @@ KAYITLAR
           - Solidity'deki fark (unripe 0,74, ripe 0,94) [14]'teki sap/biçim etkisini
             destekliyor; örneklerde uzun sap ve kıvrık hilal biçimi değeri düşürüyor.
             Ablation adımında bakılacak.
+
+[21] 2026-12-18 - Öznitelik analizi notebook'u (notebooks/03_feature_analysis.ipynb)
+  Ne yapıyor: [20]'deki ölçümleri tüm veri setinde yeniden üretir (vektör kontrolü, sınıf
+          medyanları ve kutu grafikleri, dairesel/doğrusal ton, CLAHE'nin leke oranına etkisi,
+          leke haritaları, solidity uç örnekleri, sabit öznitelik korelasyonu). Görseller
+          results/figures/ altına kaydedilir.
+  Bulgu 1: Dairesel ortalama overripe'ta gerçekten fark yaratıyor. Doğrusal ile fark sınıf
+          medyanında: unripe/semi_ripe/ripe <= 0,06, overripe 2,1 (en çok 29,8; ör.
+          Overripe_194 doğrusal 40,4, dairesel 10,6). Neden: siyah bölgelerde tonu kırmızı
+          ucuna (H >= 150) düşen pikseller (muzun en çok %10'u). Rapor 3.4 düzeltildi ("fark
+          küçük" beklentisi overripe için tutmadı). Medyan doğrusal kalabilir: %10'a duyarlı
+          değil. Overripe'ta ortalama ton 10-71 arasında dağılıyor; ton orada güvenilmez.
+  Bulgu 2: GLCM'nin iki mesafesi (1 ve 3) neredeyse aynı: aynı özelliğin iki mesafedeki
+          korelasyonu |r| = 0,97-0,998. |r| > 0,95 olan 12 çiftin hepsi GLCM içinde.
+          Şimdilik değiştirilmedi; öznitelik seçimi / ablation adımında bakılacak.
+  Bulgu 3: Solidity uç örnekleri [14]'ü doğruluyor: en düşük değerler (0,56-0,66) her sınıfta
+          uzun, kıvrık sap veya hilal biçimli muz; en yüksekler (0,98) sapsız, tombul ya da küçük
+          muzlar. ripe'ın yüksek solidity'si kısmen sapın kadraja girmemesinden geliyor.
+  Bulgu 4: Leke oranı çeyrekleri (25/50/75): unripe 0,03/0,08/0,21, semi_ripe 0,17/0,26/0,38,
+          ripe 0,13/0,19/0,26, overripe 0,71/0,92/0,98. unripe'ın en yüksek leke oranlı 8
+          görüntüsünde (0,40-0,63) leke sayılan yer muzun gölgeli yarısı ve koyu yeşil
+          bölgeler ([20]). 8'in 3'ü mavi zeminli kare (Green_177, 182, 184; [18]): orada
+          beyaz dengesi uygulanmıyor. Leke eşikleri düzeltilirken bu kareler ayrıca
+          kontrol edilmeli.

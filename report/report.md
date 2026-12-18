@@ -144,10 +144,16 @@ birim vektörlerin ortalamasının açısıdır:
   H̄ = (180 / 2π) · atan2( (1/N) Σ sin θᵢ , (1/N) Σ cos θᵢ )
 
 Tonun standart sapması da ortalama vektörün uzunluğundan (R) dairesel standart sapma olarak
-hesaplanır: s = (180 / 2π) · √(−2 ln R). Medyan doğrusal bırakılmıştır, çünkü muz tonları
-(yaklaşık 5–90) 0/179 sınırından uzaktır. Bu sınırı yalnızca tonu anlamsız olan çok koyu
-pikseller geçebilir. Siyahlaşmış muzlarda S ve V çok düşük olduğundan ton güvenilir değildir.
-Bu örnekleri V/L kanalları ve leke öznitelikleri ayırır.
+hesaplanır: s = (180 / 2π) · √(−2 ln R). Dairesel ortalamanın etkisi veride ölçülmüştür.
+`unripe`, `semi_ripe` ve `ripe` sınıflarında iki ortalama arasındaki fark ihmal edilebilir
+düzeydedir (sınıf medyanı ≤ 0,06). `overripe` sınıfında ise fark sınıf medyanında 2,1, en büyük
+değerinde 30 birime çıkar. Örneğin `Overripe_194`'te doğrusal ortalama 40,4 (yeşil), dairesel
+ortalama 10,6 (turuncu-kahverengi) çıkmaktadır. Nedeni, siyahlaşmış bölgelerde tonu kırmızı ucuna
+(H ≥ 150) düşen piksellerdir. Bu pikseller muzun en fazla %10'unu oluşturur,
+ancak doğrusal ortalamayı yeşile doğru çeker. Medyan bu az sayıdaki piksele duyarlı olmadığı
+için doğrusal bırakılmıştır. Siyahlaşmış muzlarda S ve V çok düşük olduğundan ton zaten
+güvenilir değildir: `overripe` sınıfında ortalama ton 10 ile 71 arasında dağılır. Bu örnekleri
+V/L kanalları ve leke öznitelikleri ayırır.
 
 **Kahverengi leke analizi.** Bir piksel şu durumlardan birinde leke sayılır: tonu kahverengi
 aralıktaysa ve parlaklığı düşük–ortaysa (5 ≤ H < 30 ve V < 120), ya da tonundan bağımsız
@@ -174,8 +180,10 @@ P(i, j) olasılıklarıyla beş özellik hesaplanır: kontrast Σ(i−j)²P(i,j)
 korelasyon. Muz–zemin sınırındaki çiftlerin dokuya karışmaması için maske dışındaki
 piksellere ayrı bir gri düzey verilir. Bu düzeyin satır ve sütunu matristen silinerek yalnızca
 iki pikseli de muz üzerinde olan çiftler kullanılır. Yönden bağımsızlık için her mesafede dört
-yönün ortalaması alınır. Sonuçta 5 özellik × 2 mesafe = 10 öznitelik elde edilir. Kısa mesafe
-ince benekleri, uzun mesafe daha geniş leke desenlerini yansıtır.
+yönün ortalaması alınır. Sonuçta 5 özellik × 2 mesafe = 10 öznitelik elde edilir. İki mesafenin
+farklı ölçekteki desenleri (ince benekler ve daha geniş lekeler) yakalaması beklenmişti. Ancak
+veride aynı özelliğin iki mesafedeki değerleri neredeyse aynıdır (|r| > 0,97). Bu nedenle
+mesafelerden birinin gereksiz olup olmadığı öznitelik seçimi adımında değerlendirilecektir.
 
 **LBP doku öznitelikleri.** Yerel ikili örüntüde (LBP) her piksel, R = 1 yarıçaplı çember
 üzerindeki P = 8 komşusuyla karşılaştırılır. Komşu merkezden parlak veya ona eşitse 1, değilse
