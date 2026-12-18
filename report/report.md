@@ -31,14 +31,17 @@ alınmıştır. Böylece 48 görüntüyü kapsayan 23 grup elde edilmiştir. Eğ
 doğrulamada gruplar bölünmez.
 
 **Kısıtlar.** Her muz dört yönden ve olgunlaşma süresince her gün görüntülenmiştir [2]. Muz kimliği
-verilmediğinden, aynı muzun kareleri farklı kümelere düşmüş olabilir; test başarısı bu nedenle iyimser olabilir. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir. Bu
+verilmediğinden, aynı muzun kareleri farklı kümelere düşmüş olabilir; test başarısı bu nedenle iyimser olabilir. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
+zemini açık mavi kâğıt olan 11 görüntünün tamamı `unripe` sınıfındadır. Bu
 yanlılığın etkisini azaltmak için öznitelikler yalnızca muz maskesinin içinden çıkarılır ve muzun
 görüntüdeki alanı öznitelik olarak kullanılmaz.
 
 ## 3. Metodoloji
 ### 3.1 Ön İşleme
 
-Segmentasyondan önce her görüntüye dört adımlı bir ön işleme uygulanır. Bütün parametreler
+Segmentasyondan önce her görüntüye boyutlandırma, gürültü azaltma ve beyaz dengesinden oluşan
+bir ön işleme uygulanır. Denenen dördüncü adım (CLAHE) gerekçesiyle birlikte aşağıda
+anlatılmış, ancak son zincirden çıkarılmıştır. Bütün parametreler
 `src/config.py` dosyasında tutulur.
 
 **Boyutlandırma.** Görüntünün uzun kenarı 256 piksele indirilir, en-boy oranı korunur.
@@ -63,18 +66,64 @@ ve `ripe` sınıflarında 11–15'e çıkmıştır. Neredeyse siyah olan `overri
 görülmemiştir. Sınıfa göre değişen bu renk kayması özellikle renk uzaylarının
 karşılaştırıldığı bir çalışmada yanıltıcı olur. Bu nedenle kazançlar yalnızca doygunluğu
 düşük zemin piksellerinden (S < 40, yani beyaz kâğıt) hesaplanmıştır. Bu zemin referanslı
-yaklaşımla zeminin renk farkı tüm sınıflarda 0,3–0,5'e inmiştir.
+yaklaşımla zeminin renk farkı tüm sınıflarda 0,3–0,4'e inmiştir.
 
 **Kontrast dengeleme.** Görüntü Lab uzayına çevrilir ve yalnızca L (açıklık) kanalına CLAHE
 uygulanır (kırpma sınırı 2,0, 8×8 bölge) [3]. CLAHE kontrastı görüntünün
 bölgelerinde ayrı ayrı dengeler; kırpma sınırı gürültünün aşırı güçlenmesini önler. a* ve b*
-kanallarına dokunulmadığı için renk bilgisi korunur. CLAHE gölgeleri de koyulaştırdığından
-segmentasyondaki koyu piksel koşulunu etkileyebilir. Bu adımın kullanılıp kullanılmayacağı
-segmentasyon parametreleriyle birlikte değerlendirilir (bkz. 3.3).
+kanallarına dokunulmadığı için renk bilgisi korunur. Ancak CLAHE muzun yanındaki gölgeleri de
+koyulaştırır. Segmentasyondaki koyu piksel koşulu (bkz. 3.3) bu gölgeleri muz sayar: CLAHE
+uygulandığında gölgesi maskeye sızan `ripe` görüntü sayısı 2'den 13'e çıkmış, gözle
+incelenen 13 görüntünün tamamında sızan bölgenin gölge olduğu görülmüştür. Siyahlaşmış
+muzların maskelerine ise belirgin bir katkısı olmamıştır. Bu nedenle CLAHE son ön işleme
+zincirinden çıkarılmıştır; ön işleme median filtre ve beyaz dengesinden oluşur.
 
-<!-- Şekil: ön işleme adımları (orijinal → median → beyaz dengesi → CLAHE); visualize.py ile üretilecek. -->
+<!-- Şekil: ön işleme adımları (orijinal → median → beyaz dengesi) ve CLAHE'nin gölgeye etkisi; visualize.py ile üretilecek. -->
 ### 3.2 Renk Uzayları
 ### 3.3 Segmentasyon
+
+Muz, ön işlenmiş görüntüde HSV uzayında arka plandan ayrılır. HSV, rengin tonunu (H),
+canlılığını (S) ve parlaklığını (V) ayrı kanallarda tuttuğu için bu iş için uygundur: beyaz
+kâğıt zeminin doygunluğu düşük, renkli muzunki yüksektir. Bütün deneylerde aynı maske
+kullanılır; böylece renk uzayı karşılaştırmasındaki farklar maskeden değil, özniteliklerin
+çıkarıldığı uzaydan kaynaklanır. Bütün adımlar sabit kurallardır; veriden öğrenen bir yöntem
+(K-means, GrabCut vb.) kullanılmamıştır.
+
+**Renk koşulu.** S kanalına Otsu eşikleme uygulanır [4]. Otsu, gri düzey histogramını iki
+sınıf arasındaki varyansı en büyük yapacak şekilde ikiye ayıran eşiği her görüntü için ayrı
+hesaplar; böylece zemin ve ışık farklarına rağmen elle eşik seçmek gerekmez. Otsu her zaman
+iki grup bulunduğunu varsaydığından, muz içermeyen düz bir zeminde kâğıdın kendi küçük
+doygunluk farklarını ikiye böler. Bunu önlemek için eşik 20'nin altına inemez; veri setinde
+en düşük Otsu eşiği 28 olduğundan bu sınır hiçbir görüntünün maskesini değiştirmez. Doygunluk
+koşuluna ek olarak pikselin tonunun muzun renk aralığında (yeşil–sarı–kahverengi, OpenCV
+ölçeğinde H ∈ [5, 90]) olması istenir (VE). Bu koşul özellikle zemini açık mavi kâğıt olan
+11 karede (`Green_176`–`186`) gereklidir: mavi kâğıdın doygunluğu yüksek olsa da tonu aralığın
+dışında kalır. Bu karelerde zemin doygunluğu yüksek olduğundan beyaz dengesi için yeterli
+referans bulunamaz ve görüntü olduğu gibi bırakılır (bkz. 3.1).
+
+**Koyu piksel koşulu.** Siyahlaşmış `overripe` muzların doygunluğu düşüktür ve yalnız renk
+koşulu bu muzların maskesini parçalar. Bu nedenle parlaklığı V < 60 olan pikseller,
+doygunluklarına bakılmaksızın muz sayılır (VEYA). Eşik, iki yönlü bir hatayı dengeler: düşük
+eşik siyah bölgeleri kaçırır, yüksek eşik gölgeleri maskeye sokar. Tüm veri setinde, yalnız
+renk koşuluna göre maskesi %20'den fazla büyüyen görüntüler sayılmıştır. V < 60'ta
+`overripe` sınıfında 60 görüntünün siyah bölgeleri geri kazanılırken gölge sızıntısı
+yalnızca 2 `ripe` görüntüde görülmüştür; eşik 70'e çıkarıldığında sızıntı 13 görüntüye
+yükselmektedir.
+
+**Morfoloji ve son maske.** İki koşulun birleşimine önce 3×3 eliptik çekirdekle açma
+(opening) uygulanarak tekil gürültü pikselleri, ardından 7×7 çekirdekle kapama (closing)
+uygulanarak muzun içindeki küçük boşluklar giderilir. Her karede tek muz bulunduğundan en
+büyük bağlı bileşen muz olarak seçilir; zemindeki kırıntılar ve küçük gölge parçaları atılır.
+Son olarak bileşenin içinde kalan delikler doldurulur. Bu adım, renk koşulunu sağlamayan
+soluk leke ve parlamaların maskeden düşmesini önler; leke analizi maske içinde yapılacağı
+için önemlidir.
+
+**Sınırlılıklar.** Sınıf başına rastgele seçilen görüntüler ve zor durumlar gözle
+incelendiğinde maskelerin muzun sınırını izlediği, sapları kapsadığı ve gölgeleri dışarıda
+bıraktığı görülmüştür. Bazı `overripe` muzlarda ise muzun kenarına denk gelen gri-beyaz küflü
+bölgeler, ne renkli ne de koyu olduklarından maskeden düşebilmektedir.
+
+<!-- Şekil: segmentasyon adımları ve yalnız renk koşulu / koyu piksel koşulu eklenmiş kural karşılaştırması; visualize.py ile üretilecek. -->
 ### 3.4 Öznitelik Çıkarma
 
 Öznitelikler ön işlenmiş görüntüden ve yalnızca segmentasyon maskesinin içindeki
@@ -118,7 +167,7 @@ muz piksellerine oranla hesaplanır. Tonu güvenilir olmayan düşük doygunlukl
 yorumlanabilir bir göstergesidir.
 
 **GLCM doku öznitelikleri.** Gri düzey eş-oluşum matrisi (GLCM), belirli bir mesafe ve
-yöndeki piksel çiftlerinin gri düzeylerinin birlikte görülme sıklığını sayar [4]. Gri görüntü
+yöndeki piksel çiftlerinin gri düzeylerinin birlikte görülme sıklığını sayar [5]. Gri görüntü
 32 düzeye nicemlenir. Mesafe d = 1 ve d = 3 piksel, yön 0°, 45°, 90° ve 135° alınır. Matristen
 P(i, j) olasılıklarıyla beş özellik hesaplanır: kontrast Σ(i−j)²P(i,j), farklılık
 (dissimilarity) Σ|i−j|P(i,j), homojenlik ΣP(i,j)/(1+(i−j)²), enerji √ΣP(i,j)² ve
@@ -130,7 +179,7 @@ ince benekleri, uzun mesafe daha geniş leke desenlerini yansıtır.
 
 **LBP doku öznitelikleri.** Yerel ikili örüntüde (LBP) her piksel, R = 1 yarıçaplı çember
 üzerindeki P = 8 komşusuyla karşılaştırılır. Komşu merkezden parlak veya ona eşitse 1, değilse
-0 yazılır ve sekiz bitlik bir desen oluşur [5]. Uniform LBP'de en fazla iki 0/1 geçişi olan
+0 yazılır ve sekiz bitlik bir desen oluşur [6]. Uniform LBP'de en fazla iki 0/1 geçişi olan
 desenler (kenar, köşe, düz bölge gibi) dönmeden bağımsız olarak ayrı binlerde, geri kalanlar
 tek bir binde toplanır. Böylece P + 2 = 10 binlik bir histogram elde edilir. Histogram, maskenin
 bir piksel aşındırılmış halinden alınır. Sınırdaki piksellerin komşuları zemine düşer ve bu
@@ -192,9 +241,12 @@ doi: 10.1016/j.dib.2024.111239
 [3] K. Zuiderveld, "Contrast limited adaptive histogram equalization," in Graphics Gems IV,
 P. S. Heckbert, Ed. San Diego: Academic Press, 1994, pp. 474–485.
 
-[4] R. M. Haralick, K. Shanmugam ve I. Dinstein, "Textural features for image classification,"
+[4] N. Otsu, "A threshold selection method from gray-level histograms," IEEE Transactions on
+Systems, Man, and Cybernetics, vol. 9, no. 1, pp. 62–66, 1979. doi: 10.1109/TSMC.1979.4310076
+
+[5] R. M. Haralick, K. Shanmugam ve I. Dinstein, "Textural features for image classification,"
 IEEE Transactions on Systems, Man, and Cybernetics, vol. SMC-3, no. 6, pp. 610–621, 1973.
 
-[5] T. Ojala, M. Pietikäinen ve T. Mäenpää, "Multiresolution gray-scale and rotation invariant
+[6] T. Ojala, M. Pietikäinen ve T. Mäenpää, "Multiresolution gray-scale and rotation invariant
 texture classification with local binary patterns," IEEE Transactions on Pattern Analysis and
 Machine Intelligence, vol. 24, no. 7, pp. 971–987, 2002.
