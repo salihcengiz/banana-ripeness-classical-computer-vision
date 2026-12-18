@@ -429,6 +429,14 @@ boş çıkarsa bütün değerler 0 olur, böylece NaN oluşmaz. Öznitelikler fa
 olduğundan (ör. ton 0–179, oranlar 0–1) sınıflandırmadan önce `StandardScaler` ile
 standartlaştırılır. Ölçekleyici yalnızca eğitim verisinde öğrenilir.
 
+Vektörler bütün veri seti için bir kez çıkarılır ve tek bir tabloda saklanır
+(`src/extract_features.py`). Görüntü listesi, etiketler, yakın kopya grupları ve eğitim/test
+ayrımı sabitlenmiş ayrım dosyasından okunur. Böylece bütün deneyler aynı görüntüleri ve aynı
+ayrımı kullanır. Tabloda 818 görüntü ve 199 öznitelik bulunur. Hiçbir görüntüde maske boş
+çıkmamış, hiçbir değer NaN olmamıştır. Histogram aralıkları eğitim verisine göre
+belirlendikten sonra (bkz. 3.4) hiçbir öznitelik bütün görüntülerde aynı değeri taşımaz; yani
+üç renk uzayının 57 boyutunun hepsi gerçekten bilgi taşır.
+
 ### 3.6 Sınıflandırma
 
 **Eğitim/test ayrımı.** Veri seti bir kez, yaklaşık %80 eğitim ve %20 test olacak şekilde
