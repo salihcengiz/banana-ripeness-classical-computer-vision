@@ -203,18 +203,18 @@ Dikkat: Hue döngüsel bir değişkendir (0 ve 179 komşudur). Ortalama ton içi
 | Doku (LBP) | Uniform LBP histogramı (P=8, R=1 → 10 bin) | Yerel doku desenleri |
 | Şekil | Solidity, eccentricity, extent (maske alanı / sınırlayıcı kutu alanı) | Deformasyon. Ham alan kullanılmaz: kamera mesafesi sınıfa göre değişiyor (Bölüm 1.1) |
 
-Kahverengi leke tanımı (HSV, OpenCV ölçeği): H ∈ [5, 30), düşük–orta V (V < 120) ve soluk (S < 210) **veya** çok düşük V (V < 60) ama koyu doygun yeşil değil (H ≥ 30 ve S ≥ 120 değil). Doygunluk koşulları gölgeyi dışlar: gölge V'yi düşürür, H ve S'yi korur (history [23]). Eşikler `config.py`'de tutulur ve notebook 03'te veriyle kontrol edilir.
+Kahverengi leke tanımı (HSV, OpenCV ölçeği): H ∈ [5, 25), düşük–orta V (V < 120) ve soluk (S < 210) **veya** çok düşük V (V < 60) ama koyu doygun yeşil değil (H ≥ 30 ve S ≥ 120 değil; `SPOT_DARK_GREEN_H_MIN`, ton aralığından ayrı). Üst sınır 30'dan 25'e indirildi: loş çekilmiş `semi_ripe` `.jpeg` grubunda sarı kabuk (H 22–28) leke sayılıyordu (history [25], [32]). Doygunluk koşulları gölgeyi dışlar: gölge V'yi düşürür, H ve S'yi korur (history [23]). Eşikler `config.py`'de tutulur ve notebook 03'te veriyle kontrol edilir.
 
-**Veri setindeki ilk gözlem** (config'teki eşiklerle, median blur sonrası, sınıf medyanları):
+**Veri setindeki gözlem** (yalnız train, 654 görüntü; güncel ön işleme, maskeler ve `features.py` eşikleriyle sınıf medyanları; history.txt [27], [31], [32]):
 
-| Sınıf | Ortalama ton (H, 0–179) | Leke oranı |
+| Sınıf | Ortalama ton (H, 0–179, dairesel) | Leke oranı |
 |---|---|---|
-| `unripe` | 40,2 | 0,07 |
-| `semi_ripe` | 26,8 | 0,26 |
-| `ripe` | 22,1 | 0,19 |
-| `overripe` | 19,3 | 0,92 |
+| `unripe` | 39,4 | 0,03 |
+| `semi_ripe` | 26,2 | 0,09 |
+| `ripe` | 22,2 | 0,12 |
+| `overripe` | 19,2 | 0,86 |
 
-Leke oranı `overripe`'ı ayırır ama olgunlukla düzenli artmaz (`semi_ripe` > `ripe`); `semi_ripe`–`ripe` ayrımında ton daha bilgilendirici görünüyor. Mevcut eşikler gölgeli/koyu yeşil bölgeleri de leke sayabiliyor (`unripe` üst çeyreği 0,26).
+Leke oranı `overripe`'ı net ayırır; `semi_ripe`–`ripe` ayrımında ton daha bilgilendirici görünüyor. Leke oranı ilk ölçümlerde olgunlukla düzenli artmıyordu (`semi_ripe` > `ripe`): gölge ([23]) ve loş `.jpeg` grubunun sarı kabuğu ([25]) leke sayılıyordu. İki düzeltmeden sonra sıra ham < yarı olgun < olgun < aşırı olgun. Sınırlar bu sıraya bakılarak seçilmedi ([32]).
 
 Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş maske durumunu ele al).
 

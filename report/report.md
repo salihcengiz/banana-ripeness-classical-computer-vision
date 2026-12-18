@@ -256,7 +256,10 @@ incelendiğinde maskelerin muzun sınırını izlediği, sapları kapsadığı v
 bıraktığı görülmüştür. Bazı `overripe` muzlarda ise muzun kenarına denk gelen gri-beyaz küflü
 bölgeler, ne renkli ne de koyu olduklarından maskeden düşebilmektedir. Bu durum seyrektir
 (gözle bulunan örnekler: `Overripe_202`, `Overripe_203`; `Overripe_179`'da benzer şekilde soluk
-koyu-gri bir kabuk şeridi). Öznitelikler üzerindeki etkisi de küçüktür: düşen bölgeler maskeye
+koyu-gri bir kabuk şeridi). Maskenin kenarındaki girintiler renk koşulu olmadan ölçüldüğünde,
+maskeden düşebilecek alan `overripe` sınıfında medyan olarak muz alanının yaklaşık %0,5'i, en
+kötü örneklerde ise %3,5–7'sidir (beyaz küf dahil; bu ölçüm girintideki gölgeyi de saydığı
+için bir üst sınırdır). Öznitelikler üzerindeki etkisi de küçüktür: düşen koyu bölgeler maskeye
 eklendiğinde leke oranı en fazla 0,011 değişir. Kuralı bu bölgeleri kapsayacak şekilde
 genişletmek önerilmez. Soluk ve orta parlaklıktaki pikseller HSV'de muzun yanına düşen
 gölgeyle aynı görünür. Muzun dışbükey zarfı içinde maskeden düşen bu tür alanların gözle
@@ -307,7 +310,7 @@ V/L kanalları ve leke öznitelikleri ayırır.
 
 **Kahverengi leke analizi.** İki tür leke pikseli tanımlanır:
 
-- kahverengi leke: 5 ≤ H < 30, V < 120 ve S < 210;
+- kahverengi leke: 5 ≤ H < 25, V < 120 ve S < 210;
 - koyu leke: V < 60, ancak koyu ve doygun yeşil olmayan (H ≥ 30 ve S ≥ 120 olan koyu
   pikseller leke sayılmaz).
 
@@ -332,7 +335,24 @@ ortalama 0,51'den 0,08'e indirir. Gerçek lekeli örneklerde oran 0,46'dan 0,44'
 lekelerin neredeyse tamamı korunur. Muzun kendi rengine göreli bir eşik ve yerel kontrast
 (morfolojik black-hat) da denenmiştir. İki yöntem de tamamen kararmış muzlarda başarısız olmuş,
 leke oranını 0,92'den 0,19–0,58'e düşürmüştür. Leke pikselleri 8-komşulukla bağlı bileşenlere
-ayrılır ve 3 pikselden küçük bileşenler gürültü olarak atılır. Üç öznitelik çıkarılır:
+ayrılır ve 3 pikselden küçük bileşenler gürültü olarak atılır.
+
+Kahverengi lekenin ton aralığının üst sınırı başta 30 idi ve sonradan 25'e indirilmiştir. Bu
+karar ve ölçümleri yalnızca eğitim görüntüleriyle yapılmıştır. `semi_ripe` sınıfındaki 33
+`.jpeg` görüntü ayrı ve daha loş bir çekim oturumundan gelir. Bu görüntülerde sarı kabuğun
+kendisi V < 120 koşulunu sağlar; tonu (H ≈ 27–28) 30 sınırının altında, doygunluğu da 210'un
+altında kaldığı için muzun neredeyse tamamı leke sayılıyordu (eğitim kümesinde grup medyanı
+0,50). Gerçek leke pikselleri çoğunlukla H 11–22, sağlıklı sarı kabuk ise H 22–28 aralığındadır.
+Üst sınır 25'e indirildiğinde grubun medyanı 0,15'e, `overripe` dışında leke oranı 0,4'ü aşan
+eğitim görüntüsü sayısı 27'den 4'e iner. Bedeli, sarıya yakın tonlu lekelerin bir kısmının
+kaybolmasıdır (ör. `Semi_ripe_203`'te 0,38'den 0,26'ya). Sınıf medyanları da değişir: `semi_ripe`
+0,15'ten 0,09'a iner ve `ripe`'ın (0,12) altına düşer. Sınır bu sıralamaya bakılarak değil,
+yukarıdaki fiziksel gerekçeyle seçilmiştir. Ancak `semi_ripe`–`ripe` ayrımını etkilediği için
+sonuçlar yorumlanırken dikkate alınmalıdır. Koyu leke kuralındaki yeşil istisnasının ton sınırı
+(30) bu değişiklikten ayrı tutulmuştur. 25'e bağlansaydı, tonu 25–29 olan koyu zeytin-siyah
+lekeler de kaybolurdu: bazı `overripe` görüntülerinde leke oranı 0,1'e kadar düşüyordu.
+
+Üç öznitelik çıkarılır:
 
 - leke oranı: leke piksel sayısı / muz piksel sayısı,
 - leke sayısı,

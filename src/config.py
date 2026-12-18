@@ -122,16 +122,22 @@ HIST_RANGES: dict[str, tuple[tuple[int, int], ...]] = {
 # taşınır. Muz tonları 0–90'da; 150–179 arası train piksellerinin binde 2'si.
 HUE_WRAP: int = 150
 
-# Kahverengi leke (HSV, OpenCV ölçeği) — notebook 02'de veriyle ayarlanır
-SPOT_HUE_RANGE: tuple[int, int] = (5, 30)
+# Kahverengi leke (HSV, OpenCV ölçeği) — notebook 03'te veriyle kontrol edilir
+# Üst sınır 25: gerçek leke pikselleri çoğunlukla H 11–22, sağlıklı sarı kabuk 22–28. 30'da
+# loş çekilmiş semi_ripe .jpeg grubunun sarı kabuğu leke sayılıyordu (medyan 0,50 → 0,15;
+# train'de ölçüldü, history [25], [32]).
+SPOT_HUE_RANGE: tuple[int, int] = (5, 25)
 SPOT_V_MAX: int = 120                # düşük–orta parlaklık
 # Gölge rengi değiştirmez, yalnızca V'yi düşürür: gölgedeki sarı kabuk S ≈ 230–240 kalır,
 # kahverengi leke daha soluktur (S ≈ 140–160). Bu sınır olmadan muzun gölgeli tarafı leke
 # sayılıyordu (history [23], notebook 03).
 SPOT_S_MAX: int = 210
 SPOT_DARK_V_MAX: int = 60            # çok koyu leke
-# Koyu piksel, tonu leke aralığının üstündeyse (yeşil) ve doygunsa gölgedeki yeşil kabuktur,
+# Koyu piksel, tonu yeşilse (H >= SPOT_DARK_GREEN_H_MIN) ve doygunsa gölgedeki yeşil kabuktur,
 # leke değil. Siyahlaşmış bölgelerin doygunluğu düşüktür (V < 60'ta overripe S medyanı 78).
+# Ton sınırı SPOT_HUE_RANGE'ten ayrıdır: 25'e bağlansaydı H 25–29 olan koyu zeytin-siyah
+# lekeler de kaybolurdu (Overripe_128'de lekenin üçte biri; history [32]).
+SPOT_DARK_GREEN_H_MIN: int = 30
 SPOT_DARK_GREEN_S_MIN: int = 120
 SPOT_MIN_AREA: int = 3               # px; bundan küçük bileşenler gürültü
 

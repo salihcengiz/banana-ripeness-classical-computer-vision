@@ -118,8 +118,11 @@ def spot_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
     İki tür leke:
     - kahverengi: H ``SPOT_HUE_RANGE`` içinde, V < ``SPOT_V_MAX`` ve S < ``SPOT_S_MAX``;
-    - koyu: V < ``SPOT_DARK_V_MAX``, ama koyu doygun yeşil değil (H >= leke aralığının üstü
+    - koyu: V < ``SPOT_DARK_V_MAX``, ama koyu doygun yeşil değil (H >= ``SPOT_DARK_GREEN_H_MIN``
       ve S >= ``SPOT_DARK_GREEN_S_MIN`` olan piksel leke sayılmaz).
+
+    Kahverengi aralığın üst sınırı (25) sağlıklı sarı kabuğun tonunu (22–28) büyük ölçüde
+    dışarıda bırakır; loş ışıkta V < 120'ye inen sarı kabuk böylece leke sayılmaz.
 
     Doygunluk koşulları gölgeyi ayırmak içindir. Gölge ışığı azaltır ama kabuğun rengini
     değiştirmez; HSV'de H ve S ışık şiddetinin ölçeklenmesine karşı (yaklaşık) değişmezdir,
@@ -133,7 +136,7 @@ def spot_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
     hue, sat, value = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     brown = _in_range(hue, config.SPOT_HUE_RANGE) & (value < config.SPOT_V_MAX) \
         & (sat < config.SPOT_S_MAX)
-    dark_green = (hue >= config.SPOT_HUE_RANGE[1]) & (sat >= config.SPOT_DARK_GREEN_S_MIN)
+    dark_green = (hue >= config.SPOT_DARK_GREEN_H_MIN) & (sat >= config.SPOT_DARK_GREEN_S_MIN)
     dark = (value < config.SPOT_DARK_V_MAX) & ~dark_green
     spots = (brown | dark) & mask
     n, labels, stats, _ = cv2.connectedComponentsWithStats(spots.astype(np.uint8), connectivity=8)

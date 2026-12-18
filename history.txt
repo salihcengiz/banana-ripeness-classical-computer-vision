@@ -29,8 +29,6 @@ Devam eden iş:
 
 Sıradaki iş:
   - extract_features.py -> features.csv
-  - KARAR BEKLİYOR: leke ton aralığı 5-30 -> 5-25 daraltılsın mı? ([25], Salih'in de görüşü;
-    yalnız train ile ölçüm [27]'de)
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21])
   - Kural tabanlı baseline, train.py
@@ -316,6 +314,8 @@ KAYITLAR
           Gözle doğrulanan küf kesiği: Overripe_202, Overripe_203. Overripe_179'da küf değil,
           soluk koyu-gri bir kabuk şeridi maskeden düşüyor (aynı neden: ne renkli ne koyu).
           Düşen bölgeler maskeye eklenince leke oranı en çok 0,011 değişiyor (Overripe_202).
+          DÜZELTME ([31]): Bu ölçüm beyaz küfü (zemin kadar açık) ve geniş şeritleri eksik
+          sayıyor. Renk koşulsuz üst sınır: medyan ~%0,5, en kötü örneklerde %3,5-7.
   Ölçüm 2: Dışbükey zarf içinde, maskeye bitişik, soluk ve orta-koyu alan / muz alanı ile
           bakılınca en büyük örneklerin (0,13-0,28; Ripe_75, Semi_ripe_155, ...) hepsi gözle
           gölge çıktı; maskede olmamaları doğru.
@@ -481,3 +481,46 @@ KAYITLAR
             maskesi orijinalden alınan ikinci ölçüm.
           - 5 katlı CV ile Wilcoxon p<0,05'e ulaşamaz (en küçük p 0,0625); uzay farkı test
             tahminlerinde McNemar ile sınanır.
+
+[31] 2026-12-18 - Aşama 3 incelemesi (Salih Cengiz)
+  Sonuç : features.py ve color_spaces.py'de hata bulunmadı; testler geçiyor (şu an 80).
+  Düzeltme ([24]): Küf ölçümü beyaz küfü (zemin kadar açık) ve geniş şeritleri eksik sayıyor.
+          Renk koşulu olmadan, maske girintilerinin (21-31 px closing) eklediği alan / muz
+          alanı: overripe medyan ~%0,5, en kötü Overripe_179 %5,6-7, Overripe_203 %3,3-5,6,
+          Overripe_202 %3,5. Bu bir üst sınır (girintideki gölge de sayılıyor). Segmentasyon
+          sınırlılığının ölçüsü olduğu için tüm veriyle ölçüldü. Karar değişmedi: segment.py
+          aynı kalıyor. Rapor 3.3 güncellendi.
+  Lab histogramı: İncelemede bağımsız olarak aynı sorun bulundu (a*/b* bölmelerinin çoğu hep
+          boş); [28]-[29]'da çözüldüğü için ayrıca bir şey yapılmadı.
+  Küçük düzeltmeler: config.py'de leke yorumu notebook 02 -> 03. CLAUDE.md'deki "ilk gözlem"
+          tablosu yalnız train (654) sınıf medyanlarıyla değiştirildi ([27] ile aynı değerler).
+
+[32] 2026-12-18 - Leke ton aralığı daraltıldı (30 -> 25, [25])
+  Üstlenen: Salih Cengiz, dal: feature/spot-hue-range
+  Karar : [25]'teki öneri kabul edildi: SPOT_HUE_RANGE üst sınırı 30 -> 25. Ölçüm ve
+          kontroller yalnız train görüntüleriyle yapılacak.
+  Yapılan: SPOT_HUE_RANGE = (5, 25). Koyu leke kuralındaki "koyu doygun yeşil değil"
+          istisnası sınırını SPOT_HUE_RANGE[1]'den alıyordu; ayrı sabite taşındı
+          (SPOT_DARK_GREEN_H_MIN = 30), [23]'teki gölge kuralı aynen kaldı.
+  Neden ayrı: Bağlı kalsaydı H 25-29 olan koyu pikseller de leke sayılmazdı. Train'de 43
+          görüntüde leke oranı > 0,02 değişiyordu (27'si overripe). Gözle: overripe'ta bunlar
+          kararmış zeytin-siyah lekelerin içi (gerçek leke; Overripe_128 0,32 -> 0,21);
+          diğer sınıflarda birkaç gölgeli kenar pikseli. Fiziksel olarak istisnanın sınırı
+          yeşilin başladığı ton olmalı, kahverengi aralığın üstü değil.
+  Ölçüm (yalnız train, 654; sınıf medyanı, üst çeyrek):
+                    eski (30)      yeni (25, istisna 30)
+          unripe    0,048 (0,08)   0,031 (0,07)
+          semi_ripe 0,153 (0,23)   0,092 (0,13)
+          ripe      0,127 (0,21)   0,118 (0,19)
+          overripe  0,865 (0,94)   0,859 (0,93)
+          semi_ripe .jpeg medyanı 0,50 -> 0,15; leke > 0,4 (overripe hariç) 27 -> 4.
+  Gözle : .jpeg grubunda sarı kabuk artık leke sayılmıyor (Semi_ripe_137 0,76 -> 0,13);
+          gerçek lekeler korunuyor (Ripe_114 0,22 -> 0,22). Bedel: sarıya yakın lekelerin bir
+          kısmı gidiyor (Semi_ripe_203 0,38 -> 0,26). Kalan: gölgeli kenar hâlâ leke
+          sayılabiliyor (Semi_ripe_7 0,27; [23]'te bilinen sorun, ton sınırıyla ilgisiz).
+  Dikkat: Leke oranı sırası artık unripe < semi_ripe < ripe < overripe. Sınır bu sıraya
+          bakılarak seçilmedi (fiziksel gerekçe: leke H 11-22, sarı kabuk 22-28); raporda
+          yazıldı.
+  Not   : Rapor 3.4, CLAUDE.md (leke tanımı, medyan tablosu), notebooks/03 (bölüm 6 metni,
+          yeni bölüm 11; eski kural artık sabit 30 ile karşılaştırılıyor) güncellendi.
+          3 test eklendi, toplam 83 test geçiyor.
