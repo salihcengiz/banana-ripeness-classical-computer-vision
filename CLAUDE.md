@@ -187,7 +187,7 @@ data/raw/<klasör>/*.jpg
 |---|---|---|---|
 | Kanal ortalaması | R, G, B | H (**ortalama ton**), S, V | L, a*, b* |
 | Kanal std + medyan | R, G, B | H, S, V | L, a*, b* |
-| Kanal histogramı (normalize, kanal başı 16 bin) | 3×16 | 3×16 | 3×16 |
+| Kanal histogramı (normalize, kanal başı 16 bin, aralık train muz piksellerinin %1–%99'u: `config.HIST_RANGES`) | 3×16 | 3×16 | 3×16 |
 
 Her uzayda vektör boyutu eşittir (3 kanal × (3 istatistik + 16 bin) = **57**). Böylece başarı farkı boyuttan değil, renk temsilinden kaynaklanır.
 
@@ -246,7 +246,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 | E5 | E1/E2/E3 + sabit öznitelikler (leke, doku, şekil) | Renk uzayı farkı, ek öznitelikler varken de sürüyor mu? |
 
 **Ek analizler (raporu güçlendirir):**
-1. **Aydınlatma dayanıklılığı testi:** Test görüntülerinin parlaklığı yapay olarak değiştirilir (V/L ölçekleme veya gamma: 0.6, 0.8, 1.2, 1.4). Model orijinal veride eğitilir, değiştirilmiş veride test edilir. Beklenti: RGB'de başarı daha fazla düşer, çünkü RGB'de renk ve parlaklık iç içedir; HSV'de H, Lab'da a*/b* parlaklıktan büyük ölçüde ayrıdır.
+1. **Aydınlatma dayanıklılığı testi:** Test görüntülerinin parlaklığı yapay olarak değiştirilir (V/L ölçekleme veya gamma: 0.6, 0.8, 1.2, 1.4). Model orijinal veride eğitilir, değiştirilmiş veride test edilir. Beklenti: RGB'de başarı daha fazla düşer, çünkü RGB'de renk ve parlaklık iç içedir; HSV'de H, Lab'da a*/b* parlaklıktan büyük ölçüde ayrıdır. (Notebook 01: ışık şiddeti ölçeklemesinde H ve S hiç değişmez; Lab'da yalnız ton açısı atan2(b*, a*) değişmez, a*/b* yaklaşık k^0,8 ile ölçeklenir — rapor 3.2.)
 2. **Tek kanal analizi:** Her kanal (R, G, B, H, S, V, L, a*, b*) tek başına kullanılarak hangi kanalın en ayırt edici olduğu gösterilir.
 3. **Sınıf ayrışma görselleştirmesi:** Her uzay için kanal ortalamalarının sınıflara göre kutu grafikleri (boxplot) ve 2B dağılım grafikleri (ör. H–S, a*–b*, R–G).
 4. **İstatistiksel karşılaştırma (opsiyonel):** CV skorları üzerinde eşleştirilmiş t-testi veya Wilcoxon testi; farkın anlamlı olup olmadığı.
@@ -335,7 +335,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 2. [x] Veri setini `data/raw/` altına yerleştir, sınıf dağılımını ve kopyaları kontrol et
    - [x] `io_utils.py` — görüntü okuma, listeleme, `group_id`
    - [x] Sabit train/test ayrımı (`splits/split.csv`)
-3. [ ] `notebooks/01` — renk uzayı keşfi
+3. [x] `notebooks/01` — renk uzayı keşfi
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [ ] `features.py` + `extract_features.py` → `features.csv`
 6. [ ] Kural tabanlı baseline
