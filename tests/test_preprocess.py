@@ -98,7 +98,9 @@ def test_clahe_keeps_color() -> None:
 
 # --- zincir ---
 
-def test_steps_order_and_output() -> None:
+def test_steps_order_and_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "USE_GRAY_WORLD", True)
+    monkeypatch.setattr(config, "USE_CLAHE", True)
     image = _image(300, 200)
     steps = preprocess_steps(image)
     assert list(steps) == ["original", "resized", "median", "gray_world", "clahe"]

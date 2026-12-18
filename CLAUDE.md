@@ -36,7 +36,7 @@ Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 - **Yakın kopyalar:** Aynı muzun neredeyse aynı kareleri vardır (ör. `Overripe_184`/`185`). `Ripe` sınıfında lekeleri rötuşlanmış gibi görünen çiftler de vardır (ör. `Ripe_140`/`196`). Küçültülmüş görüntülerde RMSE < 10 ile 23 grup (48 görüntü) bulunur; bunlar `group_id` ile hep aynı tarafta tutulur.
 - **Bu yöntemin yakalayamadığı:** Makaleye göre her muz dört yönden ve olgunlaşma boyunca her gün çekilmiştir. Yani aynı muzun kareleri farklı gruplarda, hatta farklı sınıflarda bulunabilir. Muz kimliği verilmediği için bu tam önlenemez; test skoru iyimser olabilir ve raporda kısıt olarak yazılır.
 - **Etiketleme:** Etiketler uzman gözetiminde gözle verilmiştir, ölçüme dayalı bir ölçüt yoktur; komşu sınıfların sınırı özneldir.
-- **Çekim yanlılığı:** Zemin, ışık ve kamera mesafesi sınıflara göre değişir (muzun görüntüdeki medyan alanı `unripe`/`semi_ripe`'ta ~%14, `ripe`/`overripe`'ta ~%8–9). Bu yüzden arka plan pikselleri ve ham piksel alanı öznitelik **olamaz**.
+- **Çekim yanlılığı:** Zemin, ışık ve kamera mesafesi sınıflara göre değişir (muzun görüntüdeki medyan alanı `unripe`/`semi_ripe`'ta ~%14, `ripe`/`overripe`'ta ~%8–9; açık mavi zeminli 11 karenin, `Green_176`–`186`, hepsi `unripe`). Bu yüzden arka plan pikselleri ve ham piksel alanı öznitelik **olamaz**.
 
 ## 2. KESİN KURAL — Yasak / Serbest Ayrımı
 
@@ -160,16 +160,18 @@ data/raw/<klasör>/*.jpg
 1. Sabit boyuta getirme (uzun kenar 256 px, en-boy oranı korunur). Veri seti zaten 256×256 olduğu için büyütme yapılmaz; büyütmek bilgi eklemez. Bu adım esas olarak `predict.py`'ye verilen dış görüntüler içindir.
 2. Gürültü azaltma: Median blur (k=3; 256 px'te daha büyük kernel küçük lekeleri siler) — tuz-biber gürültüsünde kenarları korur.
 3. Beyaz dengesi: **Zemin referanslı** gray-world — farklı ışık koşullarındaki renk kaymasını azaltır. Kazanç yalnızca doygunluğu düşük zemin piksellerinden (`S < WB_BG_S_MAX`, beyaz kâğıt) hesaplanır. Tüm görüntüden hesaplanan klasik gray-world, muzun sarı/yeşil rengi yüzünden zemini maviye boyuyordu ve bu etki sınıfa göre değişiyordu (history.txt [16]).
-4. Kontrast: Lab uzayında yalnızca L kanalına CLAHE — renk bilgisini bozmadan aydınlatmayı dengeler. Gölgeleri de koyulaştırdığı için açık kalıp kalmayacağı segmentasyonda V eşiğiyle birlikte ölçülerek kararlaştırılacak.
+4. Kontrast: Lab L kanalına CLAHE — kodda var ama **kapalı** (`USE_CLAHE = False`). Gölgeleri koyulaştırıp `V < DARK_V_MAX` koşuluyla maskeye sokuyordu (gölgesi sızan `Ripe` görüntü 2 → 13); segmentasyona katkısı görülmedi (history.txt [18]).
 
 ### Aşama 2 — Segmentasyon (`segment.py`)
-1. HSV'ye dönüştür; renkli muz piksellerinin doygunluğu (S) arka plandan yüksektir → S kanalına **Otsu** eşikleme, hue aralığı (yeşil–sarı–kahverengi) ile birlikte (VE).
+1. HSV'ye dönüştür; renkli muz piksellerinin doygunluğu (S) arka plandan yüksektir → S kanalına **Otsu** eşikleme, hue aralığı (yeşil–sarı–kahverengi) ile birlikte (VE). Otsu eşiğinin tabanı `SEG_S_MIN` (20): Otsu her zaman iki grup varsaydığı için muz olmayan düz zeminde kâğıdı muz sayıyordu. Hue aralığı mavi zeminli kareleri (`Green_176`–`186`) de dışarıda tutar.
 2. **Koyu piksel koşulu (VEYA):** `V < DARK_V_MAX` (60). `Overripe` sınıfındaki siyahlaşmış muzların doygunluğu düşüktür; yalnız S kullanılırsa maske parçalanır.
 3. Morfolojik **opening** (gürültü) + **closing** (boşluk) + delik doldurma (kahverengi lekeler maskeden düşmesin diye kritik).
 4. Connected components → **en büyük bileşen** = muz.
 5. Karşılaştırma (rapor için): yalnız S Otsu + hue kuralı ile koyu piksel koşulu eklenmiş kural yan yana gösterilir.
 
-> **`DARK_V_MAX` neden 60?** Tüm veri setinde, yalnızca S + hue kuralına göre maskesi %20'den fazla büyüyen görüntü sayısı ölçüldü. 60'ta `Overripe`'ta 77 (siyah bölgeler geri kazanılıyor), `Ripe`'ta 2 (gölge sızıntısı). 80'de ise sırasıyla 88 ve 39, yani fazladan kazanç az, gölge sızıntısı çok. Ölçüm yalnızca median blur sonrasında yapıldı; CLAHE ve gray-world V'yi değiştirdiği için tam ön işlemeyle notebook 02'de tekrar kontrol edilmeli.
+> **`DARK_V_MAX` neden 60?** Tüm veri setinde, yalnızca S + hue kuralına göre maskesi %20'den fazla büyüyen görüntü sayısı ölçüldü. 60'ta `Overripe`'ta 77 (siyah bölgeler geri kazanılıyor), `Ripe`'ta 2 (gölge sızıntısı). 80'de ise sırasıyla 88 ve 39, yani fazladan kazanç az, gölge sızıntısı çok. Tam ön işlemeyle (beyaz dengesi, CLAHE'siz) yeniden ölçüldü: 60'ta `Overripe` 60 / `Ripe` 2, 70'te `Ripe` 13; 60 korundu (history.txt [18]). Bütün ölçümler `notebooks/02_segmentation_tuning.ipynb`'de yeniden üretilir.
+>
+> **Bilinen kısıt:** Bazı `Overripe` muzlarda kenara denk gelen gri-beyaz küflü bölgeler ne renkli ne koyu olduğu için maskeden düşebilir (ör. `Overripe_203`).
 
 > Segmentasyon **her deneyde HSV'de ve aynı parametrelerle** yapılır. Böylece Aşama 5'teki renk uzayı karşılaştırmasında maskeler sabit kalır; fark yalnızca öznitelik çıkarılan renk uzayından gelir.
 
@@ -327,7 +329,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 2. [x] Veri setini `data/raw/` altına yerleştir, sınıf dağılımını ve kopyaları kontrol et
    - [x] `io_utils.py` — görüntü okuma, listeleme, `group_id`
 3. [ ] `notebooks/01` — renk uzayı keşfi
-4. [ ] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
+4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [ ] `features.py` + `extract_features.py` → `features.csv`
 6. [ ] Kural tabanlı baseline
 7. [ ] `train.py` + `evaluate.py` → model karşılaştırması

@@ -77,7 +77,9 @@ USE_GRAY_WORLD: bool = True
 # Tüm görüntüden hesaplanınca muzun sarı/yeşil pikselleri zemini maviye boyuyordu (history [16]).
 WB_BG_S_MAX: int = 40
 WB_BG_MIN_RATIO: float = 0.05        # zemin bundan azsa beyaz dengesi uygulanmaz
-USE_CLAHE: bool = True               # açık/kapalı kararı segmentasyonda verilecek (history [16])
+# CLAHE kapalı: gölgeleri koyulaştırıp V < DARK_V_MAX koşuluyla maskeye sokuyordu
+# (V<60'ta gölge sızan ripe görüntü 2 → 13). Segmentasyona katkısı görülmedi (history [18]).
+USE_CLAHE: bool = False
 
 # ---------------------------------------------------------------------------
 # Aşama 2 — Segmentasyon (her deneyde HSV'de, aynı parametrelerle)
@@ -85,6 +87,10 @@ USE_CLAHE: bool = True               # açık/kapalı kararı segmentasyonda ver
 # Muzun yeşil–sarı–kahverengi hue aralığı (OpenCV 0–179)
 BANANA_HUE_RANGE: tuple[int, int] = (5, 90)
 USE_HUE_RANGE: bool = True
+# S için Otsu eşiğinin tabanı. Otsu her zaman iki grup varsayar: muz yoksa düz kâğıdı ikiye
+# bölüp zemini muz sayar. Veri setinde en düşük Otsu eşiği 28, beyaz zeminin S medyanı en
+# fazla 13; 20 hiçbir görüntünün maskesini değiştirmez (history [18], notebook 02).
+SEG_S_MIN: int = 20
 # V bunun altındaysa piksel doygunluğa bakılmadan muz sayılır: siyahlaşmış muzlarda S
 # düşüktür ve Otsu onları kaçırır. Yükseltilirse (ör. 80) gölgeler maskeye girer.
 DARK_V_MAX: int = 60
