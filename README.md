@@ -33,7 +33,7 @@ pip install -r requirements.txt
 
 ## Kullanım
 
-> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`) ve testler. Diğer modüller henüz iskelet
+> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`) ve testler. Diğer modüller henüz iskelet
 > hâlindedir; komutları hedeflenen arayüzü gösterir.
 
 ```bash

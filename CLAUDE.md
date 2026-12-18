@@ -144,7 +144,8 @@ banana-ripeness-classical-computer-vision/
     ├── test_io_utils.py      # Okuma, listeleme, yakın kopya grupları, train/test ayrımı
     ├── test_preprocess.py    # Boyutlandırma, beyaz dengesi, CLAHE, adım zinciri
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
-    └── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
+    ├── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
+    └── test_extract_features.py  # features.csv: sütun sırası, split.csv ile eşleşme, örnek maskeler
 ```
 
 ### Veri akışı
@@ -337,7 +338,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
    - [x] Sabit train/test ayrımı (`splits/split.csv`)
 3. [x] `notebooks/01` — renk uzayı keşfi
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
-5. [ ] `features.py` + `extract_features.py` → `features.csv`
+5. [x] `features.py` + `extract_features.py` → `features.csv`
 6. [ ] Kural tabanlı baseline
 7. [ ] `train.py` + `evaluate.py` → model karşılaştırması
 8. [ ] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi

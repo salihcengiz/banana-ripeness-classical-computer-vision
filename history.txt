@@ -19,19 +19,20 @@ Hazır olanlar:
   - Öznitelik çıkarma (src/features.py, src/color_spaces.py), raporun 3.4–3.5 bölümleri ve
     analiz notebook'u (notebooks/03) ([20], [21])
   - Renk uzayı keşfi (notebooks/01), raporun 1, 3.2 ve 3.7 bölümleri ([30])
+  - Öznitelik tablosu: src/extract_features.py -> data/features/features.csv (818 x 199) ([34])
 
 Henüz yazılmayanlar:
-  - src/ altındaki diğer modüller (extract_features, train, evaluate, ...); içlerinde yalnızca
-    açıklama var.
+  - src/ altındaki diğer modüller (train, evaluate, compare_color_spaces, predict,
+    visualize); içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - extract_features.py -> features.csv - Salih Cengiz, dal: feature/extract-features ([34])
+  - Yok
 
 Sıradaki iş:
+  - Kural tabanlı baseline, train.py
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21]),
     gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
-  - Kural tabanlı baseline, train.py
 
 
 KAYITLAR
@@ -535,7 +536,23 @@ KAYITLAR
           ayrılıyor) ve klasik bir çözüm denenecek. Ölçüm ve eşik seçimi yalnız train
           görüntüleriyle yapılmalı.
 
-[34] 2026-12-18 - extract_features.py (features.csv) başladı
+[34] 2026-12-18 - extract_features.py yazıldı (features.csv)
   Üstlenen: Salih Cengiz, dal: feature/extract-features
-  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. Sıradaki baseline ve
-          train.py henüz kimsede değil.
+  Ne yapıyor: splits/split.csv'deki her görüntüyü ön işleme -> maske -> öznitelik
+          zincirinden geçirip data/features/features.csv'ye yazar. Sütunlar: path, label,
+          group_id, split (config.META_COLUMNS) + 199 öznitelik. --save-masks N ile
+          results/masks/ altına örnek maske görselleri.
+          python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
+  Kararlar:
+    - Görüntü listesi ve etiketler split.csv'den okunuyor (tek kaynak). data/raw ile birebir
+      eşleşmezse (eksik/fazla dosya, farklı etiket) betik hata verip duruyor.
+    - Örnek maskeler yalnız train'den, sınıflardan eşit, sabit seed: gözle incelenip karar
+      verilen görseller test görüntülerini içermemeli.
+    - Maske dosya adı klasör + ad (test, aynı adın farklı klasörlerde üzerine yazıldığını
+      yakaladı).
+  Sonuç : 818 x 199, 15 sn; boş maske, NaN yok. Meta sütunlar split.csv ile birebir aynı.
+          Hep aynı değeri taşıyan sütun yok (Lab histogramı düzeltmesi [29] doğrulandı).
+          Rastgele 10 görüntüde CSV ile doğrudan hesap aynı. 20 örnek maske gözle iyi.
+          5 test eklendi, toplam 88 test geçiyor.
+  Not   : features.csv ve maske görselleri git'e girmez (data/, results/masks gitignore'da);
+          herkes kendi makinesinde aynı komutla üretir.

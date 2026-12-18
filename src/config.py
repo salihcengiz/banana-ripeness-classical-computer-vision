@@ -168,6 +168,8 @@ LBP_METHOD: str = "uniform"
 # ---------------------------------------------------------------------------
 TEST_SIZE: float = 0.2
 CV_FOLDS: int = 5
+# features.csv'de özniteliklerden önce gelen, modele verilmeyen sütunlar
+META_COLUMNS: tuple[str, ...] = ("path", "label", "group_id", "split")
 FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
     "rgb": ("rgb_",),
     "hsv": ("hsv_",),
