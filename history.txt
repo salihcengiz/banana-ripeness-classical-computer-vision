@@ -13,28 +13,28 @@ Hazır olanlar:
   - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
   - Raporun "Veri Seti" bölümü ve veri seti kaynakları
   - Veri okuma (src/io_utils.py): dosya atlama ve yakın kopya gruplama dahil
-  - Sabit train/test ayrımı: splits/split.csv (654 / 164) ([27])
+  - Çekim gruplarına göre sabit train/test ayrımı: splits/sessions.csv + splits/split.csv
+    (651 / 167, 3-kat CV) ([41]; eski ayrım [27] geçersiz)
   - Ön işleme (src/preprocess.py) ve raporun 3.1 bölümü
   - Segmentasyon (src/segment.py), raporun 3.3 bölümü ve ölçüm notebook'u (notebooks/02)
   - Öznitelik çıkarma (src/features.py, src/color_spaces.py), raporun 3.4–3.5 bölümleri ve
     analiz notebook'u (notebooks/03) ([20], [21])
   - Renk uzayı keşfi (notebooks/01), raporun 1, 3.2 ve 3.7 bölümleri ([30])
   - Öznitelik tablosu: src/extract_features.py -> data/features/features.csv (818 x 199) ([34])
-  - Kural tabanlı baseline: src/baseline.py; raporun 3.6 ve 4.1 bölümleri ([35])
-  - ML eğitimi: src/train.py ([37])
-
-DİKKAT: splits/split.csv ve şimdiye kadarki bütün CV sonuçları sızıntılı ([38]). Yeni
-gruplama ([40]) bitene kadar sonuçlar rapora girmemeli.
+  - Kural tabanlı baseline: src/baseline.py; raporun 3.6 ve 4.1 bölümleri ([35], [41])
+  - ML eğitimi: src/train.py ([37]); yeni ayrımla train CV sonuçları rapor 4.1'de ([41])
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller (evaluate, compare_color_spaces, predict, visualize);
     içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - Yeni gruplama ve ayrım (uçtan uca) - Salih Cengiz, dal: feature/session-split ([40])
+  - Yok
 
 Sıradaki iş:
-  - evaluate.py (yeni ayrımdan sonra)
+  - ML'in baseline'ı geçememesi ([41]): öznitelik seti / ablation, düzenlileştirme,
+    zemine göre göreli (ışıktan bağımsız) öznitelikler; hepsi yalnız train CV ile
+  - evaluate.py
   - compare_color_spaces.py (E1-E5 + aydınlatma dayanıklılığı)
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21]),
@@ -705,3 +705,58 @@ KAYITLAR
     6. Rapor (2, 3.6, 4.1) ve CLAUDE.md güncellemesi; testler.
   Not   : Bu kayıt [37]-[39] ile aynı commit'te main'e alınıyor, böylece arkadaş hem
           bulguları hem görevin kimde olduğunu görür.
+
+[41] 2026-12-19 - Çekim gruplarına göre yeni ayrım kuruldu ve uçtan uca yeniden çalıştırıldı
+  Yapan : Salih Cengiz, dal: feature/session-split ([40]). split.csv'nin üzerine yazılacağı
+          Buse'ye önceden haber verildi.
+  1. splits/sessions.csv: [38]'deki gözle işaretleme, 67 aralık (label, start, end, kind:
+     set/run; dosya numaralarıyla). io_utils bunlardan her görüntünün grubunu hesaplar:
+     group_id (S1: her set ve her run bir grup) ve group_s2 (S2: art arda 3 set birleşik,
+     config.S2_MERGE_SETS). Aralıklar çakışırsa ya da bir görüntü hiçbir aralığa düşmezse
+     hata verir. Eski piksel düzeyi kopya grubu dup_group adıyla kalır.
+  2. Yeni bulgu (kontrol yakaladı): 13 yakın kopya grubu iki farklı bölüme düşüyordu. Ripe
+     182-198 bölümündeki karelerin çoğu, 100-140 ve 84-92 bölümlerindeki karelerin rötuşlu
+     kopyaları (ör. Ripe_140 / Ripe_196); Green_130 (bölüm 118-130) ile Green_137 (131-175)
+     aynı kare. Kural: yakın kopyayla bağlı çekim grupları birleştirilir
+     (io_utils.merge_linked_groups, bağlı bileşenler). Birleşenler: ripe 65+100+182 (105
+     görüntü, sınıfın yarısı) ve unripe 118+131. Sonuç: S1 64 grup (unripe 24, semi_ripe 26,
+     ripe 8, overripe 6), S2 37 grup. Hiçbir kopya grubu bölünmüyor; S2 hiçbir S1'i bölmüyor.
+  3. Yeni splits/split.csv (python -m src.io_utils --make-split --force): test her sınıfta
+     bütün S2 gruplarından ([38] Ölçüm B kuralı; S2 S1'den kaba olduğu için ikisi de
+     bölünmez). 651 train / 167 test, sınıf başına test %19,7-21,0, 3-7 S1 grubu. Mavi
+     zeminli 11 karenin hepsi test'te (eğitimde hiç görülmüyor; raporda belirtildi). Sütunlar:
+     path, label, group_id, group_s2, split (config.META_COLUMNS; group_s2 eklendi).
+  4. CV_FOLDS = 3 (train'de overripe 3 bölüm). Her katta her sınıf var (S1 ve S2).
+     baseline.py ve train.py'ye --groups {group_id, group_s2} eklendi; S2 çıktıları _s2
+     sonekiyle yazılır.
+  5. Sağlamalar (yalnız yeni train):
+     - Histogram aralıkları ([29]) yeniden hesaplandı: V (1,241)->(0,240), L (2,210)->
+       (3,211), a* (98,146)->(97,145); config güncellendi, features.csv yeniden üretildi.
+       Notebook 03 bölüm 10: "config ile aynı: True".
+     - DARK_V_MAX ([18]): maskesi %20'den fazla büyüyen ripe görüntü V<60: 2, V<70: 13 ->
+       60 kalır. Leke sınırı ([32]): sınıf medyanları 0,035 / 0,089 / 0,118 / 0,889, sıra
+       korunuyor; semi_ripe .jpeg medyanı 0,20 -> 25 kalır.
+     - Notebook 01 ve 03 yeni train ile yeniden çalıştırıldı, hata yok.
+  Sonuç (train içi 3-kat gruplu CV, F1-macro; S1 / S2):
+            baseline 0,918 ± 0,031 / 0,922     RF     0,913 ± 0,037 / 0,907
+            kNN      0,884 ± 0,026 / 0,883     LogReg 0,819 ± 0,098 / 0,834
+            SVM      0,787 ± 0,142 / 0,787
+          En iyi ayarlar: RF max_features 0,3, min_samples_leaf 3; kNN 9 komşu; LogReg C 0,01;
+          SVM C 1, gamma 0,001 (sızıntılı CV'deki kNN 3 komşu "ezber" ayarı artık seçilmiyor).
+  Yorum : ML modellerinin hiçbiri 3 kurallı baseline'ı geçemiyor; en iyisi RF onunla aynı
+          düzeyde. S1 ile S2 farkı en fazla 0,015: aynı muzun art arda günlerinin ayrı
+          gruplarda kalması sonucu değiştirmiyor, S1 yeterli.
+  Belgeler: Rapor 2 (çekim yapısı, gruplama, kısıtlar), 3.6 (ayrım kuralı, 3 kat), 3.7 (651 /
+          167, 3 kat, Wilcoxon notu), 4.1 (yeni sonuç tablosu, baseline eşikleri ve karışıklık
+          matrisi); CLAUDE.md (1.1, ağaç, Aşama 4-5, komutlar, sorunlar); README.
+          Yalnız train'e dayanan sayılar yeni train ile güncellendi: rapor 3.2 (parlaklık
+          kayması tablosu), 3.4 (histogram bin sayıları; leke sınırı paragrafı: .jpeg medyanı
+          0,50 -> 0,20, leke > 0,4 olan görüntü 19 -> 4), 3.7 (Fisher: a* 7,5; AUC'ler; uzay
+          içi korelasyon artık HSV 0,53 > RGB 0,51 > Lab 0,33, eskiden RGB en yüksekti);
+          CLAUDE.md medyan tablosu (unripe ton 39,4 -> 35,0: mavi zeminli ve bazı gün setleri
+          artık test'te); dataset_report.md S1 satırı; data/README.md; notebook 01 metni.
+  Testler: çekim aralıkları doğrulaması, set/run/S2 gruplaması, kopyayla bağlı birleştirme,
+          yeni ayrım kuralı ve imkânsız durumda hata, gerçek veride gün seti 17-22 ve
+          Ripe_140/196 birleşmesi. Toplam 112 test geçiyor.
+  Not   : scikit-learn 1.10, LogisticRegression'daki C için "ileride kaldırılacak" uyarısı
+          veriyor (alpha = 1/C önerisi); zararsız, ayrı bir küçük iş.

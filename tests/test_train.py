@@ -14,6 +14,7 @@ from src.train import feature_columns, main
 COLUMNS = list(config.META_COLUMNS) + ["rgb_r_mean", "hsv_h_mean", "lab_a_mean",
                                         "spot_ratio", "ratio_green", "glcm_contrast_d1",
                                         "shape_extent"]
+FEATURES = COLUMNS[len(config.META_COLUMNS):]
 
 
 def _table(per_class: int = 20, seed: int = 0) -> pd.DataFrame:
@@ -23,12 +24,13 @@ def _table(per_class: int = 20, seed: int = 0) -> pd.DataFrame:
     for k, label in enumerate(config.CLASSES):
         for i in range(per_class):
             rows.append({"path": f"{label}/{i}.jpg", "label": label, "group_id": len(rows),
-                         "split": "train", **{c: k + rng.normal(0, 0.3) for c in COLUMNS[4:]}})
+                         "group_s2": len(rows) // 2, "split": "train",
+                         **{c: k + rng.normal(0, 0.3) for c in FEATURES}})
     return pd.DataFrame(rows)
 
 
 @pytest.mark.parametrize("feature_set, expected", [
-    ("all", COLUMNS[4:]),
+    ("all", FEATURES),
     ("hsv", ["hsv_h_mean"]),
     ("hsv+lab", ["hsv_h_mean", "lab_a_mean"]),
     ("rgb+fixed", ["rgb_r_mean", "spot_ratio", "ratio_green", "glcm_contrast_d1", "shape_extent"]),
@@ -72,7 +74,7 @@ def test_main_uses_only_train_and_writes_outputs(tmp_path: Path,
     # ML modelleri ayrık sınıfları bulmalı (baseline'ın kuralları bu sentetik yapıya uymaz)
     assert (table.loc[table["model"] != "baseline", "cv_f1_macro_mean"] > 0.9).all()
     best = joblib.load(tmp_path / "models" / "all" / "best_model.joblib")
-    assert best["columns"] == COLUMNS[4:] and best["name"] in {"logreg", "knn"}
+    assert best["columns"] == FEATURES and best["name"] in {"logreg", "knn"}
     assert best["model"].named_steps["scale"].n_samples_seen_ == len(train)   # yalnız train
 
 

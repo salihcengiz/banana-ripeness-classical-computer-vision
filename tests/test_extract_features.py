@@ -33,7 +33,7 @@ def dataset(tmp_path: Path) -> tuple[Path, Path, pd.DataFrame]:
         for i in range(3):
             path = f"{folder[label]}/img_{i}.jpg"
             write_image(raw / path, _scene(COLORS[label], shift=4 * i))
-            rows.append((path, label, gid * 3 + i, "test" if i == 2 else "train"))
+            rows.append((path, label, gid * 3 + i, gid, "test" if i == 2 else "train"))
     index = pd.DataFrame(rows, columns=list(config.META_COLUMNS))
     split_csv = tmp_path / "split.csv"
     index.to_csv(split_csv, index=False)
@@ -49,10 +49,11 @@ def test_process_image_matches_feature_template() -> None:
 def test_table_columns_rows_and_values(dataset) -> None:
     raw, _, index = dataset
     table, masks = extract_table(index, raw, progress=False)
-    assert list(table.columns[:4]) == list(config.META_COLUMNS)
+    n_meta = len(config.META_COLUMNS)
+    assert list(table.columns[:n_meta]) == list(config.META_COLUMNS)
     assert table["path"].tolist() == index["path"].tolist()            # sıra korunur
-    assert table.shape[1] - 4 == len(process_image(_scene(COLORS["ripe"], 0))[1])
-    assert np.isfinite(table.iloc[:, 4:].to_numpy(dtype=float)).all()
+    assert table.shape[1] - n_meta == len(process_image(_scene(COLORS["ripe"], 0))[1])
+    assert np.isfinite(table.iloc[:, n_meta:].to_numpy(dtype=float)).all()
     assert set(masks) == set(index["path"]) and all(m.any() for m in masks.values())
 
 

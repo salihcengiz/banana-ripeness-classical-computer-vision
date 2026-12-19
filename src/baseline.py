@@ -103,8 +103,8 @@ def load_train(features_csv: Path) -> pd.DataFrame:
     return table[table["split"] == "train"].reset_index(drop=True)
 
 
-def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None
-                   ) -> tuple[pd.DataFrame, np.ndarray]:
+def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None,
+                   group_column: str = "group_id") -> tuple[pd.DataFrame, np.ndarray]:
     """Train içinde 5 katlı gruplu, stratified CV.
 
     Döndürür: kat başına skorlar (accuracy, F1-macro, eşikler) ve katların birleşik
@@ -113,7 +113,7 @@ def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None
     """
     model = model or RuleBasedClassifier()
     folds = group_kfold()
-    y, groups = train["label"].to_numpy(), train["group_id"].to_numpy()
+    y, groups = train["label"].to_numpy(), train[group_column].to_numpy()
     oof = np.empty(len(train), dtype=object)
     rows = []
     for k, (fit_rows, val_rows) in enumerate(folds.split(train, y, groups)):
@@ -153,29 +153,32 @@ def main(argv: list[str] | None = None) -> None:
     """CV skorları, out-of-fold karışıklık matrisi ve tüm train'de seçilen eşikleri yazar."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
+    parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"],
+                        help="CV grupları: group_id (S1, ana) veya group_s2 (S2, duyarlılık)")
     parser.add_argument("--out", type=Path, default=config.RESULTS_DIR,
                         help="sonuç kök klasörü (metrics/ ve figures/ altına yazar)")
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
-    scores, oof = cross_validate(train)
+    scores, oof = cross_validate(train, group_column=args.groups)
+    tag = "" if args.groups == "group_id" else "_s2"
     final = RuleBasedClassifier().fit(train, train["label"])
     matrix = confusion_matrix(train["label"], oof, labels=list(config.CLASSES))
 
     metrics, figures = args.out / "metrics", args.out / "figures"
     metrics.mkdir(parents=True, exist_ok=True)
-    scores.to_csv(metrics / "baseline_cv.csv", index=False)
+    scores.to_csv(metrics / f"baseline_cv{tag}.csv", index=False)
     pd.DataFrame(matrix, index=config.CLASSES, columns=config.CLASSES).to_csv(
-        metrics / "baseline_confusion_cv.csv")
-    (metrics / "baseline_rules.json").write_text(json.dumps(
+        metrics / f"baseline_confusion_cv{tag}.csv")
+    (metrics / f"baseline_rules{tag}.json").write_text(json.dumps(
         {"rules": [{"class": c, "feature": f, "threshold": final.thresholds_[f]}
                    for c, f in final.rules],
          "default": final.default, "fit_on": f"train ({len(train)} görüntü)"},
         indent=2, ensure_ascii=False))
     plot_confusion(matrix, f"Kural tabanlı baseline — train {config.CV_FOLDS}-kat CV "
-                           f"(out-of-fold, n={len(train)})", figures / "baseline_confusion_cv.png")
+                           f"(out-of-fold, n={len(train)})", figures / f"baseline_confusion_cv{tag}.png")
 
-    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV:")
+    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV ({args.groups}):")
     print(f"  accuracy {scores['accuracy'].mean():.3f} ± {scores['accuracy'].std():.3f}")
     print(f"  F1-macro {scores['f1_macro'].mean():.3f} ± {scores['f1_macro'].std():.3f}")
     print("Tüm train'de seçilen kurallar:")

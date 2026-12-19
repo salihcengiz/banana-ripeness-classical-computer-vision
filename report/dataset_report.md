@@ -14,10 +14,11 @@ modellerinin başarısı yapay olarak yüksek çıkıyordu:
 
 | Gruplama | Baseline (3 kural) | SVM | Random Forest | LogReg |
 |---|---|---|---|---|
-| Piksel düzeyinde yakın kopya (`group_id`) | 0,89 | 0,97 | 0,96 | 0,97 |
-| Gün setleri + çekim bölümleri (S1) | 0,92 | 0,79 | 0,92 | 0,87 |
+| Piksel düzeyinde yakın kopya (eski `group_id`, şimdi `dup_group`) | 0,89 | 0,97 | 0,96 | 0,97 |
+| Gün setleri + çekim bölümleri (S1) | 0,92 | 0,79 | 0,91 | 0,82 |
 
-*F1-macro, train içinde gruplu çapraz doğrulama (S1 satırı 3 kat). Ayrıntı: history.txt.*
+*F1-macro, train içinde gruplu çapraz doğrulama (ilk satır eski ayrım, 5 kat; S1 satırı
+yeni ayrım, 3 kat). Ayrıntı: history.txt [37], [38], [41].*
 
 Amaç, muz kimliği bilinen ya da sızıntısız ayrımı hazır olan bir veri seti bulmaktı.
 
