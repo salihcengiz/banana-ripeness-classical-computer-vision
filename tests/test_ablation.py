@@ -1,0 +1,131 @@
+"""ablation.py testleri: deney listesi, grup eşlemesi, öznitelik önemi, ΔF1 ve uçtan uca çalışma."""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src import config
+from src.ablation import (ablation_design, column_group, group_importance, leave_one_out_delta,
+                          main, plot_robustness)
+from src.compare_color_spaces import compare_feature_sets, robustness
+from src.train import feature_columns, make_models
+
+# Her gruptan bir-iki sütun; baseline'ın üç özniteliği (spot_ratio, ratio_green, hsv_h_mean) dahil
+INFORMATIVE = ("rgb_r_mean", "hsv_h_mean", "lab_a_mean", "spot_ratio")
+NOISE = ("rgb_r_std", "hsv_s_std", "lab_l_std", "spot_count", "ratio_green", "ratio_yellow",
+         "glcm_contrast_d1", "lbp_00", "shape_solidity")
+
+
+def _table(per_class: int = 24, seed: int = 0) -> pd.DataFrame:
+    """Ayrık sınıflı küçük öznitelik tablosu; gruplar üçerli, hepsi train."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for k, label in enumerate(config.CLASSES):
+        for i in range(per_class):
+            row = {"path": f"{label}/{i}.jpg", "label": label, "group_id": len(rows) // 3,
+                   "group_s2": len(rows) // 3, "split": "train"}
+            row |= {c: k + rng.normal(0, 0.2) for c in INFORMATIVE}
+            row |= {c: rng.normal(0, 1) for c in NOISE}
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+@pytest.fixture
+def small_grids(monkeypatch: pytest.MonkeyPatch) -> dict:
+    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__C": [1.0]},
+                                                      "rf": {"clf__max_depth": [3]}})
+    monkeypatch.setattr(config, "RF_N_ESTIMATORS", 20)
+    return {k: v for k, v in make_models().items() if k in ("logreg", "rf")}
+
+
+def test_design_shape_and_sets() -> None:
+    design = ablation_design()
+    n_groups = len(config.ABLATION_GROUPS)
+    for space in config.ABLATION_SPACES:
+        rows = design[design["space"] == space]
+        add, drop = rows[rows["design"] == "ekle"], rows[rows["design"] == "çıkar"]
+        assert len(add) == n_groups + 1 and len(drop) == n_groups
+        assert add.iloc[0]["feature_set"] == space
+        assert add.iloc[-1]["feature_set"] == "+".join((space, *config.ABLATION_GROUPS))
+        for row in drop.itertuples():                      # çıkarılan grup sette yok
+            assert row.group not in row.feature_set.split("+")
+            assert len(row.feature_set.split("+")) == n_groups
+
+
+def test_design_sets_select_expected_columns() -> None:
+    columns = list(_table().columns)
+    assert feature_columns(columns, "lab") == ["lab_a_mean", "lab_l_std"]
+    full = feature_columns(columns, "lab+spot+ratio+texture+shape")
+    assert set(full) == set(feature_columns(columns, "lab+fixed"))
+    no_texture = feature_columns(columns, "lab+spot+ratio+shape")
+    assert set(full) - set(no_texture) == {"glcm_contrast_d1", "lbp_00"}
+
+
+def test_column_group() -> None:
+    assert column_group("lab_a_mean") == "color"
+    assert column_group("hsv_h_hist03") == "color"
+    assert column_group("spot_ratio") == "spot"
+    assert column_group("ratio_green") == "ratio"
+    assert column_group("glcm_energy_d3") == "texture"
+    assert column_group("lbp_07") == "texture"
+    assert column_group("shape_extent") == "shape"
+
+
+def test_group_importance(small_grids: dict) -> None:
+    train = _table()
+    columns = feature_columns(list(train.columns), "lab+spot+ratio+texture+shape")
+    model = small_grids["rf"].fit(train[columns], train["label"])
+    table = group_importance(model, columns)
+    assert list(table["group"]) == ["color", "spot", "ratio", "texture", "shape"]
+    assert table["importance"].sum() == pytest.approx(1.0)
+    assert list(table["n_features"]) == [2, 2, 2, 2, 1]
+    # bilgili öznitelik içeren gruplar (renk, leke) gürültü gruplarından önemli
+    by_group = table.set_index("group")["importance_per_feature"]
+    assert min(by_group["color"], by_group["spot"]) > max(by_group[["ratio", "texture", "shape"]])
+
+
+def test_leave_one_out_delta() -> None:
+    n = len(config.ABLATION_GROUPS)
+    table = pd.DataFrame([
+        {"space": "lab", "design": "ekle", "step": n, "group": "shape", "model": "rf",
+         "cv_f1_macro": 0.9},
+        {"space": "lab", "design": "çıkar", "step": 0, "group": "spot", "model": "rf",
+         "cv_f1_macro": 0.7},
+        {"space": "lab", "design": "çıkar", "step": 1, "group": "ratio", "model": "rf",
+         "cv_f1_macro": 0.95},
+    ])
+    delta = leave_one_out_delta(table).set_index("group")["delta_f1"]
+    assert delta["spot"] == pytest.approx(0.2)
+    assert delta["ratio"] == pytest.approx(-0.05)
+
+
+def test_main_writes_outputs(small_grids: dict, monkeypatch: pytest.MonkeyPatch,
+                             tmp_path: Path) -> None:
+    monkeypatch.setattr(config, "ABLATION_SPACES", ("hsv", "lab"))
+    features = tmp_path / "features.csv"
+    _table().to_csv(features, index=False)
+    main(["--features", str(features), "--out", str(tmp_path), "--skip-robustness"])
+    table = pd.read_csv(tmp_path / "metrics" / "ablation.csv")
+    n_sets = (len(config.ABLATION_GROUPS) + 1) + len(config.ABLATION_GROUPS)
+    assert len(table) == 2 * n_sets * 2 + 1                 # uzay × set × model + baseline
+    assert set(table["space"].dropna()) == {"hsv", "lab"}
+    importance = pd.read_csv(tmp_path / "metrics" / "feature_importance.csv")
+    assert set(importance["space"]) == {"hsv", "lab"}
+    for name in ("ablation_cumulative", "ablation_leave_one_out", "feature_importance"):
+        assert (tmp_path / "figures" / f"{name}.png").stat().st_size > 0
+
+
+def test_robustness_figure(small_grids: dict, monkeypatch: pytest.MonkeyPatch,
+                           tmp_path: Path) -> None:
+    monkeypatch.setattr(config, "ABLATION_SPACES", ("lab",))
+    train = _table()
+    design = ablation_design()
+    sets = {fs: feature_columns(list(train.columns), fs) for fs in design["feature_set"].unique()}
+    scores, fitted = compare_feature_sets(train, sets, small_grids, log=False)
+    table = design.merge(scores.rename(columns={"experiment": "feature_set"}), on="feature_set")
+    dark = train.assign(lab_a_mean=train["lab_a_mean"] - 2)
+    shifted = {(0.6, False): dark, (1.4, False): train}
+    plot_robustness(robustness(train, sets, fitted, shifted), table, tmp_path / "rob.png")
+    assert (tmp_path / "rob.png").stat().st_size > 0

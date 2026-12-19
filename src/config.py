@@ -231,6 +231,11 @@ FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
     "lab": ("lab_",),
     "hsv+lab": ("hsv_", "lab_"),
     "fixed": ("spot_", "ratio_", "glcm_", "lbp_", "shape_"),
+    # "fixed"in alt grupları (ablation)
+    "spot": ("spot_",),
+    "ratio": ("ratio_",),
+    "texture": ("glcm_", "lbp_"),
+    "shape": ("shape_",),
 }
 
 # ---------------------------------------------------------------------------
@@ -253,3 +258,12 @@ SINGLE_CHANNELS: tuple[tuple[str, str], ...] = (
 # train içi CV'de ölçülür: model orijinal görüntülerle eğitilir, doğrulama katının
 # parlaklığı değiştirilmiş görüntüleri tahmin edilir.
 BRIGHTNESS_FACTORS: tuple[float, ...] = (0.6, 0.8, 1.2, 1.4)
+
+# ---------------------------------------------------------------------------
+# Ablation — sabit öznitelik gruplarının katkısı
+# ---------------------------------------------------------------------------
+# Her renk uzayında iki tasarım: (1) ekleyerek, gruplar bu sırayla tek tek eklenir (sıra
+# CLAUDE.md Aşama 4: renk -> leke -> renk oranı -> doku -> şekil); (2) birini çıkararak,
+# renk + bütün gruplar setinden her seferinde bir grup çıkarılır (ekleme sırasından bağımsız).
+ABLATION_SPACES: tuple[str, ...] = ("rgb", "hsv", "lab")
+ABLATION_GROUPS: tuple[str, ...] = ("spot", "ratio", "texture", "shape")

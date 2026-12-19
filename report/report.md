@@ -748,6 +748,87 @@ Yani düşüş segmentasyondan değil, özniteliklerin kendisinden gelir.
 
 <!-- Şekil: results/figures/color_space_robustness.png -->
 ### 4.4 Ablation
+
+Renk uzayından bağımsız (sabit) öznitelikler dört gruba ayrılmıştır: leke (`spot_*`, 3
+öznitelik), renk oranı (`ratio_*`, 2), doku (GLCM ve LBP, 20) ve şekil (`shape_*`, 3). Her renk
+uzayında iki tasarım koşulmuştur:
+
+- **Ekleyerek:** renk → + leke → + renk oranı → + doku → + şekil. Her adımdaki fark eklenen
+  gruba bağlanır, ama bir grubun katkısı kendisinden önce eklenen gruplara bağlıdır.
+- **Birini çıkararak:** renk + bütün gruplar setinden her seferinde bir grup çıkarılır;
+  ΔF1 = F1(tümü) − F1(tümü − grup). Bu ölçüm ekleme sırasından bağımsızdır ve grubun
+  bilgisinin diğer gruplarca karşılanamayan kısmını gösterir.
+
+Modeller, ızgaralar, katlar ve ölçüt 4.2 ile aynıdır (yalnız train, birleşik out-of-fold
+F1-macro; test seti kullanılmamıştır). F1'in katlar arası standart sapması 0,06–0,12
+arasındadır. Bütün setler aynı katlarla ölçüldüğü için farklar eşleştirilmiş olsa da 0,02'nin
+altındaki farklar gürültü düzeyinde kabul edilmiştir.
+
+**Ekleyerek (orijinal parlaklık).**
+
+| Uzay | Model | renk | + leke | + renk oranı | + doku | + şekil |
+|---|---|---|---|---|---|---|
+| RGB | RF | 0,767 | 0,863 | 0,872 | **0,892** | 0,887 |
+| RGB | 4 model ort. | 0,745 | 0,777 | 0,780 | 0,811 | 0,810 |
+| HSV | LogReg | **0,900** | 0,897 | 0,900 | 0,857 | 0,838 |
+| HSV | 4 model ort. | 0,853 | 0,854 | 0,862 | 0,857 | 0,848 |
+| Lab | RF | 0,923 | 0,931 | 0,934 | 0,935 | **0,941** |
+| Lab | 4 model ort. | 0,902 | 0,902 | 0,903 | 0,902 | 0,897 |
+
+*Temel model: 0,936. Bütün modeller `results/metrics/ablation.csv` ve
+`results/figures/ablation_cumulative.png`.*
+
+Sabit grupların katkısı renk uzayına bağlıdır. RGB'de belirgindir: RF'de yalnız leke grubu
+F1'i 0,767'den 0,863'e çıkarır, doku kNN ve SVM'de 0,05–0,07 ekler. HSV'de ortalama değişmez;
+LogReg'de doku eklenince F1 0,04 düşer. Lab'da hiçbir grup ortalamayı değiştirmez; RF'deki
+0,018'lik artış gürültü sınırındadır. Olası açıklama (ayrıca ölçülmedi): leke ve renk oranı
+öznitelikleri HSV ton ve parlaklık eşiklerinden türetilir. RGB şablonunda ton bilgisi yoktur,
+bu gruplar o eksiği kapatır. HSV'de ton zaten şablondadır. Lab'da ise a\*, b\* ve L
+histogramları kahverengi, koyu ve yeşil bölgeleri doğrudan taşır.
+
+**Birini çıkararak (orijinal parlaklık).** Uzay ve modellerin çoğunda |ΔF1| ≤ 0,02'dir (12
+grup × model ölçümünün hepsinde ≤ 0,026). İki belirgin istisna vardır: RGB'de doku çıkarılınca SVM ve kNN 0,06 kaybeder; HSV'de LogReg, leke ya da
+doku çıkarılınca 0,05 kazanır. Lab'da hiçbir grubun çıkarılması 0,02'den fazla kayıp
+yaratmaz; yani Lab renk öznitelikleri varken hiçbir sabit grup tek başına vazgeçilmez değildir
+(`results/figures/ablation_leave_one_out.png`).
+
+**Öznitelik önemi.** Renk + bütün gruplarla eğitilmiş RF'nin safsızlık öneminde renk
+öznitelikleri toplamda baskındır (0,62–0,80). Ama renk grubunda 57 öznitelik vardır. Öznitelik
+başına ortalamada leke (0,03–0,07) ve renk oranı (0,03–0,06), renk özniteliklerinin (0,011–0,014)
+2–6 katıdır. Doku yalnız RGB'de dikkate değer bir pay alır (toplam 0,12). Şeklin payı her uzayda
+0,004'ün altındadır. Safsızlık önemi ilişkili ve çok değerli özniteliklerde yanlı olduğundan
+bu sonuç yalnız destekleyici gösterge olarak verilmiştir
+(`results/figures/feature_importance.png`).
+
+**Aydınlatma.** 4.3'teki ölçüm her ekleme adımı için tekrarlanmıştır. Tablo dört modelin
+ortalamasını verir. Adım başına en iyi model alınsaydı model değişimi grubun etkisine
+karışırdı: örneğin Lab'da yalnız renkle en iyi model kNN'dir (k = 0,6'da 0,434), oysa RF yalnız
+renkle de 0,530 alır.
+
+| Uzay | k | renk | + leke | + renk oranı | + doku | + şekil |
+|---|---|---|---|---|---|---|
+| RGB | 0,6 | 0,182 | 0,247 | 0,254 | 0,283 | 0,282 |
+| RGB | 1,4 | 0,437 | 0,474 | 0,495 | 0,495 | 0,505 |
+| HSV | 0,6 | 0,369 | 0,430 | 0,464 | 0,458 | 0,508 |
+| HSV | 1,4 | 0,606 | 0,606 | 0,625 | 0,622 | 0,648 |
+| Lab | 0,6 | 0,492 | 0,527 | **0,563** | 0,553 | 0,540 |
+| Lab | 1,4 | 0,692 | 0,692 | 0,700 | 0,681 | 0,696 |
+
+*F1-macro, dört modelin ortalaması; maske değişmiş görüntüden. Temel model: k = 0,6'da 0,796,
+k = 1,4'te 0,798. Bütün modeller ve katsayılar `results/metrics/ablation_robustness.csv`.*
+
+Orijinal parlaklıkta katkısı görünmeyen gruplar koyulaşmada fark yaratır. k = 0,6'da leke ve
+renk oranı birlikte F1'i her uzayda artırır (RGB +0,07, HSV +0,10, Lab +0,07). Bu artış dört
+modelin hepsinde aynı yöndedir. Doku ve şeklin etkisi ise modelden modele işaret değiştirir.
+HSV'deki son adımdaki artış (+0,05) çoğunlukla tek modelden (LogReg, 0,446 → 0,600) gelir.
+Parlaklaşmada (k = 1,4) etkiler daha küçüktür. Buna rağmen en iyi set bile temel modelin çok
+altında kalır (Lab k = 0,6'da 0,563'e karşı 0,796). Olası açıklama (ayrıca ölçülmedi): modelde
+baskın olan renk öznitelikleri (önemin %62–80'i) parlaklıkla birlikte kayar; sabit gruplar bu
+kaymayı ancak kısmen dengeleyebilir. Daha fazla dayanıklılık, sabit grup eklemekten çok renk
+şablonunu parlaklıktan bağımsız hale getirmeyi (ör. zemine göre göreli V/L) gerektirebilir.
+
+<!-- Şekil: results/figures/ablation_cumulative.png, ablation_leave_one_out.png,
+     ablation_robustness.png, feature_importance.png -->
 ### 4.5 Tartışma
 ## 5. Hata Analizi
 ## 6. Sonuç ve Gelecek Çalışmalar
