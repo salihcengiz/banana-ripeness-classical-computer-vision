@@ -40,8 +40,7 @@ Sıradaki iş:
     dayanıklılığı sabit gruplar değil renk şablonu sınırlıyor ([44], [46]); düzenlileştirme;
     hepsi yalnız train CV ile
   - evaluate.py
-  - Açık sorunlar: solidity'nin sap/kıvrım etkisi ([21]),
-    gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
+  - Açık sorunlar: gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
 
 
 KAYITLAR
@@ -909,3 +908,12 @@ KAYITLAR
   Sıradaki için not: Koyulaşmaya dayanıklılığı renk şablonu sınırlıyor (renk önemin %62-80'i);
           zemine göre göreli V/L ya da kromatiklik denenebilir. Şekil grubu her ölçümde etkisiz,
           çıkarılması düşünülebilir (yalnız train'e dayanarak).
+
+[47] 2026-12-19 - Solidity'nin sap/kıvrım etkisi kapatıldı ([14], [21])
+  Kural : [14]: şekil grubu başarıyı az artırıyorsa olduğu gibi kalır; çok artırıyorsa sap/çekim
+          etkisi sayılır, grup çıkarılır ya da sap maskeden ayrılır.
+  Ölçüm : [46] ablation (yalnız train CV): şekil grubu çıkarılınca |ΔF1| <= 0,019 (3 uzay x 4
+          model); ekleme adımında en fazla +0,012, çoğunda düşüş; RF önemi < 0,004.
+  Karar : Şekil başarıyı artırmıyor; model sap/biçim farkından yararlanmıyor. Kurala göre grup
+          olduğu gibi kalır, sap ayrılmaz. Solidity'nin sınıflar arası farkı ([21] Bulgu 3)
+          raporda çekim yanlılığı olarak yazılmaya devam eder.
