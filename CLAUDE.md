@@ -118,6 +118,9 @@ banana-ripeness-classical-computer-vision/
 │   │                         #   eşikler yalnız train'den; train içinde gruplu 3-kat CV
 │   ├── train.py              # AŞAMA 4: CSV'yi okur, birden çok sınıflandırıcıyı eğitir/karşılaştırır
 │   │                         #   --feature-set rgb|hsv|lab|hsv+lab|all ile öznitelik grubu seçilir
+│   ├── ablation.py           # AŞAMA 4.5: sabit öznitelik gruplarının (leke, renk oranı, doku,
+│   │                         #   şekil) katkısı, 3 renk uzayında ekleyerek / birini çıkararak,
+│   │                         #   aydınlatma dayanıklılığı + RF öznitelik önemi; hepsi train CV ile
 │   ├── compare_color_spaces.py  # AŞAMA 5: RGB vs HSV vs Lab deneyi (ana derinlik deneyi)
 │   │                         #   E1–E5, tek kanal, aydınlatma dayanıklılığı; hepsi train CV ile
 │   │                         #   (test seti en sonda evaluate.py ile), tablo +  üretir
@@ -159,7 +162,8 @@ banana-ripeness-classical-computer-vision/
     ├── test_baseline.py      # Eşik seçimi, kural sırası, gruplu CV, yalnız train kullanımı
     ├── test_train.py         # Öznitelik seti seçimi, ortak CV katları, yalnız train kullanımı
     ├── test_cross_val.py     # Birleşik skor, out-of-fold tahmin, farklı doğrulama girdisi, arama
-    └── test_compare_color_spaces.py  # Kanal seçimi, deney tablosu, dayanıklılık ölçümü, figürler
+    ├── test_compare_color_spaces.py  # Kanal seçimi, deney tablosu, dayanıklılık ölçümü, figürler
+    └── test_ablation.py      # Deney listesi, grup eşlemesi, öznitelik önemi, ΔF1, uçtan uca
 ```
 
 ### Veri akışı
@@ -170,6 +174,8 @@ data/raw/<klasör>/*.jpg
              ├─(train.py)─→ models/best_model.joblib + results/metrics/
              ├─(compare_color_spaces.py)─→ results/metrics/color_space_comparison.csv
              │                             + results/figures/color_space_*.png
+             ├─(ablation.py)─→ results/metrics/ablation*.csv, feature_importance.csv
+             │                 + results/figures/ablation_*.png, feature_importance.png
              └─(evaluate.py / visualize.py)─→ results/figures/ → report/
 ```
 
@@ -238,7 +244,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
 3. `StandardScaler` + `Pipeline`, **çekim gruplarına göre** train/test ayrımı (~%80/%20; test her sınıfta bütün S2 gruplarından, en az 2 grup, ±2 görüntü, seed ile) ve **3-fold** `StratifiedGroupKFold` (train'de `overripe` yalnız 3 bölüm), GridSearchCV. Grup = `group_id` (S1); `--groups group_s2` ile S2 duyarlılık analizi. Aynı muz veya aynı çekim ortamı train ve test'e dağılırsa başarı yapay olarak yükselir (history [38]). Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
-5. **Ablation:** renk / renk + leke / renk + leke + doku / tümü karşılaştırması.
+5. **Ablation (`ablation.py`):** sabit öznitelikler alt gruplara bölünür (`config.ABLATION_GROUPS`: leke, renk oranı, doku, şekil) ve üç renk uzayının her birinde iki tasarım koşulur: **ekleyerek** (renk → + leke → + renk oranı → + doku → + şekil) ve **birini çıkararak** (renk + bütün gruplardan biri eksik; ΔF1 = F1(tümü) − F1(tümü − grup), ekleme sırasından bağımsız). Her set için aydınlatma dayanıklılığı da ölçülür. Ölçüt ve CV, Aşama 5 ile aynıdır (yalnız train).
 
 ### Aşama 5 — Renk Uzayı Karşılaştırma Deneyi (`compare_color_spaces.py`) — ANA DERİNLİK DENEYİ
 
@@ -300,6 +306,9 @@ python -m src.train --features data/features/features.csv --feature-set all --ou
 #   python -m src.extract_features --brightness 0.6
 #   python -m src.extract_features --brightness 0.6 --mask-from-original
 python -m src.compare_color_spaces --features data/features/features.csv --out results/
+
+# Ablation + öznitelik önemi (yalnız train CV; parlaklık tabloları gerekir, --skip-robustness ile atlanır)
+python -m src.ablation --features data/features/features.csv --out results/
 
 # Değerlendirme ve figürler
 python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
@@ -363,7 +372,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 6. [x] Kural tabanlı baseline (`baseline.py`; test skoru en sonda, modellerle birlikte)
 7. [ ] `train.py` + `evaluate.py` → model karşılaştırması (`train.py` yazıldı; sonuçları yeni gruplamayla yeniden alınacak, `evaluate.py` bekliyor)
 8. [x] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi (train CV; test skoru en sonda `evaluate.py` ile)
-9. [ ] Ablation + öznitelik önemi
+9. [x] Ablation + öznitelik önemi (`ablation.py`; 3 renk uzayı, ekleyerek / birini çıkararak + aydınlatma, train CV)
 10. [ ] `visualize.py` ile rapor figürleri
 11. [ ] Rapor yazımı
 

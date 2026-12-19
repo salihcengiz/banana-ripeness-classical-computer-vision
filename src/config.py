@@ -211,7 +211,7 @@ BASELINE_RULES: tuple[tuple[str, str], ...] = (
 BASELINE_DEFAULT: str = "ripe"
 
 # ML modelleri (StandardScaler + sınıflandırıcı). Hiperparametreler GridSearchCV ile train
-# içinde gruplu 5-kat CV'de seçilir; seçim ölçütü F1-macro. Izgaralar küçük tutulur: 654
+# içinde gruplu 3-kat CV'de seçilir; seçim ölçütü F1-macro. Izgaralar küçük tutulur: 651
 # görüntüde büyük ızgara CV skorunu iyimser yapar (seçim yanlılığı). Anahtarlar Pipeline
 # adımına göre "clf__" önekli.
 CV_SCORING: tuple[str, ...] = ("accuracy", "f1_macro")
@@ -231,6 +231,11 @@ FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
     "lab": ("lab_",),
     "hsv+lab": ("hsv_", "lab_"),
     "fixed": ("spot_", "ratio_", "glcm_", "lbp_", "shape_"),
+    # "fixed"in alt grupları (ablation)
+    "spot": ("spot_",),
+    "ratio": ("ratio_",),
+    "texture": ("glcm_", "lbp_"),
+    "shape": ("shape_",),
 }
 
 # ---------------------------------------------------------------------------
@@ -253,3 +258,12 @@ SINGLE_CHANNELS: tuple[tuple[str, str], ...] = (
 # train içi CV'de ölçülür: model orijinal görüntülerle eğitilir, doğrulama katının
 # parlaklığı değiştirilmiş görüntüleri tahmin edilir.
 BRIGHTNESS_FACTORS: tuple[float, ...] = (0.6, 0.8, 1.2, 1.4)
+
+# ---------------------------------------------------------------------------
+# Ablation — sabit öznitelik gruplarının katkısı
+# ---------------------------------------------------------------------------
+# Her renk uzayında iki tasarım: (1) ekleyerek, gruplar bu sırayla tek tek eklenir (sıra
+# CLAUDE.md Aşama 4: renk -> leke -> renk oranı -> doku -> şekil); (2) birini çıkararak,
+# renk + bütün gruplar setinden her seferinde bir grup çıkarılır (ekleme sırasından bağımsız).
+ABLATION_SPACES: tuple[str, ...] = ("rgb", "hsv", "lab")
+ABLATION_GROUPS: tuple[str, ...] = ("spot", "ratio", "texture", "shape")

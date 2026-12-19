@@ -25,6 +25,8 @@ Hazır olanlar:
   - ML eğitimi: src/train.py ([37]); yeni ayrımla train CV sonuçları rapor 4.1'de ([41], [44])
   - Renk uzayı karşılaştırması (E1-E5, tek kanal, aydınlatma dayanıklılığı; train CV):
     src/compare_color_spaces.py, src/cross_val.py; raporun 4.2 ve 4.3 bölümleri ([44])
+  - Ablation + öznitelik önemi (3 renk uzayı, ekleyerek / birini çıkararak, aydınlatma;
+    train CV): src/ablation.py; raporun 4.4 bölümü ([46])
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller (evaluate, predict, visualize); içlerinde yalnızca
@@ -34,8 +36,9 @@ Devam eden iş:
   - Yok
 
 Sıradaki iş:
-  - Ablation + öznitelik önemi, düzenlileştirme; gerekirse zemine göre göreli (ışıktan
-    bağımsız) öznitelikler ([41], [42]); hepsi yalnız train CV ile
+  - Zemine göre göreli (ışıktan bağımsız) renk öznitelikleri: ablation'a göre koyulaşmaya
+    dayanıklılığı sabit gruplar değil renk şablonu sınırlıyor ([44], [46]); düzenlileştirme;
+    hepsi yalnız train CV ile
   - evaluate.py
   - Açık sorunlar: solidity'nin sap/kıvrım etkisi ([21]),
     gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
@@ -855,3 +858,54 @@ KAYITLAR
   Sıradaki için not: Işıktan bağımsız öznitelikler (zemine göre göreli V/L, kromatiklik)
           aydınlatma sonucuna göre anlamlı bir sonraki adım; ablation (hangi sabit öznitelik
           grubu genelleşiyor) da bunu yönlendirecek.
+
+[45] 2026-12-19 - Ablation + öznitelik önemi (ablation.py) başladı
+  Üstlenen: Buse Koca, dal: feature/ablation
+  Kapsam: Sabit öznitelikler alt gruplara bölünür (leke, renk oranı, doku, şekil). Üç renk
+          uzayının her birinde (RGB, HSV, Lab): (1) ekleyerek (renk -> + leke -> + oran ->
+          + doku -> + şekil), (2) birini çıkararak (renk + bütün sabit gruplardan biri eksik),
+          (3) her set için aydınlatma dayanıklılığı, (4) RF öznitelik önemi (grup bazında).
+          Ölçüt [42] Karar 2, ayrım S1, test kilitli; compare_color_spaces fonksiyonları
+          yeniden kullanılır.
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
+
+[46] 2026-12-19 - Ablation + öznitelik önemi yapıldı (yalnız train CV; test kullanılmadı)
+  Kod   : - config: FEATURE_PREFIXES'e "fixed"in alt grupları (spot, ratio, texture, shape);
+            ABLATION_SPACES (rgb, hsv, lab), ABLATION_GROUPS (sıra: leke, oran, doku, şekil).
+          - src/ablation.py: compare_color_spaces.compare_feature_sets / robustness yeniden
+            kullanılır. Her uzayda ekleyerek (renk -> + leke -> + oran -> + doku -> + şekil) ve
+            birini çıkararak (renk + tümü, bir grup eksik; ΔF1 = F1(tümü) - F1(tümü - grup));
+            24 farklı set x 4 model. Aydınlatma yalnız maske değişmiş görüntüden. RF safsızlık
+            önemi grup bazında (toplam + öznitelik başına). < 10 dk.
+            Çıktılar: results/metrics/{ablation,ablation_robustness,feature_importance}.csv,
+            results/figures/{ablation_cumulative,ablation_leave_one_out,ablation_robustness,
+            feature_importance}.png.
+          - tests/test_ablation.py (7 test). Toplam 127 test geçiyor.
+  Sağlama: "renk" ve "renk + tümü" adımları [44]'ün E1-E3 / E5 değerlerini birebir verdi
+          (Lab kNN 0,933, HSV LogReg 0,900, RGB RF 0,767, Lab+sabit RF 0,941; aydınlatma
+          satırları da aynı). İki koşu bit bit aynı.
+  Gürültü: F1'in katlar arası std'si 0,06-0,12; 0,02 altındaki farklar gürültü sayıldı.
+  Sonuç - ekleyerek (k = 1, 4 model ortalaması; renk -> + şekil):
+            RGB 0,745 0,777 0,780 0,811 0,810   (RF: + leke tek başına 0,767 -> 0,863)
+            HSV 0,853 0,854 0,862 0,857 0,848   (LogReg + doku ile 0,900 -> 0,857)
+            Lab 0,902 0,902 0,903 0,902 0,897   (RF 0,923 -> 0,941, sınırda)
+          Sabit gruplar RGB'nin eksiğini kapatıyor (ton yok), HSV ve Lab'a katkısı yok.
+  Sonuç - birini çıkararak (k = 1): çoğunda |ΔF1| <= 0,02 (hepsinde <= 0,026). İstisna: RGB'de
+          doku (SVM, kNN 0,06); HSV LogReg leke ya da doku çıkarılınca 0,05 kazanıyor. Lab'da
+          hiçbir grup vazgeçilmez değil.
+  Sonuç - RF önemi: renk toplamda 0,62-0,80; öznitelik başına leke 0,03-0,07, oran 0,03-0,06,
+          renk 0,011-0,014. Doku yalnız RGB'de (0,12). Şekil < 0,004 her uzayda.
+  Sonuç - aydınlatma (4 model ortalaması, k = 0,6; renk -> + şekil):
+            RGB 0,182 0,247 0,254 0,283 0,282
+            HSV 0,369 0,430 0,464 0,458 0,508   (son adım çoğunlukla LogReg 0,446 -> 0,600)
+            Lab 0,492 0,527 0,563 0,553 0,540
+          Leke + oran k = 0,6'da her uzayda ve 4 modelin hepsinde F1'i artırıyor (+0,07 / +0,10 /
+          +0,07); doku ve şekil modelden modele işaret değiştiriyor. En iyisi bile baseline'ın
+          çok altında (0,563 / 0,796).
+  Karar : Figür ve tablolarda adım başına en iyi model yerine 4 modelin ortalaması: Lab'da en
+          iyi model kNN -> RF değişiyor; RF yalnız renkle de k = 0,6'da 0,530 (kNN 0,434), yani
+          en iyi model figürü model değişimini gruba yazıyordu.
+  Belgeler: Rapor 4.4; CLAUDE.md (ağaç, veri akışı, Aşama 4 madde 5, komutlar); README.
+  Sıradaki için not: Koyulaşmaya dayanıklılığı renk şablonu sınırlıyor (renk önemin %62-80'i);
+          zemine göre göreli V/L ya da kromatiklik denenebilir. Şekil grubu her ölçümde etkisiz,
+          çıkarılması düşünülebilir (yalnız train'e dayanarak).
