@@ -31,11 +31,11 @@ Henüz yazılmayanlar:
     açıklama var.
 
 Devam eden iş:
-  - Yok
+  - Ablation + öznitelik önemi (src/ablation.py) - Buse Koca, dal: feature/ablation ([45])
 
 Sıradaki iş:
-  - Ablation + öznitelik önemi, düzenlileştirme; gerekirse zemine göre göreli (ışıktan
-    bağımsız) öznitelikler ([41], [42]); hepsi yalnız train CV ile
+  - Düzenlileştirme; gerekirse zemine göre göreli (ışıktan bağımsız) öznitelikler
+    ([41], [42]); hepsi yalnız train CV ile
   - evaluate.py
   - Açık sorunlar: solidity'nin sap/kıvrım etkisi ([21]),
     gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
@@ -855,3 +855,13 @@ KAYITLAR
   Sıradaki için not: Işıktan bağımsız öznitelikler (zemine göre göreli V/L, kromatiklik)
           aydınlatma sonucuna göre anlamlı bir sonraki adım; ablation (hangi sabit öznitelik
           grubu genelleşiyor) da bunu yönlendirecek.
+
+[45] 2026-12-19 - Ablation + öznitelik önemi (ablation.py) başladı
+  Üstlenen: Buse Koca, dal: feature/ablation
+  Kapsam: Sabit öznitelikler alt gruplara bölünür (leke, renk oranı, doku, şekil). Üç renk
+          uzayının her birinde (RGB, HSV, Lab): (1) ekleyerek (renk -> + leke -> + oran ->
+          + doku -> + şekil), (2) birini çıkararak (renk + bütün sabit gruplardan biri eksik),
+          (3) her set için aydınlatma dayanıklılığı, (4) RF öznitelik önemi (grup bazında).
+          Ölçüt [42] Karar 2, ayrım S1, test kilitli; compare_color_spaces fonksiyonları
+          yeniden kullanılır.
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
