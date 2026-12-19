@@ -41,6 +41,19 @@ def largest_component(mask: np.ndarray) -> np.ndarray:
     return np.where(labels == biggest, 255, 0).astype(np.uint8)
 
 
+def large_components(mask: np.ndarray, min_area_ratio: float) -> np.ndarray:
+    """Alanı görüntü alanının ``min_area_ratio`` katından büyük bütün bileşenleri bırakır.
+
+    Salkım modu: veri setinde her karede tek muz vardır, ama ``predict.py``'ye verilen dış bir
+    görüntüde birden fazla muz olabilir. En büyük bileşen yalnız bir muzu seçerdi; bu mod
+    belli büyüklüğün üstündeki bütün muzları birlikte tutar (CLAUDE.md §9).
+    """
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    keep = np.zeros(count, dtype=bool)
+    keep[1:] = stats[1:, cv2.CC_STAT_AREA] >= min_area_ratio * mask.size
+    return np.where(keep[labels], 255, 0).astype(np.uint8)
+
+
 def fill_holes(mask: np.ndarray) -> np.ndarray:
     """Maskenin dış sınırıyla tamamen çevrili boşlukları doldurur.
 
@@ -51,7 +64,8 @@ def fill_holes(mask: np.ndarray) -> np.ndarray:
 
 
 def segment_steps(image: np.ndarray,
-                  dark_v_max: int | None = config.DARK_V_MAX) -> dict[str, np.ndarray]:
+                  dark_v_max: int | None = config.DARK_V_MAX,
+                  all_components: bool = False) -> dict[str, np.ndarray]:
     """Segmentasyon adımlarını sırayla uygular ve ara maskeleri döndürür.
 
     Anahtarlar: ``s_otsu``, ``hue``, ``color`` (= s_otsu VE hue), ``dark``, ``combined``,
@@ -59,7 +73,9 @@ def segment_steps(image: np.ndarray,
     Hepsi görüntüyle aynı boyutta, {0, 255} değerli uint8 dizilerdir.
 
     ``dark_v_max=None`` koyu piksel koşulunu kapatır (yalnız S + hue kuralı); rapordaki
-    iki kuralın karşılaştırması ve eşik taraması için kullanılır.
+    iki kuralın karşılaştırması ve eşik taraması için kullanılır. ``all_components=True``
+    salkım modudur: en büyük bileşen yerine ``MIN_COMPONENT_AREA_RATIO``'dan büyük bütün
+    bileşenler tutulur (yalnız ``predict.py``; veri seti ve deneyler varsayılanı kullanır).
     """
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
         raise ValueError(
@@ -87,14 +103,17 @@ def segment_steps(image: np.ndarray,
                                        _kernel(config.MORPH_OPEN_KSIZE))
     steps["closed"] = cv2.morphologyEx(steps["opened"], cv2.MORPH_CLOSE,
                                        _kernel(config.MORPH_CLOSE_KSIZE))
-    steps["largest"] = largest_component(steps["closed"])
+    steps["largest"] = (large_components(steps["closed"], config.MIN_COMPONENT_AREA_RATIO)
+                        if all_components else largest_component(steps["closed"]))
     steps["mask"] = fill_holes(steps["largest"])
     return steps
 
 
-def banana_mask(image: np.ndarray, dark_v_max: int | None = config.DARK_V_MAX) -> np.ndarray:
+def banana_mask(image: np.ndarray, dark_v_max: int | None = config.DARK_V_MAX,
+                all_components: bool = False) -> np.ndarray:
     """Ön işlenmiş BGR görüntüden muz maskesi (uint8, muz=255, zemin=0).
 
     Muz bulunamazsa hata vermez, boş maske döndürür; öznitelik aşaması bu durumu ele alır.
+    ``all_components`` için bkz. ``segment_steps``.
     """
-    return segment_steps(image, dark_v_max)["mask"]
+    return segment_steps(image, dark_v_max, all_components)["mask"]

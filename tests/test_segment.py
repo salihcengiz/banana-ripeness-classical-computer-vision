@@ -8,7 +8,8 @@ import pytest
 from src import config
 from src.io_utils import load_dataset_index, read_image
 from src.preprocess import preprocess
-from src.segment import banana_mask, fill_holes, largest_component, segment_steps
+from src.segment import (banana_mask, fill_holes, large_components, largest_component,
+                         segment_steps)
 
 PAPER = (215, 215, 210)          # açık renkli zemin (BGR)
 YELLOW = (40, 200, 220)          # sarı muz
@@ -107,6 +108,21 @@ def test_largest_component_keeps_biggest() -> None:
     mask[20:40, 20:40] = 255
     out = largest_component(mask)
     assert not out[5:10, 5:10].any() and out[20:40, 20:40].all()
+
+
+def test_cluster_mode_keeps_all_large_bananas() -> None:
+    # İki muz + bir kırıntı: varsayılan yalnız en büyüğünü, salkım modu iki muzu da tutar.
+    image = np.full((128, 128, 3), PAPER, dtype=np.uint8)
+    cv2.ellipse(image, (35, 40), (25, 12), 0, 0, 360, YELLOW, -1)
+    cv2.ellipse(image, (90, 90), (30, 14), 0, 0, 360, YELLOW, -1)
+    image[110:112, 10:12] = YELLOW                                     # kırıntı (4 px)
+    count = lambda m: cv2.connectedComponents((m > 0).astype(np.uint8))[0] - 1
+    assert count(banana_mask(image)) == 1
+    assert count(banana_mask(image, all_components=True)) == 2
+    tiny = np.zeros((100, 100), np.uint8)
+    tiny[:3, :3] = 255                                                 # %0,09 < %1
+    tiny[50:70, 50:70] = 255
+    assert (large_components(tiny, 0.01) > 0).sum() == 400
 
 
 def test_fill_holes() -> None:

@@ -36,16 +36,21 @@ Hazır olanlar:
   - Son test (bir kez): src/evaluate.py, results/test/ ([55]); test F1 ana model 0,750,
     baseline 0,736 (train CV 0,943 / 0,936)
 
+  - Tek görüntü tahmini (src/predict.py) ve rapor şekilleri (src/visualize.py,
+    report/figures/, raporda 17 şekil) ([58])
+
 Henüz yazılmayanlar:
-  - src/predict.py, src/visualize.py; içlerinde yalnızca açıklama var.
+  - Yok (bütün src/ modülleri çalışıyor)
 
 Devam eden iş:
-  - predict.py + visualize.py (Salih Cengiz, feature/predict-visualize, [57])
+  - Yok
 
 Sıradaki iş (sıra [49]'da):
-  - Test yapıldı ([55]); sonuçlar değişmez. Rapor test sonuçlarıyla tamamlandı ([56]).
-    Kalanlar: predict.py, visualize.py ve rapor figürleri (şekil yer tutucuları), IEEE
-    taslağının (report/ieee_report*.tex) Sonuçlar / Sonuç bölümleri ve eski ızgara tablosu
+  - Test yapıldı ([55]); sonuçlar değişmez. Rapor metni ([56]) ve şekilleri ([58]) tamam.
+    Kalan: IEEE taslağının (report/ieee_report*.tex) Sonuçlar / Sonuç bölümleri ve eski ızgara
+    tablosu: ieee_report.tex 524-528 ve ieee_report_tr.tex 536-540. satırlarda [51]'den önceki
+    ızgara (SVM C ve γ, kNN k, RF min_samples_leaf, LogReg C; güncel değerler rapor 3.6 ve
+    config.MODEL_PARAM_GRIDS, LogReg artık α = 1/C)
   - Yapılmayacak (bilinen kısıt, [52]): gölgeli kenarın leke sayılması ([33]), GLCM'nin iki
     mesafesi ([21])
 
@@ -1232,3 +1237,36 @@ KAYITLAR
           karşılaştırması, leke haritası). Yalnız görselleştirme: hiçbir sonuç, eşik veya model
           değişmez; test seti ölçüm için kullanılmaz ([55] kuralı).
   Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
+
+[58] 2026-12-19 - predict.py ve visualize.py yazıldı; rapor şekilleri bağlandı
+  Yapan : Salih Cengiz, dal: feature/predict-visualize ([57])
+  Kod   : - src/predict.py: ön işleme -> maske -> öznitelik -> ana model (models/all/
+            best_model.joblib); etiket, güven (sınıf olasılıklarının en büyüğü; RF oy oranı,
+            kalibre değil), sınıf olasılıkları. Uyarılar: muz yok (tahmin yapılmaz), muz çok
+            küçük (< %1), beyaz zemin yok (beyaz dengesi uygulanmadı), kadrajdan taşıyor, salkım
+            modunda birden fazla bileşen. --out figür (orijinal, maske, leke haritası,
+            olasılıklar), --json, --all-components.
+          - segment.py: large_components ve segment_steps / banana_mask'e all_components
+            (salkım modu, MIN_COMPONENT_AREA_RATIO; CLAUDE.md §9). Varsayılan aynı: features.csv
+            yeniden üretildi, eskisiyle bayt bayt aynı.
+          - src/visualize.py: --image (tek görüntü: ön işleme, segmentasyon, leke) ve --report.
+            Rapor örnekleri kuralla ve yalnız train'den (pick_examples): zemin renk kayması en
+            büyük (Ripe_60), CLAHE ile maskesi en çok büyüyen ripe (Ripe_70, +%46), koyu
+            koşulun maskeyi en çok büyüttüğü overripe (Overripe_48, +%180), maske alanı medyana
+            en yakın semi_ripe (Semi_ripe_113), sınıf başına leke oranı medyana en yakın
+            (Green_81 0,03, Semi_ripe_39 0,09, Ripe_103 0,12, Overripe_86 0,89).
+            Çıktılar: report/figures/pipeline_preprocess.png, pipeline_segmentation.png,
+            spot_maps.png; config.REPORT_FIGURES'taki 17 sonuç figürü report/figures/'a
+            kopyalanır (results/ git'e girmez). ~10 sn.
+          - config: REPORT_FIGURES_DIR, REPORT_FIGURES. .gitignore: results/predictions/.
+          - Testler: test_predict.py (6; sentetik sahnelerle eğitilmiş küçük RF: etiket ve
+            olasılıklar, muz yok, kadraj ve beyaz zemin uyarıları, salkım modu, model dosyası
+            kontrolü, CLI figür + JSON), test_visualize.py (4; figürler, örneklerin yalnız
+            train'den seçilmesi, figür kopyalama), test_segment.py +1 (salkım modu). Toplam 160
+            test geçiyor.
+  Sağlama: predict.py train'deki Overripe_103'ü 0,99 güvenle overripe tahmin etti (araç
+          denemesi; ölçüm değil). Test seti hiçbir yerde kullanılmadı.
+  Belgeler: Rapor: 17 şekil bağlandı (yer tutucular kaldırıldı; Şekil 1-3 yeni pipeline
+          şekilleri, 3.7'ye kanal kutu grafikleri, bölüm 5'e yanlış örnekler); şekil altyazıları
+          örneklerin nasıl seçildiğini yazar. CLAUDE.md (ağaç, veri akışı, komutlar, §8 madde 10,
+          §9 salkım), README.
