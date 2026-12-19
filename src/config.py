@@ -64,6 +64,13 @@ EXCLUDED_FILES: frozenset[str] = frozenset({
     "Ripe/Ripe_6.jpg",
 })
 
+# Zemini beyaz yerine açık mavi kâğıt olan 11 kare (hepsi unripe, hepsi test'te). Beyaz
+# dengesinin referansı yok, eğitimde bu zemin hiç görülmüyor. Veri setinden çıkarılmaz; test
+# skorları hem tüm test hem de bu kareler hariç olarak raporlanır (history [42], karar test
+# sonuçları görülmeden verildi).
+BLUE_BACKGROUND_FILES: frozenset[str] = frozenset(
+    f"Green/Green_{n}.jpg" for n in range(176, 187))
+
 # Yakın kopyalar (neredeyse piksel piksel aynı kareler; dup_group). Ölçü: küçültülmüş BGR
 # görüntüler arası RMSE (0–255). Yalnız bilgi ve kontrol içindir: sızıntıyı önlemeye yetmiyor,
 # ayrım çekim gruplarıyla yapılır (aşağıda, history [38]).

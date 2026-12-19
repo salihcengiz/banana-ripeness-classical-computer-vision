@@ -29,15 +29,14 @@ Henüz yazılmayanlar:
     içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - Yok
+  - compare_color_spaces.py (E1-E5 + aydınlatma dayanıklılığı) - Salih Cengiz,
+    dal: feature/color-space-comparison ([43])
 
 Sıradaki iş:
-  - ML'in baseline'ı geçememesi ([41]): öznitelik seti / ablation, düzenlileştirme,
-    zemine göre göreli (ışıktan bağımsız) öznitelikler; hepsi yalnız train CV ile
+  - Ablation + öznitelik önemi, düzenlileştirme; gerekirse zemine göre göreli (ışıktan
+    bağımsız) öznitelikler ([41], [42]); hepsi yalnız train CV ile
   - evaluate.py
-  - compare_color_spaces.py (E1-E5 + aydınlatma dayanıklılığı)
-  - Açık sorunlar: mavi zeminli kareler,
-    solidity'nin sap/kıvrım etkisi ([21]),
+  - Açık sorunlar: solidity'nin sap/kıvrım etkisi ([21]),
     gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
 
 
@@ -760,3 +759,53 @@ KAYITLAR
           Ripe_140/196 birleşmesi. Toplam 112 test geçiyor.
   Not   : scikit-learn 1.10, LogisticRegression'daki C için "ileride kaldırılacak" uyarısı
           veriyor (alpha = 1/C önerisi); zararsız, ayrı bir küçük iş.
+
+[42] 2026-12-19 - Kararlar: CV ölçütü, mavi zeminli kareler; Buse'nin aynı-muz listesi
+  Buse'nin listesi: same_banana_groups.csv (108 grup, 342 görüntü; aynı ya da aynı olması
+          mümkün muzlar) ve same_banana_possible_pairs.csv (209 olası çift). Yeni ayrımda (S1)
+          108 gruptan 13'ü train ve test'e bölünüyor (eski ayrımda 39); train'de "ikizi" olan
+          test görüntüsü 30 (%18; olası çiftlerle 41, %25). Gözle bakılan örneklerin çoğu
+          gerçekten aynı muz (ör. Green_14/18, Semi_ripe_11/140; sınıflar arası Green_43 ->
+          Semi_ripe_70 -> Ripe_2). Eklenirse bağlar zincirleniyor: 64 grup 24'e iniyor, düzenli
+          bölümlerin tamamı tek gruba dönüşüyor (255 görüntü, unripe'ın %72'si).
+  Karar 1 (Salih): Ayrım değiştirilmedi; S1 ile devam. Kalan sızıntı küçük kabul edildi.
+  Deney (yalnız train, aynı 651 görüntü, 3-kat gruplu CV; test kullanılmadı): üç gruplama
+          karşılaştırıldı. (3)'te Buse'nin birden çok çekim grubunu bağlayan 30 grubu gözle
+          doğrulandı: 26'sı açıkça aynı muz, 4'ü (B003, B012, B013, B104) muhtemelen; hiçbiri
+          açıkça yanlış değil, hepsi kabul edildi (fazla birleştirme sızıntı yaratmaz).
+          Birleşik out-of-fold F1-macro (train'deki grup sayısı):
+                        (1) S1 (44)   (2) Buse (453)   (3) S1 + Buse (14)
+            baseline      0,937         0,937            0,813
+            RF            0,942         0,986            0,910
+            kNN           0,905         0,989            0,902
+            LogReg        0,856         0,989            0,817
+            SVM           0,824         0,994            0,738
+  Yorum : (1) RF baseline ile berabere (+0,005, gürültü düzeyi), diğerleri geride. (2) Buse
+          yalnız 342 görüntüyü grupluyor, geri kalanı tek başına grup; gün setleri bile
+          bölünüyor, eski sızıntılı ayrım gibi -> güvenilmez. (3) RF ve kNN baseline'ın
+          üstünde, ama train'de unripe yalnız 2 grup: bir katta baseline unripe'ı tek çekim
+          bölümünden 26 görüntüyle öğreniyor, yeşil oranı eşiği 0,11'den 0,001'e çöküyor ve 73
+          semi_ripe unripe sayılıyor. Kırılgan; ML'in aşırı farklı ortamda daha dayanıklı
+          olabileceğine dair zayıf işaret.
+  Karar 2 - CV ölçütü: Bundan sonra birleşik out-of-fold skor (her görüntü kendisini görmemiş
+          modelle tahmin edilir, F1 bütün katların tahminleri üzerinden tek seferde) + katlar
+          arası std. Neden: katlar çok dengesiz (ör. bir katta 13 ripe); kat ortalaması küçük
+          katlardaki birkaç hataya fazla ağırlık veriyor; bir katta bir sınıf hiç olmasa da
+          çalışır. Aynı veride iki ölçüt aynı sonucu veriyor (S1: baseline 0,918 / 0,937,
+          RF 0,913 / 0,942). train.py ve baseline.py henüz kat ortalaması kullanıyor;
+          compare_color_spaces.py ile birlikte değiştirilecek.
+  Karar 3 - mavi zeminli kareler: Green_176-186 (11 görüntü, hepsi unripe, hepsi test'te;
+          eğitimde bu zemin yok, beyaz dengesinin referansı yok). Veri setinden çıkarılmaz.
+          Test skoru iki biçimde verilir: tüm test (167, ana sonuç) ve mavi zemin hariç (156,
+          ek sonuç). Liste: config.BLUE_BACKGROUND_FILES. Karar test sonuçları GÖRÜLMEDEN
+          verildi; test görüldükten sonra değiştirilmemeli.
+  Not   : Rapor 3.6 ve 3.7, CLAUDE.md (Aşama 5 metrikleri) güncellendi.
+  İlke  : Hedef baseline'ı geçmek değil; hangi öznitelik ve renk uzayının neden genelleştiğini
+          dürüstçe ölçmek. Baseline'ı geçene kadar ayar yapmak train CV'sine aşırı uyum yaratır.
+
+[43] 2026-12-19 - compare_color_spaces.py (renk uzayı karşılaştırması) başladı
+  Üstlenen: Salih Cengiz, dal: feature/color-space-comparison
+  Kapsam: E1-E5 (rgb, hsv, lab, hsv+lab, her biri + sabit öznitelikler), aydınlatma
+          dayanıklılığı (yalnız train CV ile; test en sonda), tek kanal analizi. Ölçüt [42]
+          Karar 2. Ayrım S1 (split.csv), test kilitli.
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.

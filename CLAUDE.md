@@ -241,7 +241,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 - Aynı maskeler (HSV segmentasyonu), aynı gruplu train/test ayrımı, aynı `SEED`.
 - Aynı öznitelik şablonu ve aynı vektör boyutu (Aşama 3-A).
 - Aynı modeller: SVM (RBF), kNN, Random Forest, Logistic Regression; aynı hiperparametre ızgarası.
-- Metrikler: accuracy, F1-macro; **3-fold stratified-group CV ortalama ± std** (çekim grupları) + ayrı test seti skoru.
+- Metrikler: accuracy, F1-macro; **3-fold stratified-group CV, birleşik out-of-fold skor** (her görüntü kendisini görmemiş modelle tahmin edilir, F1 tek seferde hesaplanır) + katlar arası std; ayrı test seti skoru **iki biçimde**: tüm test (167, ana sonuç) ve mavi zemin hariç (156, ek sonuç; `config.BLUE_BACKGROUND_FILES`). Karar test görülmeden verildi (history [42]).
 
 **Deney konfigürasyonları:**
 
