@@ -72,7 +72,8 @@ def test_main_uses_only_train_and_writes_outputs(tmp_path: Path,
     table = pd.read_csv(tmp_path / "metrics" / "model_comparison_all.csv")
     assert list(table["model"]) == ["baseline", "logreg", "knn"]
     # ML modelleri ayrık sınıfları bulmalı (baseline'ın kuralları bu sentetik yapıya uymaz)
-    assert (table.loc[table["model"] != "baseline", "cv_f1_macro_mean"] > 0.9).all()
+    assert (table.loc[table["model"] != "baseline", "cv_f1_macro"] > 0.9).all()
+    assert {"cv_accuracy", "cv_f1_macro", "cv_f1_macro_fold_std"} <= set(table.columns)
     best = joblib.load(tmp_path / "models" / "all" / "best_model.joblib")
     assert best["columns"] == FEATURES and best["name"] in {"logreg", "knn"}
     assert best["model"].named_steps["scale"].n_samples_seen_ == len(train)   # yalnız train

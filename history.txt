@@ -22,15 +22,16 @@ Hazır olanlar:
   - Renk uzayı keşfi (notebooks/01), raporun 1, 3.2 ve 3.7 bölümleri ([30])
   - Öznitelik tablosu: src/extract_features.py -> data/features/features.csv (818 x 199) ([34])
   - Kural tabanlı baseline: src/baseline.py; raporun 3.6 ve 4.1 bölümleri ([35], [41])
-  - ML eğitimi: src/train.py ([37]); yeni ayrımla train CV sonuçları rapor 4.1'de ([41])
+  - ML eğitimi: src/train.py ([37]); yeni ayrımla train CV sonuçları rapor 4.1'de ([41], [44])
+  - Renk uzayı karşılaştırması (E1-E5, tek kanal, aydınlatma dayanıklılığı; train CV):
+    src/compare_color_spaces.py, src/cross_val.py; raporun 4.2 ve 4.3 bölümleri ([44])
 
 Henüz yazılmayanlar:
-  - src/ altındaki diğer modüller (evaluate, compare_color_spaces, predict, visualize);
-    içlerinde yalnızca açıklama var.
+  - src/ altındaki diğer modüller (evaluate, predict, visualize); içlerinde yalnızca
+    açıklama var.
 
 Devam eden iş:
-  - compare_color_spaces.py (E1-E5 + aydınlatma dayanıklılığı) - Salih Cengiz,
-    dal: feature/color-space-comparison ([43])
+  - Yok
 
 Sıradaki iş:
   - Ablation + öznitelik önemi, düzenlileştirme; gerekirse zemine göre göreli (ışıktan
@@ -809,3 +810,48 @@ KAYITLAR
           dayanıklılığı (yalnız train CV ile; test en sonda), tek kanal analizi. Ölçüt [42]
           Karar 2. Ayrım S1 (split.csv), test kilitli.
   Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
+
+[44] 2026-12-19 - Renk uzayı karşılaştırması yapıldı (yalnız train CV; test kullanılmadı)
+  Kod   : - src/cross_val.py (yeni): folds, oof_predict (X_eval ile farklı doğrulama girdisi),
+            pooled_scores (birleşik accuracy/F1 + F1'in katlar arası std'si; kat F1'i yalnız o
+            katta bulunan sınıflarla), search (ızgara, birleşik OOF F1 ile seçim, en iyisini bütün
+            train ile yeniden eğitir). [42] Karar 2'nin uygulaması.
+          - train.py GridSearchCV yerine cross_val.search; tablo sütunları cv_accuracy,
+            cv_f1_macro, cv_f1_macro_fold_std. baseline.cross_validate birleşik skoru da döndürür.
+          - extract_features: --brightness k (okunan görüntü k ile çarpılır, bütün zincirden
+            geçer) ve --mask-from-original (maske değişmemiş görüntüden). 8 tablo:
+            data/features/features_brightness_{0.6,0.8,1.2,1.4}[_origmask].csv.
+          - src/compare_color_spaces.py: E1-E5 + "fixed" + "all" (config.COLOR_SPACE_EXPERIMENTS),
+            tek kanal (config.SINGLE_CHANNELS, 19 öznitelik/kanal), aydınlatma (her deneyin en iyi
+            ayarı sabit; her katta orijinalle eğit, parlaklığı değişmiş doğrulama katını tahmin et).
+            Çıktılar: results/metrics/color_space_{comparison,channels,robustness}.csv,
+            results/figures/color_space_{bar,channels,robustness}.png. ~3 dk.
+          - Testler: test_cross_val.py, test_compare_color_spaces.py (değişmemiş tablo ile
+            dayanıklılık ölçümü orijinal CV skorunu birebir vermeli). Toplam 120 test geçiyor.
+  Yeni ölçütle 4.1 (S1 / S2): baseline 0,936 / 0,939; RF 0,936 / 0,929; kNN 0,895 / 0,894;
+          LogReg 0,841 / 0,855; SVM 0,825 / 0,825. RF ile baseline berabere. Not: katların
+          grup numaralarına bağlı küçük farkları sonucu ±0,005 oynatıyor ([42] deneyinde 0,937 /
+          0,942 çıkmıştı).
+  Sonuç - renk uzayı (en iyi model, F1): Lab 0,933 (kNN) > HSV 0,900 (LogReg) > RGB 0,767 (RF).
+          Lab 4 modelin 3'ünde HSV'den, 4'ünde RGB'den iyi. HSV+Lab (0,919) Lab'dan iyi değil.
+          Sabit öznitelikler eklenince: Lab+sabit 0,941 (RF; en iyi, baseline düzeyi), RGB+sabit
+          0,887 > HSV+sabit 0,863 (sabit öznitelikler RGB'nin ton/leke eksiğini kapatıyor).
+          Yalnız sabit 0,799; hepsi 0,936.
+  Sonuç - tek kanal (en iyi model): H 0,876 > L 0,769 ≈ R 0,767 ≈ V 0,762 > G 0,692 ≈ a* 0,694
+          > b* 0,670 > S 0,457 > B 0,351. Notebook 01'de Fisher'a göre en iyi görünen a*
+          tek başına orta: olgun-aşırı olgun sınırında bilgisiz.
+  Sonuç - aydınlatma (F1, k = 0,6 / 0,8 / 1,0 / 1,2 / 1,4):
+            RGB RF        0,13 0,32 0,77 0,55 0,42   (RGB modelleri 0,6'da şansın altında)
+            HSV LogReg    0,33 0,60 0,90 0,79 0,59
+            Lab kNN       0,43 0,76 0,93 0,85 0,68
+            Lab+sabit RF  0,57 0,90 0,94 0,87 0,77
+            baseline      0,80 0,89 0,94 0,92 0,80   (en dayanıklı)
+          Sıra RGB < HSV < Lab, hipotezle uyumlu; ama HSV ve Lab da çok düşüyor (olası neden,
+          ölçülmedi: şablonda V/L kanalları ve histogramlar). Maskenin değişmiş ya da orijinal
+          görüntüden alınması en fazla 0,06 fark ediyor: düşüş segmentasyondan değil
+          özniteliklerden. Koyulaşma parlaklaşmadan daha zararlı.
+  Belgeler: Rapor 4.1 (yeni ölçütle tablo), 4.2, 4.3; CLAUDE.md (ağaç, komutlar, §8 adım 8);
+          README.
+  Sıradaki için not: Işıktan bağımsız öznitelikler (zemine göre göreli V/L, kromatiklik)
+          aydınlatma sonucuna göre anlamlı bir sonraki adım; ablation (hangi sabit öznitelik
+          grubu genelleşiyor) da bunu yönlendirecek.

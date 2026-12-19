@@ -38,7 +38,7 @@ pip install -r requirements.txt
 
 ## Kullanım
 
-> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`) ve testler. Diğer modüller henüz iskelet
+> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`), renk uzayı karşılaştırması (`src.compare_color_spaces`) ve testler. Diğer modüller henüz iskelet
 > hâlindedir; komutları hedeflenen arayüzü gösterir.
 
 ```bash
@@ -46,7 +46,11 @@ python -m src.io_utils          # veri seti özeti, data/processed/dataset_index
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
 python -m src.baseline --features data/features/features.csv --out results/
 python -m src.train --features data/features/features.csv --feature-set all --out models/
-python -m src.compare_color_spaces --features data/features/features.csv --data data/raw --out results/
+for k in 0.6 0.8 1.2 1.4; do                 # aydınlatma testi için parlaklık tabloları
+  python -m src.extract_features --brightness $k
+  python -m src.extract_features --brightness $k --mask-from-original
+done
+python -m src.compare_color_spaces --features data/features/features.csv --out results/
 python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
 python -m src.predict --image path/to/banana.jpg
 pytest tests/

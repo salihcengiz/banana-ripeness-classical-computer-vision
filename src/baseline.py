@@ -12,10 +12,11 @@ yalnızca üç eşik seçilir. Amaç, ödevin zorunlu öznitelikleriyle (ortalam
 kahverengi leke oranı) ML olmadan ne kadar başarı elde edildiğini göstermek ve ML
 modellerinin bunun ne kadar üstüne çıktığını ölçmektir.
 
-Eşikler yalnız train görüntülerinden seçilir. Performans train içinde 5 katlı gruplu
-(``StratifiedGroupKFold``, ``group_id``) çapraz doğrulamayla ölçülür: eşikler her katta
-yalnız o katın eğitim kısmından yeniden seçilir. Test seti bu betikte kullanılmaz; bütün
-yöntemler en sonda birlikte, bir kez test edilir.
+Eşikler yalnız train görüntülerinden seçilir. Performans train içinde çekim gruplarına göre
+3 katlı (``StratifiedGroupKFold``, ``group_id``) çapraz doğrulamayla ölçülür: eşikler her katta
+yalnız o katın eğitim kısmından yeniden seçilir; skor birleşik out-of-fold skordur
+(``cross_val``). Test seti bu betikte kullanılmaz; bütün yöntemler en sonda birlikte, bir kez
+test edilir.
 
 Kullanım::
 
@@ -33,8 +34,9 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+
 from src import config
-from src.io_utils import group_kfold
+from src.cross_val import folds, pooled_scores
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -104,19 +106,20 @@ def load_train(features_csv: Path) -> pd.DataFrame:
 
 
 def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None,
-                   group_column: str = "group_id") -> tuple[pd.DataFrame, np.ndarray]:
-    """Train içinde 5 katlı gruplu, stratified CV.
+                   group_column: str = "group_id"
+                   ) -> tuple[pd.DataFrame, np.ndarray, dict[str, float]]:
+    """Train içinde çekim gruplarına göre ``CV_FOLDS`` katlı, stratified CV.
 
-    Döndürür: kat başına skorlar (accuracy, F1-macro, eşikler) ve katların birleşik
-    out-of-fold tahminleri (her train örneği, eşikleri kendisini görmeden seçilmiş bir modelle
-    tahmin edilir).
+    Döndürür: kat başına skorlar ve eşikler (eşiklerin katlar arası kararlılığı için), katların
+    birleşik out-of-fold tahminleri (her train örneği, eşikleri kendisini görmeden seçilmiş bir
+    modelle tahmin edilir) ve birleşik skorlar (``cross_val.pooled_scores``).
     """
     model = model or RuleBasedClassifier()
-    folds = group_kfold()
     y, groups = train["label"].to_numpy(), train[group_column].to_numpy()
+    fold_list = folds(y, groups)
     oof = np.empty(len(train), dtype=object)
     rows = []
-    for k, (fit_rows, val_rows) in enumerate(folds.split(train, y, groups)):
+    for k, (fit_rows, val_rows) in enumerate(fold_list):
         fitted = RuleBasedClassifier(model.rules, model.default).fit(train.iloc[fit_rows], y[fit_rows])
         predicted = fitted.predict(train.iloc[val_rows])
         oof[val_rows] = predicted
@@ -125,7 +128,7 @@ def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None
                      "f1_macro": f1_score(y[val_rows], predicted, average="macro",
                                           labels=list(config.CLASSES)),
                      **{f"t_{f}": t for f, t in fitted.thresholds_.items()}})
-    return pd.DataFrame(rows), oof
+    return pd.DataFrame(rows), oof, pooled_scores(y, oof, fold_list)
 
 
 def plot_confusion(matrix: np.ndarray, title: str, path: Path) -> None:
@@ -160,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
-    scores, oof = cross_validate(train, group_column=args.groups)
+    scores, oof, pooled = cross_validate(train, group_column=args.groups)
     tag = "" if args.groups == "group_id" else "_s2"
     final = RuleBasedClassifier().fit(train, train["label"])
     matrix = confusion_matrix(train["label"], oof, labels=list(config.CLASSES))
@@ -173,14 +176,16 @@ def main(argv: list[str] | None = None) -> None:
     (metrics / f"baseline_rules{tag}.json").write_text(json.dumps(
         {"rules": [{"class": c, "feature": f, "threshold": final.thresholds_[f]}
                    for c, f in final.rules],
-         "default": final.default, "fit_on": f"train ({len(train)} görüntü)"},
+         "default": final.default, "fit_on": f"train ({len(train)} görüntü)",
+         "cv": {"groups": args.groups, "folds": config.CV_FOLDS, **pooled}},
         indent=2, ensure_ascii=False))
     plot_confusion(matrix, f"Kural tabanlı baseline — train {config.CV_FOLDS}-kat CV "
                            f"(out-of-fold, n={len(train)})", figures / f"baseline_confusion_cv{tag}.png")
 
-    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV ({args.groups}):")
-    print(f"  accuracy {scores['accuracy'].mean():.3f} ± {scores['accuracy'].std():.3f}")
-    print(f"  F1-macro {scores['f1_macro'].mean():.3f} ± {scores['f1_macro'].std():.3f}")
+    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV ({args.groups}), "
+          f"birleşik out-of-fold:")
+    print(f"  accuracy {pooled['cv_accuracy']:.3f}")
+    print(f"  F1-macro {pooled['cv_f1_macro']:.3f} (kat std {pooled['cv_f1_macro_fold_std']:.3f})")
     print("Tüm train'de seçilen kurallar:")
     for c, f in final.rules:
         print(f"  {f} >= {final.thresholds_[f]:.4g} → {c}")

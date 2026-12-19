@@ -5,9 +5,10 @@ seçilir: ``rgb``, ``hsv``, ``lab``, ``fixed`` (leke, renk oranı, doku, şekil)
 ``+`` ile birleşimi (ör. ``hsv+lab``, ``rgb+fixed``); ``all`` bütün öznitelikler.
 
 Her model ``StandardScaler`` + sınıflandırıcıdan oluşan bir ``Pipeline``'dır (ölçekleyici her
-CV katında yalnız o katın eğitim kısmında öğrenilir). Hiperparametreler ``GridSearchCV`` ile
-train içinde gruplu 5-kat CV'de (``io_utils.group_kfold``, baseline ile aynı katlar) seçilir;
-seçim ölçütü F1-macro. En iyi ayar bütün train ile yeniden eğitilir ve kaydedilir.
+CV katında yalnız o katın eğitim kısmında öğrenilir). Hiperparametreler train içinde çekim
+gruplarına göre 3-kat CV'de (``io_utils.group_kfold``, baseline ile aynı katlar) seçilir; seçim
+ölçütü birleşik out-of-fold F1-macro (``cross_val``). En iyi ayar bütün train ile yeniden
+eğitilir ve kaydedilir.
 
 Test seti burada kullanılmaz; bütün yöntemler en sonda ``evaluate.py`` ile bir kez test edilir.
 
@@ -25,10 +26,8 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import GridSearchCV
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -36,7 +35,7 @@ from sklearn.svm import SVC
 
 from src import config
 from src.baseline import cross_validate as baseline_cv
-from src.io_utils import group_kfold
+from src.cross_val import SearchResult, search
 
 
 def feature_columns(columns: list[str], feature_set: str) -> list[str]:
@@ -87,24 +86,13 @@ def load_train(features_csv: Path) -> pd.DataFrame:
     return table[table["split"] == "train"].reset_index(drop=True)
 
 
-def search(model: Pipeline, grid: dict[str, list], X: pd.DataFrame, y: np.ndarray,
-           groups: np.ndarray) -> GridSearchCV:
-    """Gruplu CV ile hiperparametre araması; en iyi ayar bütün train ile yeniden eğitilir."""
-    grid_search = GridSearchCV(clone(model), grid, scoring=list(config.CV_SCORING),
-                               refit=config.CV_REFIT, cv=group_kfold(), n_jobs=-1)
-    return grid_search.fit(X, y, groups=groups)
+SCORE_COLUMNS: tuple[str, ...] = ("cv_accuracy", "cv_f1_macro", "cv_f1_macro_fold_std")
 
 
-def summary_row(name: str, grid_search: GridSearchCV) -> dict:
-    """En iyi ayarın CV skorları (ortalama ± std) ve parametreleri."""
-    i = grid_search.best_index_
-    res = grid_search.cv_results_
-    row = {"model": name}
-    for metric in config.CV_SCORING:
-        row[f"cv_{metric}_mean"] = res[f"mean_test_{metric}"][i]
-        row[f"cv_{metric}_std"] = res[f"std_test_{metric}"][i]
-    row["params"] = str({k.removeprefix("clf__"): v for k, v in grid_search.best_params_.items()})
-    return row
+def summary_row(name: str, result: SearchResult) -> dict:
+    """En iyi ayarın birleşik CV skorları ve parametreleri."""
+    return {"model": name, **result.scores,
+            "params": str({k.removeprefix("clf__"): v for k, v in result.params.items()})}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -133,16 +121,14 @@ def main(argv: list[str] | None = None) -> None:
     baseline_features = {feature for _, feature in config.BASELINE_RULES}
     # Baseline kendi 3 özniteliğini kullanır; karşılaştırma tablosuna yalnız "all" setinde girer.
     if args.feature_set == "all" and baseline_features <= set(train.columns):
-        scores, _ = baseline_cv(train, group_column=args.groups)
-        rows.append({"model": "baseline", **{f"cv_{m}_{s}": getattr(scores[m], s)()
-                                             for m in config.CV_SCORING for s in ("mean", "std")},
-                     "params": "kural listesi, 3 eşik"})
+        _, _, baseline_scores = baseline_cv(train, group_column=args.groups)
+        rows.append({"model": "baseline", **baseline_scores, "params": "kural listesi, 3 eşik"})
     for name in names:
         start = time.perf_counter()
         fitted[name] = search(models[name], config.MODEL_PARAM_GRIDS[name], X, y, groups)
         rows.append(summary_row(name, fitted[name]))
-        print(f"  {name:7s} F1-macro {rows[-1]['cv_f1_macro_mean']:.3f} ± "
-              f"{rows[-1]['cv_f1_macro_std']:.3f}  ({time.perf_counter() - start:.0f} sn) "
+        print(f"  {name:7s} F1-macro {rows[-1]['cv_f1_macro']:.3f} (kat std "
+              f"{rows[-1]['cv_f1_macro_fold_std']:.3f})  ({time.perf_counter() - start:.0f} sn) "
               f"{rows[-1]['params']}")
 
     table = pd.DataFrame(rows).assign(feature_set=args.feature_set, groups=args.groups, n_features=len(columns))
@@ -152,16 +138,15 @@ def main(argv: list[str] | None = None) -> None:
 
     model_dir = args.out / tag
     model_dir.mkdir(parents=True, exist_ok=True)
-    for name, grid_search in fitted.items():
-        joblib.dump({"model": grid_search.best_estimator_, "name": name, "columns": columns,
-                     "feature_set": args.feature_set, "params": grid_search.best_params_,
-                     "cv": summary_row(name, grid_search)}, model_dir / f"{name}.joblib")
+    for name, result in fitted.items():
+        joblib.dump({"model": result.estimator, "name": name, "columns": columns,
+                     "feature_set": args.feature_set, "params": result.params,
+                     "cv": summary_row(name, result)}, model_dir / f"{name}.joblib")
     ml = table[table["model"].isin(fitted)]
-    best = ml.loc[ml[f"cv_{config.CV_REFIT}_mean"].idxmax(), "model"]
+    best = ml.loc[ml[f"cv_{config.CV_REFIT}"].idxmax(), "model"]
     joblib.dump(joblib.load(model_dir / f"{best}.joblib"), model_dir / "best_model.joblib")
 
-    print(table[["model"] + [f"cv_{m}_{s}" for m in config.CV_SCORING for s in ("mean", "std")]]
-          .round(3).to_string(index=False))
+    print(table[["model", *SCORE_COLUMNS]].round(3).to_string(index=False))
     print(f"En iyi model (CV {config.CV_REFIT}): {best} → {model_dir / 'best_model.joblib'}")
     print(f"Yazıldı: {out_csv}")
 

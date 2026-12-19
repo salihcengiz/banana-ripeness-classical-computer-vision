@@ -234,6 +234,22 @@ FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
 }
 
 # ---------------------------------------------------------------------------
-# Aşama 5 — Aydınlatma dayanıklılığı testi
+# Aşama 5 — Renk uzayı karşılaştırması ve aydınlatma dayanıklılığı testi
 # ---------------------------------------------------------------------------
+# Deney adı → öznitelik seti (train.feature_columns sözdizimi). E1–E4 yalnız renk öznitelikleri
+# (her uzayda aynı şablon, 57 boyut); E5 her uzay + renk uzayından bağımsız sabit öznitelikler.
+# "fixed" ve "all" karşılaştırma için referanstır.
+COLOR_SPACE_EXPERIMENTS: dict[str, str] = {
+    "E1": "rgb", "E2": "hsv", "E3": "lab", "E4": "hsv+lab",
+    "E5-rgb": "rgb+fixed", "E5-hsv": "hsv+fixed", "E5-lab": "lab+fixed",
+    "fixed": "fixed", "all": "all",
+}
+# Tek kanal analizi: her kanalın 19 özniteliği (ortalama, std, medyan, 16 bin) tek başına
+SINGLE_CHANNELS: tuple[tuple[str, str], ...] = (
+    ("rgb", "r"), ("rgb", "g"), ("rgb", "b"), ("hsv", "h"), ("hsv", "s"), ("hsv", "v"),
+    ("lab", "l"), ("lab", "a"), ("lab", "b"),
+)
+# Okunan görüntü bu katsayılarla çarpılır (0–255'e kırpılır). Test kilitliyken dayanıklılık
+# train içi CV'de ölçülür: model orijinal görüntülerle eğitilir, doğrulama katının
+# parlaklığı değiştirilmiş görüntüleri tahmin edilir.
 BRIGHTNESS_FACTORS: tuple[float, ...] = (0.6, 0.8, 1.2, 1.4)
