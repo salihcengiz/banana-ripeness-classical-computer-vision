@@ -244,7 +244,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
 3. `StandardScaler` + `Pipeline`, **çekim gruplarına göre** train/test ayrımı (~%80/%20; test her sınıfta bütün S2 gruplarından, en az 2 grup, ±2 görüntü, seed ile) ve **3-fold** `StratifiedGroupKFold` (train'de `overripe` yalnız 3 bölüm), GridSearchCV. Grup = `group_id` (S1); `--groups group_s2` ile S2 duyarlılık analizi. Aynı muz veya aynı çekim ortamı train ve test'e dağılırsa başarı yapay olarak yükselir (history [38]). Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
-5. **Ablation (`ablation.py`):** sabit öznitelikler alt gruplara bölünür (`config.ABLATION_GROUPS`: leke, renk oranı, doku, şekil) ve üç renk uzayının her birinde iki tasarım koşulur: **ekleyerek** (renk → + leke → + renk oranı → + doku → + şekil) ve **birini çıkararak** (renk + bütün gruplardan biri eksik; ΔF1 = F1(tümü) − F1(tümü − grup), ekleme sırasından bağımsız). Her set için aydınlatma dayanıklılığı da ölçülür. Ölçüt ve CV, Aşama 5 ile aynıdır (yalnız train).
+5. **Ablation (`ablation.py`):** sabit öznitelikler alt gruplara bölünür (`config.ABLATION_GROUPS`: leke, renk oranı, doku, şekil) ve üç renk uzayının her birinde iki tasarım koşulur: **ekleyerek** (renk → + leke → + renk oranı → + doku → + şekil) ve **birini çıkararak** (renk + bütün gruplardan biri eksik; ΔF1 = F1(tümü) − F1(tümü − grup), ekleme sırasından bağımsız). Her set için aydınlatma dayanıklılığı da ölçülür. Ayrıca **parlaklık kanalı deneyi** (`config.LUMINANCE_EXPERIMENTS`): HSV'den V, Lab'dan L çıkarılınca aydınlatma dayanıklılığı (history [48]). Ölçüt ve CV, Aşama 5 ile aynıdır (yalnız train).
 
 ### Aşama 5 — Renk Uzayı Karşılaştırma Deneyi (`compare_color_spaces.py`) — ANA DERİNLİK DENEYİ
 
@@ -309,6 +309,7 @@ python -m src.compare_color_spaces --features data/features/features.csv --out r
 
 # Ablation + öznitelik önemi (yalnız train CV; parlaklık tabloları gerekir, --skip-robustness ile atlanır)
 python -m src.ablation --features data/features/features.csv --out results/
+#   --luminance-only: yalnız parlaklık kanalı deneyi (V/L çıkarılınca aydınlatma)
 
 # Değerlendirme ve figürler
 python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv

@@ -236,6 +236,9 @@ FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
     "ratio": ("ratio_",),
     "texture": ("glcm_", "lbp_"),
     "shape": ("shape_",),
+    # Parlaklık kanalı çıkarılmış renk (V ya da L yok; ablation, parlaklık kanalı deneyi)
+    "hsv_hs": ("hsv_h_", "hsv_s_"),
+    "lab_ab": ("lab_a_", "lab_b_"),
 }
 
 # ---------------------------------------------------------------------------
@@ -267,3 +270,11 @@ BRIGHTNESS_FACTORS: tuple[float, ...] = (0.6, 0.8, 1.2, 1.4)
 # renk + bütün gruplar setinden her seferinde bir grup çıkarılır (ekleme sırasından bağımsız).
 ABLATION_SPACES: tuple[str, ...] = ("rgb", "hsv", "lab")
 ABLATION_GROUPS: tuple[str, ...] = ("spot", "ratio", "texture", "shape")
+# Parlaklık kanalı deneyi: aydınlatma testinde renk modellerinin çökmesi V/L kanallarından mı
+# geliyor? Işık şiddeti ölçeklenince H ve S değişmez (notebook 01); V ve L ölçekle kayar.
+# Deney adı → öznitelik seti; her çift parlaklık kanalıyla / kanalsız.
+LUMINANCE_EXPERIMENTS: dict[str, str] = {
+    "hsv": "hsv", "hsv-V": "hsv_hs", "lab": "lab", "lab-L": "lab_ab",
+    "hsv + sabit": "hsv+fixed", "hsv-V + sabit": "hsv_hs+fixed",
+    "lab + sabit": "lab+fixed", "lab-L + sabit": "lab_ab+fixed",
+}

@@ -26,7 +26,7 @@ Hazır olanlar:
   - Renk uzayı karşılaştırması (E1-E5, tek kanal, aydınlatma dayanıklılığı; train CV):
     src/compare_color_spaces.py, src/cross_val.py; raporun 4.2 ve 4.3 bölümleri ([44])
   - Ablation + öznitelik önemi (3 renk uzayı, ekleyerek / birini çıkararak, aydınlatma;
-    train CV): src/ablation.py; raporun 4.4 bölümü ([46])
+    train CV): src/ablation.py; raporun 4.4 bölümü ([46]); parlaklık kanalı deneyi ([48])
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller (evaluate, predict, visualize); içlerinde yalnızca
@@ -36,9 +36,9 @@ Devam eden iş:
   - Yok
 
 Sıradaki iş:
-  - Zemine göre göreli (ışıktan bağımsız) renk öznitelikleri: ablation'a göre koyulaşmaya
-    dayanıklılığı sabit gruplar değil renk şablonu sınırlıyor ([44], [46]); düzenlileştirme;
-    hepsi yalnız train CV ile
+  - Işıktan bağımsız renk öznitelikleri: çöküşün ana kaynağı V/L kanalı ([48]); V/L'siz
+    şablon ya da zemine göre göreli V/L ile şablon kararı; düzenlileştirme; hepsi yalnız train
+    CV ile, evaluate.py'den önce
   - evaluate.py
   - Açık sorunlar: gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
 
@@ -917,3 +917,34 @@ KAYITLAR
   Karar : Şekil başarıyı artırmıyor; model sap/biçim farkından yararlanmıyor. Kurala göre grup
           olduğu gibi kalır, sap ayrılmaz. Solidity'nin sınıflar arası farkı ([21] Bulgu 3)
           raporda çekim yanlılığı olarak yazılmaya devam eder.
+
+[48] 2026-12-19 - Parlaklık kanalı deneyi: V / L çıkarılınca aydınlatma (yalnız train CV)
+  Üstlenen: Buse Koca, dal: feature/luminance-ablation
+  Soru  : [44] ve [46]'da "ölçülmedi" denen açıklama: renk modellerinin karanlıkta çökmesi
+          parlaklık kanalından (V, L ve histogramları) mı geliyor?
+  Kod   : - config: FEATURE_PREFIXES'e hsv_hs (H, S) ve lab_ab (a*, b*); LUMINANCE_EXPERIMENTS
+            (hsv, hsv-V, lab, lab-L; her biri yalnız ve + sabit). Öznitelik çıkarma değişmedi.
+          - ablation.py: luminance_table, plot_luminance; main run_groups / run_luminance olarak
+            ayrıldı, --luminance-only. Çıktılar: results/metrics/ablation_luminance.csv,
+            results/figures/ablation_luminance.png. Birkaç dakika.
+          - test_ablation.py +2 test.
+  Sağlama: hsv ve lab satırları [46]'nın "renk" adımıyla aynı (0,853 / 0,369; 0,902 / 0,492).
+  Sonuç (F1, 4 model ortalaması; k = 0,6 / 0,8 / 1,0 / 1,2 / 1,4):
+            HSV              0,369 0,636 0,853 0,775 0,606
+            HSV - V          0,749 0,768 0,773 0,747 0,676
+            HSV - V + sabit  0,699 0,760 0,784 0,759 0,714
+            Lab              0,492 0,783 0,902 0,824 0,692
+            Lab - L          0,671 0,827 0,881 0,810 0,724
+            Lab - L + sabit  0,667 0,850 0,889 0,830 0,748
+            baseline         0,796 0,893 0,936 0,918 0,798
+  Yorum : Açıklama doğrulandı: V çıkarılınca HSV k = 0,6'da iki katına çıkıyor ve eğri neredeyse
+          düz (0,6-1,2 arası 0,75-0,77); 4 modelin hepsinde en az +0,24. Bedel k = 1'de HSV -0,08,
+          Lab -0,02. Lab - L'de kalan düşüş olası olarak a*/b*'nin ölçeklenmesinden; k = 1,4'te
+          kazanç küçük (255'e kırpma H ve S'yi de bozuyor, olası). Ortalamada hiçbir set hiçbir
+          k'da baseline'a ulaşmıyor; model bazında HSV - V LogReg k = 0,6'da geçiyor (0,824 /
+          0,796), k = 1'de geride (0,833 / 0,936).
+  Belgeler: Rapor 4.3 ("olası neden" cümlesi ölçümle güncellendi) ve 4.4 (yeni paragraf ve
+          tablo); CLAUDE.md (Aşama 4 madde 5, komutlar).
+  Sıradaki için not: Dayanıklılık ile orijinal skor arasında bir ödünleşim var (V/L bilgi de
+          taşıyor). Şablon değiştirilecekse karar test görülmeden, yalnız train CV ile verilmeli;
+          zemine göre göreli V/L, V'yi atmadan dayanıklılık sağlayabilir.

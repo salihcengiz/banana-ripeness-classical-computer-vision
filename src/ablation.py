@@ -22,14 +22,20 @@ skorla (``cross_val``; test seti bu betikte kullanılmaz). Her renk uzayında
 4. **Öznitelik önemi:** renk + bütün gruplar setinde aranmış Random Forest'ın safsızlık (Gini)
    önemi, grup bazında toplanır. Safsızlık önemi çok değerli ve ilişkili özniteliklerde yanlıdır;
    bu yüzden yalnız 2'deki ölçümü tamamlayan bir gösterge olarak verilir.
+5. **Parlaklık kanalı:** HSV'den V, Lab'dan L çıkarılır (``config.LUMINANCE_EXPERIMENTS``;
+   yalnız renk ve renk + sabit). Soru: aydınlatma testindeki çöküş parlaklık kanalından mı
+   geliyor? Işık şiddeti ölçeklenince H ve S değişmez, V ve L kayar (notebook 01). Kanal
+   çıkarılınca orijinal parlaklıkta ne kaybedildiği ve karanlıkta ne kazanıldığı ölçülür.
 
 Çıktılar: ``results/metrics/ablation.csv``, ``ablation_robustness.csv``,
-``feature_importance.csv`` ve ``results/figures/ablation_cumulative.png``,
-``ablation_leave_one_out.png``, ``ablation_robustness.png``, ``feature_importance.png``.
+``feature_importance.csv``, ``ablation_luminance.csv`` ve ``results/figures/
+ablation_cumulative.png``, ``ablation_leave_one_out.png``, ``ablation_robustness.png``,
+``feature_importance.png``, ``ablation_luminance.png``.
 
 Kullanım::
 
     python -m src.ablation --features data/features/features.csv --out results/
+    python -m src.ablation --luminance-only      # yalnız 5 (birkaç dakika)
 """
 
 from __future__ import annotations
@@ -232,27 +238,67 @@ def plot_importance(importance: pd.DataFrame, path: Path) -> None:
     _save(fig, path)
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Ekleme, çıkarma, aydınlatma ve öznitelik önemi ölçümlerini yapar; tablo ve figür yazar."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
-    parser.add_argument("--out", type=Path, default=config.RESULTS_DIR,
-                        help="sonuç kök klasörü (metrics/ ve figures/ altına yazar)")
-    parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"])
-    parser.add_argument("--models", default=",".join(config.MODEL_PARAM_GRIDS))
-    parser.add_argument("--skip-robustness", action="store_true")
-    args = parser.parse_args(argv)
+def luminance_table(train: pd.DataFrame, models: dict, shifted: dict | None,
+                    group_column: str = "group_id") -> pd.DataFrame:
+    """Parlaklık kanalı deneyi: ``config.LUMINANCE_EXPERIMENTS`` × model, her parlaklık katsayısında F1.
 
-    train = load_train(args.features)
-    models = {k: v for k, v in make_models().items() if k in args.models.split(",")}
-    metrics, figures = args.out / "metrics", args.out / "figures"
-    metrics.mkdir(parents=True, exist_ok=True)
+    ``shifted`` yoksa yalnız orijinal parlaklık (k = 1) satırları döner. ``space`` = hsv/lab,
+    ``luminance`` = kanal var mı, ``fixed`` = sabit öznitelikler ekli mi.
+    """
+    sets = {name: feature_columns(list(train.columns), fs)
+            for name, fs in config.LUMINANCE_EXPERIMENTS.items()}
+    scores, fitted = compare_feature_sets(train, sets, models, group_column, log=False)
+    if shifted:
+        table = robustness(train, sets, fitted, shifted, group_column)
+    else:
+        table = scores.assign(factor=1.0, mask="—")[["experiment", "model", "factor", "mask",
+                                                      "cv_accuracy", "cv_f1_macro",
+                                                      "cv_f1_macro_fold_std"]]
+    table = table[table["model"] != "baseline"].copy()
+    fs = table["experiment"].map(config.LUMINANCE_EXPERIMENTS)
+    table["space"] = fs.str.split("_|\\+", regex=True).str[0]
+    table["luminance"] = ~fs.str.contains("_hs|_ab", regex=True)
+    table["fixed"] = fs.str.contains("fixed")
+    return table
+
+
+def plot_luminance(table: pd.DataFrame, base: pd.DataFrame, path: Path) -> None:
+    """Parlaklık katsayısı × F1 (4 modelin ortalaması); uzay başına bir panel.
+
+    Renk: parlaklık kanalı var (mavi) / yok (turuncu); düz çizgi yalnız renk, kesikli renk +
+    sabit. Gri kesikli: temel model.
+    """
+    spaces = [s for s in ("hsv", "lab") if s in set(table["space"])]
+    channel = {"hsv": "V", "lab": "L"}
+    colors = {True: "#257de0", False: "#f47230"}
+    fig, axes = _panels(len(spaces), height=3.7)
+    for ax, space in zip(axes, spaces):
+        for (luminance, fixed), rows in table[table["space"] == space].groupby(["luminance", "fixed"]):
+            mean = rows.groupby("factor")["cv_f1_macro"].mean()
+            label = (f"{space.upper()}" + ("" if luminance else f" − {channel[space]}")
+                     + (" + sabit" if fixed else ""))
+            ax.plot(mean.index, mean.to_numpy(), color=colors[luminance], linewidth=2,
+                    linestyle="--" if fixed else "-", marker="o", markersize=5, label=label)
+        b = base.sort_values("factor")
+        ax.plot(b["factor"], b["cv_f1_macro"], color=REFERENCE_COLOR, linestyle=":",
+                linewidth=1.5, label="baseline")
+        ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
+        ax.set_xlabel("parlaklık katsayısı k", fontsize=8, color=TEXT_COLOR)
+        _style(ax)
+        ax.legend(frameon=False, fontsize=7, loc="lower center")
+    axes[0].set_ylabel("F1-macro (4 modelin ortalaması)", fontsize=9, color=TEXT_COLOR)
+    fig.suptitle("Parlaklık kanalı — V / L çıkarılınca aydınlatma dayanıklılığı (train, 3-kat "
+                 "gruplu CV)", fontsize=10, color=TEXT_COLOR)
+    _save(fig, path)
+
+
+def run_groups(train: pd.DataFrame, models: dict, shifted: dict | None, group_column: str,
+               metrics: Path, figures: Path) -> None:
+    """1–4: ekleyerek, birini çıkararak, aydınlatma ve öznitelik önemi."""
     design = ablation_design()
     sets = {fs: feature_columns(list(train.columns), fs) for fs in design["feature_set"].unique()}
-    print(f"Train {len(train)} görüntü, {len(sets)} öznitelik seti × {len(models)} model, "
-          f"{config.CV_FOLDS} katlı gruplu CV ({args.groups})")
-
-    scores, fitted = compare_feature_sets(train, sets, models, args.groups)
+    print(f"{len(sets)} öznitelik seti × {len(models)} model")
+    scores, fitted = compare_feature_sets(train, sets, models, group_column)
     base = scores[scores["model"] == "baseline"].assign(design="baseline", feature_set="baseline")
     table = design.merge(scores.rename(columns={"experiment": "feature_set"}), on="feature_set")
     table = pd.concat([table, base.drop(columns="experiment")], ignore_index=True)
@@ -280,10 +326,8 @@ def main(argv: list[str] | None = None) -> None:
                                values=["importance", "importance_per_feature"])
               .reindex(importance["group"].unique()).round(3).to_string())
 
-    if not args.skip_robustness:
-        shifted = {key: t for key, t in load_shifted(train, config.BRIGHTNESS_FACTORS).items()
-                   if not key[1]}                       # yalnız maske değişmiş görüntüden
-        robust = robustness(train, sets, fitted, shifted, args.groups)
+    if shifted:
+        robust = robustness(train, sets, fitted, shifted, group_column)
         robust.to_csv(metrics / "ablation_robustness.csv", index=False)
         plot_robustness(robust, table, figures / "ablation_robustness.png")
         view = cumulative_robustness(robust, table)
@@ -292,8 +336,52 @@ def main(argv: list[str] | None = None) -> None:
             print(view[np.isclose(view["factor"], factor)]
                   .pivot_table(index=["space", "model"], columns="step", values="cv_f1_macro")
                   .round(3).to_string())
-    print(f"Yazıldı: {metrics}/ablation*.csv, feature_importance.csv; {figures}/ablation_*.png, "
-          "feature_importance.png")
+
+
+def run_luminance(train: pd.DataFrame, models: dict, shifted: dict | None, group_column: str,
+                  metrics: Path, figures: Path) -> None:
+    """5: parlaklık kanalı deneyi."""
+    table = luminance_table(train, models, shifted, group_column)
+    table.to_csv(metrics / "ablation_luminance.csv", index=False)
+    print("\nParlaklık kanalı, F1 (4 modelin ortalaması); sütun = k:")
+    print(table.pivot_table(index="experiment", columns="factor", values="cv_f1_macro",
+                            sort=False).round(3).to_string())
+    print("\nParlaklık kanalı, F1 model bazında, k = 1 ve en düşük k:")
+    lowest = min(table["factor"])
+    print(table[np.isclose(table["factor"], 1.0) | np.isclose(table["factor"], lowest)]
+          .pivot_table(index=["experiment", "model"], columns="factor", values="cv_f1_macro",
+                       sort=False).round(3).to_string())
+    if shifted:
+        base = robustness(train, {}, {}, shifted, group_column)
+        plot_luminance(table, base[base["model"] == "baseline"], figures / "ablation_luminance.png")
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Ablation ölçümlerini (1–5) yapar; tablo ve figür yazar."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
+    parser.add_argument("--out", type=Path, default=config.RESULTS_DIR,
+                        help="sonuç kök klasörü (metrics/ ve figures/ altına yazar)")
+    parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"])
+    parser.add_argument("--models", default=",".join(config.MODEL_PARAM_GRIDS))
+    parser.add_argument("--skip-robustness", action="store_true")
+    parser.add_argument("--luminance-only", action="store_true",
+                        help="yalnız parlaklık kanalı deneyi (5)")
+    args = parser.parse_args(argv)
+
+    train = load_train(args.features)
+    models = {k: v for k, v in make_models().items() if k in args.models.split(",")}
+    metrics, figures = args.out / "metrics", args.out / "figures"
+    metrics.mkdir(parents=True, exist_ok=True)
+    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV ({args.groups})")
+    shifted = None
+    if not args.skip_robustness:
+        shifted = {key: t for key, t in load_shifted(train, config.BRIGHTNESS_FACTORS).items()
+                   if not key[1]}                       # yalnız maske değişmiş görüntüden
+    if not args.luminance_only:
+        run_groups(train, models, shifted, args.groups, metrics, figures)
+    run_luminance(train, models, shifted, args.groups, metrics, figures)
+    print(f"Yazıldı: {metrics}/, {figures}/")
 
 
 if __name__ == "__main__":
