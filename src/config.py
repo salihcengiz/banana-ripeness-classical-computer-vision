@@ -319,3 +319,21 @@ TEST_MCNEMAR_PAIRS: tuple[tuple[str, str], ...] = (
 # iyi modelleri + baseline, normalize train ile yeniden aranıp eğitilir.
 TEST_ROBUSTNESS_EXPERIMENTS: tuple[str, ...] = ("E1", "E2", "E3", "E5-lab", "all")
 TEST_EXPOSURE_EXPERIMENTS: tuple[str, ...] = ("E5-lab",)
+
+# ---------------------------------------------------------------------------
+# Rapor figürleri (visualize.py --report)
+# ---------------------------------------------------------------------------
+# results/ git'e girmediği için rapordaki şekiller report/figures/'a kopyalanır (git'te).
+# visualize.py'nin kendi ürettikleri (pipeline_*.png, spot_maps.png) doğrudan oraya yazılır.
+REPORT_FIGURES_DIR: Path = ROOT_DIR / "report" / "figures"
+REPORT_FIGURES: tuple[str, ...] = (
+    "results/figures/channel_boxplots_rgb.png", "results/figures/channel_boxplots_hsv.png",
+    "results/figures/channel_boxplots_lab.png", "results/figures/baseline_confusion_cv.png",
+    "results/figures/color_space_bar.png", "results/figures/color_space_channels.png",
+    "results/figures/color_space_robustness.png", "results/figures/ablation_cumulative.png",
+    "results/figures/ablation_leave_one_out.png", "results/figures/ablation_robustness.png",
+    "results/figures/feature_importance.png", "results/figures/ablation_luminance.png",
+    "results/figures/ablation_exposure.png", "results/test/confusion_main.png",
+    "results/test/confusion_baseline.png", "results/test/misclassified_main.png",
+    "results/test/test_robustness.png",
+)

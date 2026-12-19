@@ -131,8 +131,12 @@ banana-ripeness-classical-computer-vision/
 │   │                         #   donma kontrolü, test skorları (tüm / mavi hariç), confusion matrix,
 │   │                         #   classification report, yanlış örnekler, McNemar + Holm, test aydınlatması
 │   │                         #   → results/test/ (git'te; --force olmadan yeniden çalışmaz)
-│   ├── predict.py            # Tek görüntü için uçtan uca tahmin (CLI)
-│   └── visualize.py          # Rapor için ara aşama figürleri (pipeline adım adım)
+│   ├── predict.py            # Tek görüntü için uçtan uca tahmin (CLI): ana model (models/all/
+│   │                         #   best_model.joblib), etiket + güven + sınıf olasılıkları, uyarılar,
+│   │                         #   --out figür, --json, --all-components (salkım modu)
+│   └── visualize.py          # Rapor figürleri: --image (tek görüntünün ara aşamaları) ve --report
+│                             #   (pipeline_*.png, spot_maps.png; örnekler kuralla, yalnız train'den;
+│                             #   config.REPORT_FIGURES'ı report/figures/'a kopyalar)
 │
 ├── notebooks/                # Keşif ve deneme (rapora girecek grafikleri üretmek için)
 │   ├── 01_color_space_exploration.ipynb   # Kanalların sınıfları ne kadar ayırdığı
@@ -159,7 +163,7 @@ banana-ripeness-classical-computer-vision/
 ├── report/                   # Akademik rapor
 │   ├── report.md             # (veya report.tex / .docx) — ana rapor
 │   ├── dataset_report.md     # İncelenen alternatif veri setleri ve neden kullanılamadıkları
-│   └── figures/              # Rapora konacak seçilmiş figürler
+│   └── figures/              # Rapordaki şekiller (git'te): visualize.py --report üretir/kopyalar
 │
 └── tests/                    # Basit birim testleri
     ├── test_config.py        # Sınıf/klasör eşlemesi ve eşik aralıkları tutarlı mı
@@ -186,7 +190,8 @@ data/raw/<klasör>/*.jpg
              │                             + results/figures/color_space_*.png
              ├─(ablation.py)─→ results/metrics/ablation*.csv, feature_importance.csv
              │                 + results/figures/ablation_*.png, feature_importance.png
-             └─(evaluate.py / visualize.py)─→ results/figures/ → report/
+             ├─(evaluate.py)─→ results/test/ (son test, bir kez)
+             └─(visualize.py --report)─→ report/figures/ (pipeline şekilleri + sonuç figürlerinin kopyası)
 ```
 
 ## 4. Pipeline Ayrıntıları (Varsayılan Tasarım)
@@ -336,10 +341,12 @@ python -m src.ablation --features data/features/features.csv --out results/
 # Değerlendirme ve figürler
 # Son test: YAPILDI (history [55]), sonuçlar results/test/. Yeniden ÇALIŞTIRMA (--force gerekir)
 # python -m src.evaluate
-python -m src.visualize --image data/raw/Ripe/Ripe_1.jpg --out results/figures/
+python -m src.visualize --image data/raw/Ripe/Ripe_1.jpg --out results/figures/   # tek görüntü
+python -m src.visualize --report       # rapor şekilleri → report/figures/ (önce diğer betikler)
 
-# Tek görüntü tahmini
+# Tek görüntü tahmini (ana model: models/all/best_model.joblib)
 python -m src.predict --image path/to/banana.jpg
+#   --out results/predictions/x.png (ara aşama figürü), --json, --all-components (salkım)
 
 # Testler
 pytest tests/
@@ -398,8 +405,8 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 7. [x] `train.py` + `evaluate.py` → model karşılaştırması; son test bir kez yapıldı (history [55]: test F1 ana model 0,750, baseline 0,736; train CV ~0,94). Sonuçlar değiştirilmez.
 8. [x] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi (train CV; test sonucu `evaluate.py` ile, history [55])
 9. [x] Ablation + öznitelik önemi (`ablation.py`; 3 renk uzayı, ekleyerek / birini çıkararak + aydınlatma, train CV)
-10. [ ] `visualize.py` ile rapor figürleri (raporda `<!-- Şekil: … -->` yer tutucuları bekliyor) ve `predict.py`
-11. [ ] Rapor yazımı — `report/report.md` metni tamam (history [56]); kalan: figürler (adım 10) ve IEEE taslağı (`report/ieee_report*.tex`: Sonuçlar / Sonuç boş, ızgara tablosu eski)
+10. [x] `visualize.py` ile rapor figürleri (17 şekil, `report/figures/`) ve `predict.py` (history [58])
+11. [ ] Rapor yazımı — `report/report.md` tamam (metin [56], şekiller [58]); kalan: IEEE taslağı (`report/ieee_report*.tex`: Sonuçlar / Sonuç boş, ızgara tablosu eski)
 
 ## 9. Sık Karşılaşılan Sorunlar
 
@@ -409,4 +416,4 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 - **Beyaz/gri arka plan sarı muzla karışıyor** → S kanalı eşiği yetmezse Lab b* kanalını da kullan.
 - **Başarı şüpheli derecede yüksek** → ayrımın ve CV'nin çekim gruplarıyla (`group_id`) yapıldığını ve öznitelikleri yalnızca maske içinden aldığını doğrula. Kontrol: train'deki her görüntünün öznitelik uzayındaki en yakın komşusu aynı sınıfta ve dosya numarası yakın mı (history [38]).
 - **Lab değerleri beklenenden farklı** → OpenCV 8-bit Lab'da L 0–255'e ölçeklenir, a* ve b* 128 merkezlidir; raporda gerçek aralıklara çevirerek anlat.
-- **Dış görüntüde birden fazla muz (salkım)** → veri setinde yok, yalnızca `predict.py` için geçerli; en büyük bileşen yerine alanı belli eşiğin üstündeki tüm bileşenleri birleştir.
+- **Dış görüntüde birden fazla muz (salkım)** → veri setinde yok, yalnızca `predict.py` için geçerli: `--all-components` en büyük bileşen yerine alanı `MIN_COMPONENT_AREA_RATIO`'nun üstündeki tüm bileşenleri birleştirir (`segment.large_components`; varsayılan davranış ve `features.csv` değişmez).

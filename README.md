@@ -38,9 +38,8 @@ pip install -r requirements.txt
 
 ## Kullanım
 
-> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`), renk uzayı karşılaştırması (`src.compare_color_spaces`), ablation ve öznitelik önemi (`src.ablation`), son test (`src.evaluate`, bir kez yapıldı) ve
-> testler. `src.predict` ve `src.visualize` henüz iskelet hâlindedir; komutları hedeflenen
-> arayüzü gösterir.
+> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`), renk uzayı karşılaştırması (`src.compare_color_spaces`), ablation ve öznitelik önemi (`src.ablation`), son test (`src.evaluate`, bir kez yapıldı), tek
+> görüntü tahmini (`src.predict`), rapor figürleri (`src.visualize`) ve testler.
 
 ```bash
 python -m src.io_utils          # veri seti özeti, data/processed/dataset_index.csv
@@ -57,7 +56,8 @@ python -m src.extract_features --exposure-norm  # deney: zemine göre parlaklık
 for k in 0.6 0.8 1.2 1.4; do python -m src.extract_features --exposure-norm --brightness $k; done
 python -m src.ablation --exposure-only
 python -m src.evaluate                       # son test: bir kez yapıldı, results/test/ (history [55])
-python -m src.predict --image path/to/banana.jpg
+python -m src.visualize --report             # rapor şekilleri → report/figures/
+python -m src.predict --image path/to/banana.jpg --out results/predictions/banana.png
 pytest tests/
 ```
 
@@ -71,7 +71,7 @@ pytest tests/
 - `notebooks/` — keşif ve parametre ayarlama
 - `results/` — figürler, örnek maskeler, train CV metrikleri; `results/test/` son testin
   çıktıları (bir kez çalıştırıldı, git'te)
-- `report/` — akademik rapor
+- `report/` — akademik rapor (`report.md`) ve şekilleri (`report/figures/`, `src.visualize --report`)
 
 ## Sonuçlar
 

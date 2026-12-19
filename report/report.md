@@ -192,7 +192,13 @@ Ortalama yerine medyan kullanılır; böylece zemindeki gölge ve maskeye girmey
 pikseli referansı az etkiler. Bu adım ana zincirde kullanılmamış, yalnızca bir deney olarak
 ölçülmüştür (bkz. 4.4).
 
-<!-- Şekil: ön işleme adımları (orijinal → median → beyaz dengesi) ve CLAHE'nin gölgeye etkisi; visualize.py ile üretilecek. -->
+![Ön işleme adımları ve CLAHE'nin gölgeye etkisi](figures/pipeline_preprocess.png)
+
+*Şekil 1. Üst: orijinal → median → zemin referanslı beyaz dengesi; zeminin kanallar arası renk
+farkı 16,2'den 0,2'ye iner. Alt: CLAHE uygulandığında koyulaşan gölge koyu piksel koşuluna
+takılır ve maskeye girer (kırmızı, alan +%46). Örnekler kuralla ve yalnız eğitim
+görüntülerinden seçilmiştir: üstte zemin renk kayması en büyük görüntü, altta CLAHE ile maskesi en
+çok büyüyen `ripe` görüntü (`python -m src.visualize --report`).*
 
 ### 3.2 Renk Uzayları
 
@@ -336,7 +342,15 @@ genişletmek önerilmez. Soluk ve orta parlaklıktaki pikseller HSV'de muzun yan
 gölgeyle aynı görünür. Muzun dışbükey zarfı içinde maskeden düşen bu tür alanların gözle
 incelenen en büyük örneklerinin tamamı gölgedir.
 
-<!-- Şekil: segmentasyon adımları ve yalnız renk koşulu / koyu piksel koşulu eklenmiş kural karşılaştırması; visualize.py ile üretilecek. -->
+![Segmentasyon adımları ve koyu piksel koşulunun etkisi](figures/pipeline_segmentation.png)
+
+*Şekil 2. Üst: segmentasyon adımları (S'de Otsu, ton aralığı, ikisinin kesişimi, koyu piksel
+koşulu, morfoloji, en büyük bileşen ve delik doldurma). Alt: siyahlaşmış bir `overripe` muzda
+yalnız renk kuralı muzun küçük bir parçasını bulur; koyu piksel koşulu eklenince maske muzun
+tamamını kapsar (kırmızı, alan +%180). Örnekler yalnız eğitim görüntülerinden, kuralla
+seçilmiştir: üstte maske alanı sınıf medyanına en yakın `semi_ripe`, altta koyu koşulun maskeyi
+en çok büyüttüğü `overripe` görüntü.*
+
 ### 3.4 Öznitelik Çıkarma
 
 Öznitelikler ön işlenmiş görüntüden ve yalnızca segmentasyon maskesinin içindeki
@@ -416,6 +430,12 @@ hata ham ve yarı olgun muzlarda leke oranını yapay olarak yükseltir ve `semi
 ayrımını etkileyebilir. Etkinin sınırlı olduğu düşünülmektedir: bu değerler temel modelin aşırı
 olgun eşiğinin (0,44, bkz. 4.1) çok altındadır. Sorun bilinçli olarak çözülmeden bırakılmıştır;
 hata analizinde (bölüm 5) bu tür örnekler ayrıca belirtilir.
+
+![Sınıf başına leke haritası](figures/spot_maps.png)
+
+*Şekil 3. Kahverengi leke haritası (macenta). Her sınıf için leke oranı sınıf medyanına en yakın
+eğitim görüntüsü: 0,03 / 0,09 / 0,12 / 0,89. `semi_ripe` ve `ripe` örneklerinde muzun gölgeli
+kenarındaki ince şerit de leke sayılmıştır (yukarıdaki kısıt).*
 
 Kahverengi lekenin ton aralığının üst sınırı başta 30 idi ve sonradan 25'e indirilmiştir. Bu
 karar ve ölçümleri yalnızca eğitim görüntüleriyle yapılmıştır. `semi_ripe` sınıfındaki 33
@@ -721,6 +741,13 @@ ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
   RGB'de 0,51, Lab'da 0,33'tür. Lab'ın üç kanalı birbirinden daha bağımsız
   bilgi taşır.
 
+![RGB kanal ortalamaları](figures/channel_boxplots_rgb.png)
+![HSV kanal ortalamaları](figures/channel_boxplots_hsv.png)
+![Lab kanal ortalamaları](figures/channel_boxplots_lab.png)
+
+*Şekil 4. Her renk uzayında kanal ortalamalarının sınıflara göre dağılımı (eğitim görüntüleri,
+notebook 01).*
+
 ## 4. Deneyler ve Sonuçlar
 ### 4.1 Model Karşılaştırması
 
@@ -780,7 +807,11 @@ arasına yayılan modeller testte 0,03'lük bir aralığa toplanır ve hepsi tem
 düzeydedir (ana model ile temel model arasında McNemar p = 1). Testte `overripe` sınıfı, eğitim
 CV'sinin aksine, en çok hatanın yapıldığı sınıftır (bkz. 4.5 ve bölüm 5).
 
-<!-- Şekil: results/figures/baseline_confusion_cv.png -->
+![Temel modelin eğitim CV karışıklık matrisi](figures/baseline_confusion_cv.png)
+
+*Şekil 5. Kural tabanlı temel modelin eğitim kısmındaki çapraz doğrulama karışıklık matrisi
+(satır normalize).*
+
 ### 4.2 Renk Uzayı Karşılaştırması
 
 Bütün sonuçlar eğitim kısmında, 3 katlı gruplu çapraz doğrulamayla ve birleşik out-of-fold
@@ -832,7 +863,14 @@ hiçbiri anlamlı değildir (bkz. 4.5). Testte aynı uzayın farklı modelleri a
 (örneğin Lab'da 0,684–0,753), uzaylar arasındaki farktan büyüktür. Yani testte renk uzayının
 etkisi, model seçiminin ve görülmemiş çekim bölümünün etkisinin altında kalmıştır.
 
-<!-- Şekiller: results/figures/color_space_bar.png, results/figures/color_space_channels.png -->
+![Renk uzayı karşılaştırması](figures/color_space_bar.png)
+
+*Şekil 6. Deney ve model başına eğitim CV F1-macro'su; hata çubukları katlar arası standart
+sapma.*
+
+![Tek kanal analizi](figures/color_space_channels.png)
+
+*Şekil 7. Her kanalın 19 özniteliği tek başına kullanıldığında eğitim CV F1-macro'su.*
 
 ### 4.3 Aydınlatma Dayanıklılığı
 
@@ -883,7 +921,11 @@ dayanıklı olan temel model, testte Lab + sabit RF ile aynı düzeydedir (k = 0
 0,592; k = 1,4'te 0,612'ye karşı 0,657). Zemine göre parlaklık
 normalizasyonu eğriyi testte de düzleştirir (bkz. 4.4 ve 4.5).
 
-<!-- Şekil: results/figures/color_space_robustness.png -->
+![Aydınlatma dayanıklılığı](figures/color_space_robustness.png)
+
+*Şekil 8. Parlaklık katsayısına göre eğitim CV F1-macro'su (doğrulama katının parlaklığı
+değiştirilmiş).*
+
 ### 4.4 Ablation
 
 Renk uzayından bağımsız (sabit) öznitelikler dört gruba ayrılmıştır: leke (`spot_*`, 3
@@ -1040,9 +1082,31 @@ deneyin tasarımından gelir. Gölge gibi bölgesel ışık değişimlerinde ya 
 olmayan görüntülerde etkisi daha küçük olur. Bu nedenlerle ana zincir normalizasyonsuz
 bırakılmış, normalizasyon dayanıklılığı artırmanın bir yolu olarak raporlanmıştır.
 
-<!-- Şekil: results/figures/ablation_cumulative.png, ablation_leave_one_out.png,
-     ablation_robustness.png, feature_importance.png, ablation_luminance.png,
-     ablation_exposure.png -->
+![Ablation, ekleyerek](figures/ablation_cumulative.png)
+
+*Şekil 9. Ablation, ekleyerek: renk → + leke → + renk oranı → + doku → + şekil; kesikli çizgi
+temel model.*
+
+![Ablation, birini çıkararak](figures/ablation_leave_one_out.png)
+
+*Şekil 10. Ablation, birini çıkararak: ΔF1 = F1(tümü) − F1(tümü − grup); pozitif değer, grup
+çıkarılınca başarının düştüğünü gösterir.*
+
+![Ablation ve aydınlatma](figures/ablation_robustness.png)
+
+*Şekil 11. Her ekleme adımında aydınlatma dayanıklılığı (dört modelin ortalaması).*
+
+![Öznitelik önemi](figures/feature_importance.png)
+
+*Şekil 12. Random Forest safsızlık önemi, grup bazında: toplam ve öznitelik başına.*
+
+![Parlaklık kanalı deneyi](figures/ablation_luminance.png)
+
+*Şekil 13. V ve L çıkarılınca aydınlatma dayanıklılığı (dört modelin ortalaması).*
+
+![Zemine göre parlaklık normalizasyonu](figures/ablation_exposure.png)
+
+*Şekil 14. Zemine göre parlaklık normalizasyonuyla ve normalizasyonsuz aydınlatma dayanıklılığı.*
 ### 4.5 Test Seti (Tek Değerlendirme)
 
 Test seti, 3.7'deki protokolle ve bütün kararlar verildikten sonra bir kez kullanılmıştır.
@@ -1128,8 +1192,15 @@ modellerde k = 0,8, k = 1'den daha iyi sonuç verir. Olası nedeni (ölçülmemi
 bölüm 5'te anlatılan lekeli `overripe` muzlarında daha çok pikseli leke eşiğinin (V < 120) altına
 itmesi ve leke oranını artırmasıdır.
 
-<!-- Şekiller: results/test/confusion_main.png, confusion_baseline.png, misclassified_main.png,
-     misclassified_baseline.png, test_robustness.png -->
+![Ana modelin test karışıklık matrisi](figures/confusion_main.png)
+![Temel modelin test karışıklık matrisi](figures/confusion_baseline.png)
+
+*Şekil 15. Test seti karışıklık matrisleri: ana model (bütün öznitelikler, RF) ve temel model.*
+
+![Test setinde aydınlatma](figures/test_robustness.png)
+
+*Şekil 16. Test görüntülerinin parlaklığı değiştirildiğinde F1-macro (kesikli: zemine göre
+parlaklık normalizasyonlu tablolar).*
 
 ### 4.6 Tartışma
 
@@ -1204,6 +1275,12 @@ benzer biçimde yanılır. Bu bölümde `overripe` duyarlılığı ana modelde 0
 Model "lekeli ama hâlâ sarı" aşırı olgun muzu eğitimde hiç görmemiştir. Sorun bir sınıf içi
 çeşitlilik sorunudur: veri setinde aynı etiket, farklı çekim bölümlerinde olgunlaşmanın farklı
 aşamalarını kapsar.
+
+![Ana modelin yanlış sınıfladığı test görüntüleri](figures/misclassified_main.png)
+
+*Şekil 17. Ana modelin yanlış sınıfladığı 41 test görüntüsü (başlıkta gerçek → tahmin).
+`Overripe_126`–`154` muzları sarı kabuk üzerinde büyük siyah lekeler taşır; eğitimdeki
+`overripe` muzları ise çoğunlukla tamamen kararmıştır (Şekil 3).*
 
 **Neden eğitim CV'si bunu göremedi?** Eğitimde `overripe` sınıfı yalnızca üç çekim bölümünden
 oluşur ve üçü de kararmış muzlardan oluşur. Çekim gruplarına göre yapılan çapraz doğrulama bir

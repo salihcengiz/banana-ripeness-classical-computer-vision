@@ -31,4 +31,5 @@ models/*
 results/figures/*
 results/masks/*
 results/metrics/*
+results/predictions/
 !results/**/.gitkeep
