@@ -1,6 +1,9 @@
 % IEEE iki sütunlu konferans raporu — CSE464 dönem projesi (Türkçe kopya)
 % İngilizce sürüm: ieee_report.tex. İki dosya aynı yapıda tutulur.
-% Derleme: pdflatex ieee_report_tr.tex (iki kez) veya Overleaf'e yükleyin.
+% Sayılar: referans koşunun train CV sonuçları (history.txt [53]) ve tek test
+% değerlendirmesi (history.txt [55], results/test/). Şekiller: report/figures/.
+% Ayrıntılı ölçümler report.md'de kalır; bu rapor kısa ve açık tutulur.
+% Derleme: pdflatex ieee_report_tr.tex (iki kez) veya figures/ ile Overleaf'e yükleyin.
 \documentclass[conference]{IEEEtran}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -9,6 +12,7 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{url}
+\graphicspath{{figures/}}
 
 % babel-turkish "=" karakterini kısayol yapar; anahtar=değer argümanlarını bozmasın diye kapatılır.
 \AtBeginDocument{\shorthandoff{=}}
@@ -29,89 +33,58 @@ Gebze Teknik Üniversitesi}
 \maketitle
 
 \begin{abstract}
-% TODO: sonuçlar kesinleşince yazılacak.
+Muz fotoğrafları dört olgunluk sınıfına (ham, yarı olgun, olgun, aşırı olgun)
+yalnızca klasik görüntü işlemeyle ayrılmıştır: görüntü öznitelik vektörüne
+dönüşmeden önce hiçbir sinir ağı veya veriden öğrenen yöntem kullanılmaz. Muz
+HSV uzayında ayrılır ve maske içinden 199 renk, leke, doku ve şekil özniteliği
+çıkarılır. Veri setinde aynı muzun ve aynı çekim ortamının çok sayıda karesi
+bulunduğu için bütün ayrımlar çekim gruplarına göre yapılmıştır. En iyi
+yöntemler çapraz doğrulamada yaklaşık 0,94 F1-macro alır; test setinde ise
+Random Forest 0,750, üç eşikli bir kural 0,736 alır. Test hatalarının çoğu,
+görünüşü eğitimde bulunmayan aşırı olgun muzlardan gelir. Karartmada
+dayanıklılık RGB $<$ HSV $<$ Lab sırasını izler; normal ışıkta testte hiçbir renk
+uzayı anlamlı biçimde daha iyi değildir.
 \end{abstract}
 
 \begin{IEEEkeywords}
-muz olgunluğu, görüntü bölütleme, HSV, renk uzayları, el yapımı öznitelikler, sınıflandırma
+muz olgunluğu, görüntü bölütleme, renk uzayları, el yapımı öznitelikler,
+sınıflandırma
 \end{IEEEkeywords}
 
 %=====================================================================
 \section{Giriş}
 %=====================================================================
 
-Muzun olgunluğu en çok kabuğunun renginden anlaşılır. Ham muz yeşildir ve
-olgunlaştıkça sararır; aşırı olgunlukta kabukta kahverengi lekeler belirir ve
-kabuk giderek kararır. Olgunluk depolama, taşıma ve satış kararlarını belirler,
-ancak çoğunlukla gözle değerlendirilir. Gözle sınıflandırma özneldir, kişiden
-kişiye değişir ve büyük hacimlerde yavaştır. Önceki çalışmalar, olgunlaşma
-evrelerinin kabuk rengi, leke ve doku ölçümlerinden görüntü analiziyle
-tanınabileceğini göstermiştir~\cite{mendoza2004,mendoza2006}.
+Muzun olgunluğu en çok kabuğundan anlaşılır: ham muz yeşil, olgun muz sarıdır;
+aşırı olgunlukta kahverengi lekeler belirir ve kabuk kararır. Olgunluk çoğunlukla
+gözle değerlendirilir; bu da öznel ve yavaştır. Olgunluk aşamalarının kabuğun
+renk, leke ve doku ölçümlerinden tanınabileceği daha önce
+gösterilmiştir~\cite{mendoza2004,mendoza2006}.
 
-Bu çalışmada bir muz fotoğrafını dört olgunluk sınıfından birine atayan bir
-sistem geliştirilmiştir: \emph{ham}, \emph{yarı olgun}, \emph{olgun} ve
-\emph{aşırı olgun}. Temel kısıt, görüntü bir öznitelik vektörüne dönüşmeden önce
-hiçbir derin öğrenme ya da veriden öğrenen yöntemin kullanılmamasıdır. Bu kısıt
-sinir ağlarını, önceden eğitilmiş modellerden alınan öznitelikleri ve K-means ya
-da GrabCut gibi kümeleme tabanlı bölütleme yöntemlerini dışarıda bırakır. Görüntü
-yalnızca klasik görüntü işleme yöntemleriyle sabit uzunlukta bir öznitelik
-vektörüne dönüştürülür: renk uzayı dönüşümleri, filtreleme, eşikleme, morfoloji
-ve doku tanımlayıcıları. Makine öğrenmesi yalnızca bu vektöre, sınıflandırma
-aşamasında uygulanır. Böylece her adım açıklanabilir ve bir sınıflandırıcının
-dayandığı ölçümler izlenebilir.
+Bu çalışmada muz fotoğrafını dört sınıftan birine atayan bir sistem
+geliştirilmiştir. Öznitelik vektöründen önce derin öğrenme ve veriden öğrenen
+yöntemler (K-means, GrabCut dahil) kullanılmaz; makine öğrenmesi yalnızca vektör
+üzerinde uygulanır. Böylece her adım açıklanabilir.
 
-Sistem dört aşamadan oluşur: ön işleme, HSV renk uzayında arka plan ayırma, muz
-maskesi içinden öznitelik çıkarma ve sınıflandırma. Temel öznitelikler ortalama
-ton, renk histogramları ve kahverengi leke oranıdır; bunlara renk oranları, doku
-ve şekil öznitelikleri eklenmiştir.
+Ana deney, özniteliklerin çıkarıldığı renk uzayının (RGB, HSV veya Lab) başarıya
+ve ışık değişimine dayanıklılığa etkisini ölçer. Maske, öznitelik şablonu, veri
+ayrımı ve sınıflandırıcılar sabit tutulur.
 
-Ana deney, özniteliklerin hesaplandığı renk uzayının etkisini inceler. RGB, HSV
-ve CIELAB aynı rengi farklı biçimde temsil eder: RGB'de renk ve parlaklık üç
-kanala karışmıştır, HSV ve CIELAB ise parlaklığı ayrı bir kanalda tutar. Deneyde
-maske, öznitelik şablonu, eğitim/test ayrımı ve sınıflandırıcılar sabit tutulur,
-yalnızca renk uzayı değiştirilir. Böylece hangi temsilin olgunluk sınıflarını
-daha iyi ayırdığı ve hangisinin aydınlatma değişimlerine daha dayanıklı olduğu
-gösterilir.
-
-Çalışmada herkese açık BananaImageBD veri seti~\cite{bananaimagebd_data,bananaimagebd_paper}
-kullanılmıştır. Veri seti incelenirken aynı muzun birçok görüntüde yer aldığı
-görülmüştür: muz birkaç yönden ve ardışık günlerde fotoğraflanmıştır ve
-görüntülerde muz kimliği verilmemiştir. Bu nedenle rastgele ya da yakın kopyalara
-dayalı bir ayrım, aynı muzun ve aynı çekim oturumunun görüntülerini hem eğitim
-hem test kümesine yerleştirir ve raporlanan başarıyı yapay olarak yükseltir.
-Görüntüler çekim oturumuna göre gruplanmış ve her grup ayrımın tek bir tarafında
-tutulmuştur; böylece değerlendirme, daha önce görülmemiş muzlara genellemeyi
-ölçer.
-
-Bu çalışmanın başlıca katkıları şunlardır:
-\begin{itemize}
-  \item HSV bölütlemesinden sabit uzunlukta ve yorumlanabilir bir öznitelik
-        vektörüne kadar tamamen klasik bir muz olgunluk sınıflandırma sistemi;
-  \item aynı maskeler, öznitelikler, ayrımlar ve sınıflandırıcılar altında RGB,
-        HSV ve CIELAB özniteliklerinin kontrollü bir karşılaştırması ve
-        parlaklık değişimlerine dayanıklılık testi;
-  \item veri setindeki veri sızıntısının analizi ve aynı muzun ve oturumun
-        görüntülerini bir arada tutan, gruplara duyarlı bir değerlendirme
-        protokolü.
-\end{itemize}
-
-Bölüm~\ref{sec:dataset} veri setini ve kısıtlarını tanımlar,
-Bölüm~\ref{sec:methods} yöntemin her adımını açıklar,
-Bölüm~\ref{sec:results} sonuçları sunar ve analiz eder,
-Bölüm~\ref{sec:conclusion} ise çalışmayı sonuçlandırır.
+Katkılar: (i) yorumlanabilir özniteliklerle tamamen klasik bir zincir; (ii) RGB,
+HSV ve Lab'ın kontrollü karşılaştırması; (iii) veri setindeki sızıntıyı önleyen,
+çekim gruplarına dayalı bir değerlendirme; (iv) tek seferlik test değerlendirmesi
+ve hata analizi.
 
 %=====================================================================
 \section{Veri Seti}\label{sec:dataset}
 %=====================================================================
 
-\subsection{Kaynak ve Sınıflar}
 BananaImageBD veri setinin (sürüm~2, CC~BY~4.0)~\cite{bananaimagebd_data,bananaimagebd_paper}
-olgunluk bölümündeki orijinal, artırılmamış görüntüler kullanılmıştır. Muzlar
-açık renkli düz bir kâğıt üzerinde telefon kamerasıyla, her karede tek muz olacak
-şekilde çekilmiştir; etiketler uzman gözetiminde gözle verilmiştir~\cite{bananaimagebd_paper}.
-Görüntüler bir istisna dışında 256$\times$256 piksel JPEG'dir. Etiket klasör
-adıdır; nesne kutusu ve hazır bir eğitim/test ayrımı yoktur. Dört sınıf
-neredeyse dengelidir (Tablo~\ref{tab:dataset}).
+olgunluk bölümündeki orijinal görüntüler kullanılmıştır. Her görüntüde açık
+renkli kâğıt üzerinde tek bir muz vardır; görüntüler telefon kamerasıyla
+çekilmiş, etiketler uzman gözetiminde gözle verilmiştir. Görüntüler 256$\times$256
+JPEG'dir ve hazır bir ayrım yoktur. Farklı sınıflarda bulunan aynı iki görüntü
+çıkarılmış, 818 görüntü kalmıştır (Tablo~\ref{tab:dataset}).
 
 \begin{table}[!t]
 \centering
@@ -119,7 +92,7 @@ neredeyse dengelidir (Tablo~\ref{tab:dataset}).
 \label{tab:dataset}
 \begin{tabular}{llrrrr}
 \toprule
-Orijinal & Sınıf & Görüntü & Kullanılan & Eğitim & Test \\
+Klasör & Sınıf & Görüntü & Kullanılan & Eğitim & Test \\
 \midrule
 Green     & ham         & 212 & 212 & 169 & 43 \\
 Semi-ripe & yarı olgun  & 204 & 203 & 161 & 42 \\
@@ -131,340 +104,130 @@ Overripe  & aşırı olgun & 203 & 203 & 163 & 40 \\
 \end{tabular}
 \end{table}
 
-\subsection{Veri Temizliği}
-\texttt{Semi\_ripe\_81.jpg} ve \texttt{Ripe\_6.jpg} bayt bayt aynı görüntüdür ama
-farklı sınıflarda yer alır. Doğru etiket bilinemediği için ikisi de çıkarılmış,
-geriye 818 görüntü kalmıştır. Ayrıca aynı muzun neredeyse aynı kareleri vardır:
-görüntüler 32$\times$32 piksele küçültüldüğünde aralarındaki RMSE değeri 10'un
-(0--255 ölçeğinde) altında kalan 48 görüntü 23 yakın kopya grubu oluşturur.
-\emph{Olgun} sınıfındaki bazı kopyalar, lekeleri rötuşlanmış biçimde başka bir
-çekim bölümünde yeniden kullanılmıştır (ör. \texttt{Ripe\_140} ile
-\texttt{Ripe\_196}). Bu kopyalar silinmez; aşağıdaki gruplamayla hep aynı tarafta
-tutulur.
+\subsection{Çekim Yapısı ve Sızıntı}
+Görüntüler iki tür bölümden oluşur: bir muzun aynı gün birkaç yönden çekildiği
+\emph{gün setleri} ve birkaç muzun aynı zemin ve ışıkta sırayla çekildiği
+\emph{çekim bölümleri}. Muz kimliği verilmediği için bu bölümler elle
+işaretlenmiş ve her biri bir grup olarak kullanılmıştır (64 grup).
 
-\subsection{Çekim Yapısı ve Gruplama}
-Piksel düzeyindeki kopya gruplaması tek başına sızıntıyı önlemeye yetmez.
-Görüntüler her sınıfta dosya numarası sırasıyla tek tek incelendiğinde iki tür
-bölüm görülmüştür:
-\begin{itemize}
-  \item \emph{Gün setleri} (verinin yaklaşık \%30'u): aynı muz aynı gün 4--6
-        yönden çekilmiş, set bitince sıradaki muza geçilmiştir.
-  \item \emph{Çekim bölümleri} (yaklaşık \%70): aynı zemin ve ışıkta birkaç muz
-        dönüşümlü çekilmiştir; ardışık kareler aynı muz değildir ve bir muzun
-        kareleri bölümün tamamına dağılmıştır.
-\end{itemize}
-Muz kimliği verilmediği ve farklı günlerde çekilmiş aynı muz ne gözle ne de
-klasik anahtar nokta eşleştirmesiyle (SIFT ve RANSAC) güvenilir biçimde
-bulunabildiği için, gruplar bu yapıdan kurulmuştur. 42 gün seti ve 25 çekim
-bölümü elle işaretlenmiş; her biri bir grup olmuştur. Emin olunamayan sınırlarda
-komşu gruplar birleştirilmiştir, çünkü fazla birleştirme sızıntı yaratmaz,
-yalnızca grup sayısını azaltır. Yakın kopyayla birbirine bağlı gruplar da
-birleştirilir: \emph{olgun} sınıfında rötuşlu kopyaların bağladığı üç bölüm
-(sınıfın yaklaşık yarısı) tek grup olmuştur. Sonuçta 64 grup elde edilmiştir
-(ham 24, yarı olgun 26, olgun 8, aşırı olgun 6). Duyarlılık analizi için, aynı
-sınıfta art arda gelen üç gün setinin birleştirildiği daha kaba bir gruplama
-(37 grup) da kurulmuştur; bu, aynı muzun ertesi günlerdeki setlerini de bir arada
-tutmayı amaçlar.
+Bu gruplamanın etkisi büyüktür. Yalnızca yakın kopyalar gruplandığında öğrenen
+modellerin çapraz doğrulama F1-macro skoru 0,96--0,97 iken, çekim gruplarıyla
+0,83--0,94'e düşer. İlk skorların büyük kısmı, aynı muzun ve aynı çekim ortamının
+tanınmasından geliyordu.
 
-Gruplamanın etkisi büyüktür. Eğitim kısmında çapraz doğrulamayla ölçülen
-F1-macro, yalnızca yakın kopyalar gruplandığında ML modellerinde 0,96--0,97 iken
-çekim grupları kullanıldığında 0,79--0,91'e düşer. Ezber yapamayan üç eşikli
-kural tabanlı model ise etkilenmez (0,89 ve 0,92). Yani ilk skorların büyük
-kısmı, modelin aynı muzu ve aynı çekim ortamını tanımasından geliyordu.
-Alternatif veri setleri de incelenmiş, hiçbiri muz kimliği ya da sızıntısız bir
-ayrım sunmadığı için bu veri setiyle devam edilmiştir.
+\subsection{Ayrım ve Kısıtlar}
+Veri bir kez, yaklaşık \%80/\%20 oranında ve hiçbir grup bölünmeden ayrılmıştır
+(651/167). Bütün model seçimi eğitim kısmında 3 katlı gruplu çapraz doğrulamayla
+yapılır (eğitimdeki aşırı olgun verisi yalnızca üç çekim bölümünden geldiği için
+üç kat).
 
-\subsection{Eğitim/Test Ayrımı}
-Veri seti bir kez, yaklaşık \%80/\%20 oranında ve hiçbir grup bölünmeden
-ayrılmıştır (651/167 görüntü, Tablo~\ref{tab:dataset}). Test kümesi her sınıf
-için kaba gruplamanın bütün gruplarından kurulur; kaba gruplar ince grupları
-bölmediği için iki gruplamanın hiçbir grubu iki tarafa dağılmaz. Kural yalnızca
-grup boyutlarına bakar: toplamı sınıfın \%20'sine $\pm$2 görüntü yakın ve en az
-iki gruptan oluşan kombinasyonlar arasından sabit tohumla rastgele biri seçilir.
-Düz \texttt{StratifiedGroupKFold}, gruplar büyük olduğu için bazı sınıfların
-testini tek bir çekim bölümüne bırakıyordu. Yeni kuralla her sınıfın test oranı
-\%19,7--21,0'dır ve testte sınıf başına 3--7 grup vardır. Ayrım bir dosyada
-sabitlenmiştir ve bütün deneylerde aynı test kümesi kullanılır. Eğitim
-kısmındaki çapraz doğrulama 3 katlıdır, çünkü eğitimde \emph{aşırı olgun} sınıfı
-yalnızca üç çekim bölümünden oluşur; 5 katta bazı katlarda bu sınıftan hiç örnek
-kalmaz.
-
-\subsection{Kısıtlar}
-Her muz olgunlaşma boyunca her gün dört yönden görüntülenmiştir~\cite{bananaimagebd_paper}.
-Aynı muzun farklı günlerdeki setleri farklı gruplarda, hatta farklı sınıflarda
-kalabilir. Kaba gruplamayla yapılan duyarlılık analizinde F1-macro farkı en fazla
-0,015 olmuştur, yani bu etki küçüktür. Gruplar büyük olduğundan bazı sınıflarda
-bağımsız grup sayısı azdır ve skorların belirsizliği yüksektir. Zemin, ışık ve
-kamera mesafesi de sınıfa göre değişir: zemini açık mavi olan 11 karenin tamamı
-\emph{ham} sınıfındadır ve ayrımda hepsi test kümesine düşmüştür; muzun
-görüntüdeki medyan alanı ham ve yarı olgunda yaklaşık \%14, olgun ve aşırı
-olgunda \%8--9'dur. Bu yüzden öznitelikler yalnızca muz maskesinin içinden
-çıkarılır ve muzun piksel alanı öznitelik olarak kullanılmaz. Son olarak
-etiketler bir ölçüme değil göze dayandığından komşu sınıfların, özellikle yarı
-olgun ile olgunun sınırı özneldir.
+Zemin, ışık ve kamera mesafesi sınıfa göre değişir (ör.\ mavi kâğıt üzerindeki
+görüntülerin hepsi ham sınıfındadır); bu yüzden öznitelikler yalnızca muz
+maskesinin içinden çıkarılır ve muz alanı kullanılmaz. Etiketler gözle verildiği
+için yarı olgun--olgun sınırı özneldir.
 
 %=====================================================================
-\section{Yöntemler}\label{sec:methods}
+\section{Yöntem}\label{sec:methods}
 %=====================================================================
 
-Sistem dört aşamadan oluşur: ön işleme, bölütleme, öznitelik çıkarma ve
-sınıflandırma. Öznitelik vektöründen önceki her adım klasik görüntü işlemeden
-gelen sabit bir kuraldır; hiçbiri veriden öğrenilmez. Bütün parametreler tek bir
-yapılandırma dosyasında tutulur ve her yerde OpenCV'nin 8 bitlik değer aralıkları
-kullanılır ($H \in [0,179]$, $S, V \in [0,255]$).
+Öznitelik vektöründen önceki bütün adımlar sabit kurallardır. OpenCV'nin 8 bitlik
+gösterimi kullanılır ($H \in [0,179]$, $S, V \in [0,255]$).
 
-\subsection{Ön İşleme}\label{sec:preprocess}
-\emph{Boyutlandırma.} Görüntünün uzun kenarı en-boy oranı korunarak, alan
-enterpolasyonuyla 256 piksele indirilir. Enterpolasyon bilgi eklemediği için
-görüntüler hiçbir zaman büyütülmez. Veri setindeki görüntüler zaten 256$\times$256
-olduğundan bu adım yalnızca dışarıdan verilen görüntüler için önemlidir.
+\subsection{Ön İşleme}
+Görüntüler uzun kenarı 256 piksel olacak şekilde boyutlandırılır; 3$\times$3
+median filtre küçük lekeleri silmeden gürültüyü giderir. Beyaz dengesi
+gray-world varsayımına dayanır, ancak kazançlar yalnızca beyaz kâğıttan
+(doygunluğu düşük zemin pikselleri) hesaplanır. Tüm görüntü üzerinden
+hesaplandığında gray-world muzun renginden etkilenip zemini maviye boyuyordu.
+CLAHE denenmiş ve gölgeleri koyulaştırıp maskeye soktuğu için çıkarılmıştır
+(Şekil~\ref{fig:preprocess}).
 
-\emph{Gürültü azaltma.} 3$\times$3 median filtre, tekil aykırı pikselleri ve JPEG
-kalıntılarını giderir. Gaussian filtrenin aksine kenarları bulanıklaştırmaz.
-Daha büyük çekirdekler 256 piksellik görüntülerde küçük kahverengi lekeleri de
-sileceği için kullanılmamıştır.
-
-\emph{Beyaz dengesi.} Işık kaynağının renk kayması gray-world varsayımıyla
-giderilir: her kanal, ortalamasını üç kanalın ortak ortalamasına eşitleyen bir
-kazançla ölçeklenir. Klasik yöntem ortalamaları tüm görüntüden hesaplar. Bu veri
-setinde sarı ya da yeşil muz ortalamayı çeker ve yöntem bunu dengelemek için
-bütün görüntüye mavi ekler. Zeminin renk farkı (en büyük ve en küçük kanal
-ortalamasının farkı) ölçülmüştür: beyaz dengesi olmadan 4--5 olan fark, klasik
-gray-world sonrasında ham, yarı olgun ve olgun sınıflarında 11--15'e çıkmış,
-neredeyse siyah olan aşırı olgun muzlarda ise değişmemiştir. Sınıfa göre değişen
-bir renk kayması, renk uzaylarının karşılaştırıldığı bir çalışmada özellikle
-yanıltıcıdır. Bu nedenle kazançlar yalnızca doygunluğu düşük zemin
-piksellerinden ($S < 40$, yani beyaz kâğıt) hesaplanır. Bu zemin referanslı
-gray-world ile zeminin renk farkı bütün sınıflarda 0,3--0,4'e iner. Bu tür
-pikseller görüntünün \%5'inden azını kaplıyorsa düzeltme uygulanmaz; veri
-setinde bu yalnızca mavi kâğıt üzerindeki 11 görüntüde olur.
-
-\emph{Kontrast iyileştirme (kullanılmadı).} CIELAB'ın açıklık kanalına
-CLAHE~\cite{zuiderveld1994} (kırpma sınırı 2,0, 8$\times$8 bölge) denenmiştir.
-CLAHE muzun yanındaki gölgeleri koyulaştırmış, bölütlemedeki koyu piksel kuralı
-(Bölüm~\ref{sec:segment}) da bu gölgeleri maskeye eklemiştir: gölgesi maskeye
-sızan olgun görüntü sayısı 2'den 13'e çıkmıştır. Siyahlaşmış muzların
-maskelerine görünür bir katkısı olmadığı için son sistemden çıkarılmıştır.
-
-\subsection{Renk Uzayları}\label{sec:colorspaces}
-Görüntüler 8 bitlik BGR olarak okunur ve üç renk uzayına çevrilir. Her uzay üç
-kanaldan oluşur, ancak renk ile parlaklığı farklı biçimde ayırır.
-
-\emph{RGB}, kameranın sRGB kodlamasıyla~\cite{srgb} kaydettiği kırmızı, yeşil ve
-mavi değerlerdir. Renk ve parlaklık ayrılmamıştır: rengi değişmeyen bir yüzey
-daha çok ışık aldığında üç kanal birlikte artar.
-
-\emph{HSV}, RGB'nin silindirik bir yeniden düzenlemesidir~\cite{smith1978}.
-$R, G, B \in [0,1]$, $V = \max(R,G,B)$, $m = \min(R,G,B)$ ve $\Delta = V - m$ olmak
-üzere:
-\begin{equation}
-S = \Delta / V, \qquad
-H = 60^\circ \times
-\begin{cases}
-(G-B)/\Delta & V = R \text{ ise},\\
-2 + (B-R)/\Delta & V = G \text{ ise},\\
-4 + (R-G)/\Delta & V = B \text{ ise}.
-\end{cases}
-\end{equation}
-$V = 0$ ise $S = 0$ alınır, negatif $H$ değerlerine $360^\circ$ eklenir. OpenCV
-$H/2$, $255S$ ve $255V$ değerlerini saklar. $V$ parlaklığı, $S$ rengin
-canlılığını, $H$ ise rengin kendisini taşır. Ton döngüseldir (0 ile 179
-komşudur) ve $S$ ya da $V$ sıfıra yaklaştıkça tanımsızlaşır; siyahlaşmış aşırı
-olgun kabukta durum budur.
-
-\emph{CIELAB}, algısal olarak yaklaşık düzgün olacak biçimde
-tasarlanmıştır~\cite{cie2004} ve gıda renginin ölçümünde yaygın olarak
-kullanılır~\cite{mendoza2006}. sRGB değerleri doğrusallaştırılır, 3$\times$3 bir
-matrisle CIE XYZ uzayına dönüştürülür ve D65 beyaz noktasına $(X_n, Y_n, Z_n)$
-göre şu değerler hesaplanır:
-\begin{align}
-L^* &= 116 f(Y/Y_n) - 16,\\
-a^* &= 500\,[f(X/X_n) - f(Y/Y_n)],\\
-b^* &= 200\,[f(Y/Y_n) - f(Z/Z_n)].
-\end{align}
-Burada $f(t) = t^{1/3}$'tür; sıfıra yakın değerlerde doğrusal bir parça
-kullanılır. $L^*$ açıklıktır; $a^*$ yeşil ($-$) ile kırmızı ($+$), $b^*$ mavi
-($-$) ile sarı ($+$) arasındaki eksendir. OpenCV $255L^*/100$, $a^*+128$ ve
-$b^*+128$ değerlerini saklar. Olgunlaşma bu eksenlerde doğrudan görülür: $a^*$
-yeşil kabukta negatiftir ve kabuk sarardıkça sıfıra yaklaşır; $b^*$ sarı kabukta
-en yüksektir ve kabuk kahverengileşip karardıkça düşer.
-
-\emph{Parlaklık değişimine davranış.} Işık şiddeti $k$ katına çıkarsa kodlanmış
-$R, G, B$ değerleri de 255'te kırpılana kadar yaklaşık $k$ katına çıkar. RGB'nin
-üç kanalı da değişir. HSV'de yalnızca $V$ değişir; $H$ ve $S$ kanal oranlarından
-hesaplandığı için aynı kalır. CIELAB'da $L^*$ değişir, $a^*$ ve $b^*$ de değişir:
-doğrusal ışık şiddeti yaklaşık $k^{2{,}4}$ ile ölçeklenir, küp kök bunu $k^{0{,}8}$'e
-indirir ve $a^*, b^*$ birlikte bu oranda değişir. Yalnızca ton açısı
-$\operatorname{atan2}(b^*, a^*)$ değişmez; yani CIELAB'da renk kanalları
-parlaklıktan yalnızca kısmen ayrıdır. Bu, eğitim görüntülerinde doğrulanmıştır:
-görüntüler $k = 0{,}6$ ile çarpıldığında kanal ortalamaları $R$, $G$, $V$ ve
-$L^*$'ta sınıf içi standart sapmanın 2,4--2,9 katı, $b^*$'ta 1,85 katı kayar, $H$
-ve $S$'de hiç kaymaz. Bu gözlem, Bölüm~\ref{sec:experiment}'teki aydınlatma
-dayanıklılığı testinin gerekçesidir.
-
-\subsection{Bölütleme}\label{sec:segment}
-Muz arka plandan HSV uzayında ayrılır, çünkü beyaz kâğıdın doygunluğu düşük,
-renkli muzunki yüksektir. Bütün deneylerde aynı maske kullanılır; böylece renk
-uzayı karşılaştırmasındaki farklar maskeden kaynaklanamaz. Maske dört adımda
-oluşturulur.
-
-\emph{Renk kuralı.} $S$ kanalına her görüntü için ayrı ayrı Otsu
-yöntemi~\cite{otsu1979} uygulanır. Yöntem, histogramın sınıflar arası varyansını
-en büyük yapan eşiği seçer; böylece farklı zemin ve ışık koşullarına rağmen
-sabit bir eşik belirlemek gerekmez. Otsu her zaman iki grup varsaydığından eşiğin
-20'nin altına inmesine izin verilmez; veri setindeki en düşük Otsu eşiği 28
-olduğu için bu taban hiçbir maskeyi değiştirmez. Ayrıca tonun muzun renk
-aralığında ($5 \le H \le 90$; yeşil, sarı ve kahverengi) olması istenir. Bu koşul
-doygun ama aralık dışında kalan mavi kâğıdı dışarıda bırakır.
-
-\emph{Koyu piksel kuralı.} Aşırı olgun muzların siyahlaşmış kabuğunun doygunluğu
-düşüktür ve yalnız renk kuralı bu muzların maskesini parçalar. Bu nedenle
-$V < 60$ olan pikseller de kabul edilir (mantıksal VEYA). Eşik iki hatayı
-dengeler: düşük bir değer siyah bölgeleri kaçırır, yüksek bir değer gölgeleri
-içeri alır. Yalnız renk kuralına göre maskesi \%20'den fazla büyüyen görüntüler
-sayıldığında, $V < 60$ eşiği 60 aşırı olgun görüntünün siyah bölgelerini geri
-kazanırken gölge yalnızca 2 olgun görüntüde maskeye sızar; $V < 70$'te sızıntı
-13 görüntüye çıkar.
-
-\emph{Morfoloji.} 3$\times$3 eliptik çekirdekle açma (opening) tekil gürültü
-piksellerini, 7$\times$7 çekirdekle kapama (closing) muzun içindeki küçük
-boşlukları giderir.
-
-\emph{Son maske.} Her görüntüde tek muz bulunduğundan en büyük bağlı bileşen
-tutulur ve içindeki delikler doldurulur. Delik doldurma, iki kuralı da
-sağlamayan soluk lekeleri ve parlamaları maskenin içinde tutar; lekeler maske
-içinde ölçüldüğü için bu adım kritiktir.
-
-Gözle yapılan incelemede maskelerin muzun sınırını izlediği, sapı kapsadığı ve
-gölgeleri dışarıda bıraktığı görülmüştür. Seyrek bir hata, bazı aşırı olgun
-muzların kenarındaki, ne renkli ne de koyu olan gri-beyaz küflü bölgelerdir. Bu
-bölgeler maskeye eklendiğinde leke oranı en fazla 0,011 değişir. Kuralı bu
-bölgeleri kapsayacak şekilde genişletmek uygun değildir, çünkü soluk ve orta
-parlaklıktaki pikseller muzun yanındaki gölgeyle aynı görünür.
-
-\subsection{Öznitelik Çıkarma}\label{sec:features}
-Bütün öznitelikler ön işlenmiş görüntüden ve yalnızca maskenin içindeki
-piksellerden hesaplanır, çünkü zemin, ışık ve kamera mesafesi sınıfa göre
-değişir.
-
-\emph{Renk uzayına bağlı öznitelikler.} RGB, HSV ve CIELAB'da aynı şablon
-uygulanır. Her kanal için ortalama, standart sapma ve medyan ile muz piksel
-sayısına bölünmüş 16 binlik bir histogram hesaplanır; böylece histogram muzun
-görüntüdeki büyüklüğüne bağlı olmaz. Histogram aralığı kanalın teorik aralığı
-değildir: muz pikselleri bazı kanalların dar bir kısmında kalır ve tam aralıkla
-$a^*$'ın 16 bininden yalnızca 3'ü, $b^*$'ın 5'i ortalamada \%1'den fazla doluydu;
-yani CIELAB diğer uzaylardan daha kaba bir çözünürlükte ölçülecekti. Bu yüzden
-her kanalın aralığı yalnızca eğitim görüntülerinin muz piksellerinin \%1 ve \%99
-yüzdeliklerinden belirlenir ve genişliği 16'nın katına yuvarlanır
-(Tablo~\ref{tab:ranges}). Aralık dışındaki değerler uç binlere düşer. Bu
-değişiklikten sonra her kanalın 16 bininden en az 12'si ortalamada \%1'den fazla
-doludur.
-
-\begin{table}[!t]
+\begin{figure}[!t]
 \centering
-\caption{Kanal aralıkları (OpenCV 8 bit) ve histogram aralıkları}
-\label{tab:ranges}
-\footnotesize
-\begin{tabular}{@{}llll@{}}
-\toprule
-Uzay & Kanal & 8 bit aralığı & Histogram aralığı \\
-\midrule
-RGB & $R, G, B$ & 0--255 & 0--239, 0--207, 0--95 \\
-HSV & $H$ & 0--179 & 5--84 \\
-HSV & $S, V$ & 0--255 & 16--255, 1--240 \\
-Lab & $L$ & 0--255 & 2--209 \\
-Lab & $a, b$ & 0--255 (128 nötr) & 98--145, 127--206 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\includegraphics[width=\columnwidth]{pipeline_preprocess.png}
+\caption{Ön işleme. Üst: orijinal, median filtre, zemin referanslı beyaz dengesi.
+Alt: CLAHE ile koyulaşan gölge maskeye girer (kırmızı).}
+\label{fig:preprocess}
+\end{figure}
 
-Ton döngüsel olduğundan $H = 2$ ile $H = 178$'in doğrusal ortalaması 90, yani
-yanlış bir renk çıkar. Bu nedenle ortalama ton dairesel ortalamadır;
-$\theta_i = 2\pi H_i / 180$ olmak üzere
+\subsection{Renk Uzayları}
+\emph{RGB}'de renk ve parlaklık bütün kanallara karışmıştır. \emph{HSV}~\cite{smith1978}
+parlaklığı ($V$) doygunluktan ($S$) ve tondan ($H$) ayırır; ton döngüseldir ve
+$S$ veya $V$ düşükken, örneğin kararmış kabukta, güvenilmezdir.
+\emph{Lab}~\cite{cie2004} yaklaşık olarak algısal düzgündür: $L^*$ açıklık, $a^*$
+yeşilden kırmızıya, $b^*$ maviden sarıya uzanan eksendir. OpenCV $L^*$'ı 0--255'e
+ölçekler, $a^*$ ve $b^*$'yi 128 kaydırır.
+
+Işık şiddeti değişince RGB'nin bütün kanalları değişir; HSV'de yalnızca $V$
+değişir; Lab'da $L^*$ değişir, $a^*$ ve $b^*$ kısmen değişir. Bu yüzden HSV ve
+Lab'ın ışık değişimine daha dayanıklı olması beklenir.
+
+\subsection{Segmentasyon}
+Muz HSV'de ayrılır ve bütün deneylerde aynı maske kullanılır
+(Şekil~\ref{fig:segmentation}):
+\begin{enumerate}
+  \item \emph{Renk koşulu:} $S$ kanalında Otsu eşiği~\cite{otsu1979} VE muzun ton
+        aralığı.
+  \item \emph{Koyu piksel koşulu:} koyu pikseller ($V < 60$) eklenir, çünkü
+        kararmış kabuğun doygunluğu düşüktür ve aksi hâlde maskeden düşer.
+  \item \emph{Morfoloji:} açma ve kapama.
+  \item \emph{Son maske:} delikleri doldurulmuş en büyük bağlı bileşen; böylece
+        lekeler maskenin içinde kalır.
+\end{enumerate}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{pipeline_segmentation.png}
+\caption{Segmentasyon. Üst: maskenin adımları. Alt: kararmış bir aşırı olgun
+muzda yalnız renk koşulu muzun küçük bir parçasını bulur; koyu piksel koşulu
+eklenince maske muzun tamamını kapsar (kırmızı).}
+\label{fig:segmentation}
+\end{figure*}
+
+\subsection{Öznitelikler}
+Bütün öznitelikler maske içinden hesaplanır (Tablo~\ref{tab:vector}).
+
+\emph{Renk uzayı öznitelikleri.} RGB, HSV ve Lab'ın her birinde her kanaldan
+ortalama, standart sapma, medyan ve 16 binlik histogram çıkarılır: uzay başına
+57 öznitelik. Böylece uzaylar boyutla değil, yalnızca temsille ayrışır. Ortalama
+ton, 0 ve 179 komşu olduğu için dairesel ortalamadır:
 \begin{equation}
-\bar{H} = \frac{180}{2\pi}\,\operatorname{atan2}\!\Big(\frac{1}{N}\sum_i \sin\theta_i,\;
-\frac{1}{N}\sum_i \cos\theta_i\Big).
+\bar{H} = \tfrac{180}{2\pi}\operatorname{atan2}\!\Big(\textstyle\sum_i \sin\theta_i,\;
+\sum_i \cos\theta_i\Big), \quad \theta_i = 2\pi H_i/180.
 \end{equation}
-Standart sapma da dairesel standart sapmadır:
-$\frac{180}{2\pi}\sqrt{-2\ln \bar{R}}$; burada $\bar{R}$ ortalama birim vektörün
-uzunluğudur. Histogram için 150 ve üstündeki tonlar $-180$ kaydırılarak
-kırmızı-kahverengi tarafa taşınır. Fark aşırı olgun muzlarda önemlidir: bu
-muzların siyahlaşmış bölgelerinde $H \ge 150$ olan pikseller bulunur ve
-\texttt{Overripe\_194}'te doğrusal ortalama 40,4 (yeşil), dairesel ortalama ise
-10,6'dır (turuncu-kahverengi). Diğer sınıflarda fark ihmal edilebilir düzeydedir.
 
-\emph{Kahverengi leke analizi.} Bir piksel şu durumlarda leke pikseli sayılır:
-\begin{itemize}
-  \item kahverengi: $5 \le H < 25$, $V < 120$ ve $S < 210$; ya da
-  \item koyu: $V < 60$, ancak koyu ve doygun yeşil değilse ($H \ge 30$ ve
-        $S \ge 120$ olan pikseller hariç).
-\end{itemize}
-Yalnızca ton ve parlaklığa bakan ilk kural muzun gölgede kalan tarafını da leke
-sayıyordu ve ham muzlarda bile leke oranı 0,63'e kadar çıkıyordu: sarı kabuğun
-tonu ($H \approx 22$--28) kahverengi aralığın içindedir ve gölgedeki sarı kabuk
-$V < 120$ koşulunu sağlar. Doygunluk koşulları bu sorunu fiziksel bir gözlemle
-çözer: gölge $V$'yi düşürür ama $H$ ve $S$'yi neredeyse değiştirmez (gölgedeki ve
-aydınlık sarı kabuk: $H$ 27/28, $S$ 236/240); gerçek kahverengi lekenin ise tonu
-biraz, doygunluğu belirgin biçimde düşüktür ($S \approx 140$--160). Yeni kural,
-gölgeli örneklerde leke oranını ortalama 0,51'den 0,08'e indirirken gerçek
-lekelerin neredeyse tamamını korur (0,46'dan 0,44'e). Tonun üst sınırı 30'dan
-25'e indirilmiştir, çünkü yarı olgun sınıfındaki loş ışıklı bir çekim oturumunda
-sarı kabuğun kendisi leke sayılıyordu. Muzun kendi rengine göreli kurallar ve
-morfolojik black-hat da denenmiş, ikisi de tamamen kararmış muzlarda başarısız
-olmuştur. Eşikler sınıflandırma başarısına göre değil, bilinen gölgeli ve lekeli
-görüntüler üzerinde gözle karşılaştırılarak seçilmiştir. Leke pikselleri
-8-komşulukla bağlı bileşenlere ayrılır, 3 pikselden küçük bileşenler atılır ve
-üç öznitelik hesaplanır: leke oranı (leke pikseli / muz pikseli), leke sayısı
-ve muz alanına bölünmüş ortalama leke boyutu (ham piksel alanı kamera mesafesine
-bağlıdır).
+\emph{Kahverengi lekeler.} Bir piksel kahverengiyse (düşük $V$, turuncu-kahverengi
+ton) veya çok koyuysa leke sayılır. Gölgeler doygunluk sınırlarıyla dışlanır:
+gölge $V$'yi düşürür ama $H$ ve $S$'yi korur, gerçek lekenin ise $S$ değeri
+düşüktür. Öznitelikler: leke oranı, leke sayısı ve ortalama leke boyutu. Bilinen
+bir kısıt kalmıştır: bazı muzlarda gölgede kalan ince kenar şeridi hâlâ leke
+sayılır (Şekil~\ref{fig:spots}). Bu, bazı ham ve yarı olgun muzlarda leke oranını
+yükseltir, ancak temel modelin aşırı olgun eşiğinin çok altında kalır. Sorun,
+test seti kullanılmadan önce bilinçli olarak çözülmeden bırakılmıştır.
 
-\emph{Renk oranları.} Yeşil oranı ($35 \le H < 85$) ve sarı oranı
-($20 \le H < 35$) muz piksellerine göre hesaplanır. Tonu güvenilir olmayan
-pikseller ($S < 50$ ya da $V < 40$) iki orana da sayılmaz. Parlaklık sınırı,
-aşırı olgun muzların neredeyse siyah piksellerinin rastgele yeşil aralığa
-düştüğü görüldükten sonra eklenmiştir: sınır olmadan 203 aşırı olgun görüntünün
-60'ında yeşil oranı 0,2'yi aşıyordu.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{spot_maps.png}
+\caption{Kahverengi leke haritaları (macenta), her sınıftan tipik bir eğitim
+görüntüsü. Yarı olgun ve olgun örneklerde gölgeli kenar şeridi de leke
+sayılmıştır.}
+\label{fig:spots}
+\end{figure}
 
-\emph{GLCM doku öznitelikleri.} Gri düzey eş-oluşum matrisi, belirli bir mesafe
-ve yöndeki piksel çiftlerinde gri düzeylerin birlikte görülme sıklığını
-sayar~\cite{haralick1973}. Gri görüntü 32 düzeye nicemlenir; mesafeler
-$d \in \{1, 3\}$, yönler $0^\circ$, $45^\circ$, $90^\circ$ ve $135^\circ$'dir.
-Normalize matris $P(i,j)$'den kontrast $\sum (i-j)^2 P(i,j)$, farklılık
-$\sum |i-j| P(i,j)$, homojenlik $\sum P(i,j)/(1+(i-j)^2)$, enerji
-$\sqrt{\sum P(i,j)^2}$ ve korelasyon
-$\sum (i-\mu_i)(j-\mu_j)P(i,j)/(\sigma_i\sigma_j)$ hesaplanır. Maske dışındaki
-piksellere ayrı bir gri düzey verilir ve bu düzeyin satırı ile sütunu silinir;
-böylece yalnızca iki pikseli de muz üzerinde olan çiftler kullanılır. Dönmeden
-bağımsızlık için dört yönün ortalaması alınır ve 5 özellik $\times$ 2 mesafe = 10
-öznitelik elde edilir.
+\emph{Renk oranları.} Yeşil ve sarı piksellerin oranı.
 
-\emph{LBP doku öznitelikleri.} Yerel ikili örüntü, her pikseli $R = 1$ yarıçaplı
-çember üzerindeki $P = 8$ komşusuyla karşılaştırır ve komşu merkezden parlak ya
-da ona eşitse 1 yazar~\cite{ojala2002}. Dönmeden bağımsız uniform türde en fazla
-iki 0/1 geçişi olan desenler (kenar, köşe, düz bölge) ayrı binlere, geri
-kalanların tamamı tek bir bine düşer ve 10 binlik bir histogram elde edilir.
-Histogram bir piksel aşındırılmış maske üzerinden alınır, çünkü sınırdaki
-piksellerin komşuları zemine düşer.
+\emph{Doku.} İki mesafede, dört yönün ortalaması alınarak ve yalnızca maske
+içindeki piksel çiftleriyle hesaplanan beş GLCM özelliği~\cite{haralick1973}
+(kontrast, farklılık, homojenlik, enerji, korelasyon). Uniform LBP
+histogramı~\cite{ojala2002}: her piksel, $R = 1$ yarıçaplı çember üzerindeki
+$P = 8$ komşusuyla karşılaştırılır,
+\begin{equation}
+\text{LBP}_{P,R} = \sum_{p=0}^{P-1} s(g_p - g_c)\, 2^p, \qquad
+s(x) = \begin{cases} 1 & x \ge 0,\\ 0 & x < 0, \end{cases}
+\end{equation}
+ve dönmeden bağımsız uniform desenler 10 binlik bir histogram verir.
 
-\emph{Şekil öznitelikleri.} Ölçekten bağımsız üç öznitelik kullanılır: solidity
-(alan / dışbükey zarf alanı), maskeyle aynı ikinci momentlere sahip elipsin dış
-merkezliği (eccentricity) ve extent (alan / sınırlayıcı kutu alanı). Muzun
-görüntüdeki büyüklüğü sınıfa bağlı olduğu için (Bölüm~\ref{sec:dataset}) ham alan
-ve çevre kullanılmaz. Eğitim görüntülerinin 53'ünde muz kadrajdan taşar ve
-bunların 50'si ham ya da yarı olgundur; bu görüntülerde şekil öznitelikleri kesik
-bir muzu ölçer. Bu, sınıfa bağlı ikinci bir çekim yanlılığıdır; bu grubun katkısı
-ablation deneyinde ölçülür.
-
-\subsection{Öznitelik Vektörü}
-Her görüntü 199 öznitelikli tek bir vektörle tanımlanır (Tablo~\ref{tab:vector}).
-Her renk uzayında boyut aynıdır: 3 kanal $\times$ (3 istatistik + 16 bin) = 57.
-Böylece uzaylar arasındaki başarı farkı vektör boyutundan kaynaklanamaz. Sabit
-28 öznitelik (leke, renk oranları, doku ve şekil) renk uzayından bağımsızdır ve
-her deneyde aynıdır. Vektör uzunluğu sabittir; boş bir maske NaN yerine sıfır
-değerleri verir. Hiçbir görüntüde maske boş çıkmamış, NaN değer oluşmamıştır ve
-hiçbir öznitelik bütün görüntülerde sabit değildir. Sınıflandırmadan önce
-öznitelikler sıfır ortalama ve birim varyansa standartlaştırılır; ölçekleyici
-yalnızca eğitim verisinde öğrenilir.
+\emph{Şekil.} Solidity, eccentricity ve extent.
 
 \begin{table}[!t]
 \centering
@@ -474,10 +237,8 @@ yalnızca eğitim verisinde öğrenilir.
 \toprule
 Grup & Boyut \\
 \midrule
-RGB istatistikleri + histogramlar & 57 \\
-HSV istatistikleri + histogramlar & 57 \\
-CIELAB istatistikleri + histogramlar & 57 \\
-Kahverengi leke (oran, sayı, ortalama boyut) & 3 \\
+RGB / HSV / Lab istatistikleri + histogramlar & 3 $\times$ 57 \\
+Kahverengi leke (oran, sayı, ort. boyut) & 3 \\
 Renk oranları (yeşil, sarı) & 2 \\
 GLCM (5 özellik $\times$ 2 mesafe) & 10 \\
 Uniform LBP histogramı & 10 \\
@@ -488,129 +249,278 @@ Toplam & 199 \\
 \end{tabular}
 \end{table}
 
-\subsection{Sınıflandırma}\label{sec:classification}
-Bütün model seçimi eğitim kısmında (651 görüntü), Bölüm~\ref{sec:dataset}'teki
-çekim gruplarıyla 3 katlı \texttt{StratifiedGroupKFold} kullanılarak yapılır;
-böylece hiçbir grup katlar arasında bölünmez. Test kümesi yalnızca bir kez, son
-değerlendirmede kullanılır. Ön işleme, bölütleme ve öznitelik eşikleri ayrımdan
-önce, sınıflandırma başarısına göre değil gözle inceleme ve fiziksel gerekçeyle
-seçilmiştir. Eşik ölçümleri yalnızca eğitim kısmıyla tekrarlandığında aynı
-eşikler elde edilmiştir.
+\subsection{Sınıflandırma}
+\emph{Kural tabanlı temel model.} Üç öznitelikle bir karar listesi: leke oranı
+$\ge t_1$ $\Rightarrow$ aşırı olgun; değilse yeşil oranı $\ge t_2$ $\Rightarrow$
+ham; değilse ortalama ton $\ge t_3$ $\Rightarrow$ yarı olgun; aksi hâlde olgun.
+Yalnızca eşikler eğitim verisinden öğrenilir.
 
-\emph{Kural tabanlı temel model.} Makine öğrenmesi olmadan ne kadar başarı elde
-edilebileceğini göstermek için zorunlu özniteliklerden üçüyle bir karar listesi
-kurulmuştur. Kurallar sırayla denenir ve ilk sağlanan kural sınıfı belirler:
-\begin{enumerate}
-  \item leke oranı $\ge t_1$ $\Rightarrow$ aşırı olgun;
-  \item değilse yeşil oranı $\ge t_2$ $\Rightarrow$ ham;
-  \item değilse ortalama ton $\ge t_3$ $\Rightarrow$ yarı olgun;
-  \item hiçbiri sağlanmazsa olgun.
-\end{enumerate}
-Kuralların sırası, kullanılan öznitelikler ve yönleri veriden değil fiziksel
-gerekçeden gelir. Siyahlaşmış kabuğun tonu güvenilmezdir ama leke oranı çok
-belirgindir; bu yüzden leke kuralı önce gelir. Ham muz yeşil oranıyla, yarı olgun
-muz ise olgun muzdan daha yüksek tonuyla (sarı-yeşil tarafı) ayrılır. Veriden
-yalnızca üç eşik öğrenilir. Her eşik, önceki kuralların yakalamadığı eğitim
-örnekleri üzerinde ``bu sınıf / geri kalanlar'' ayrımının dengeli doğruluğunu
-(duyarlılık ve özgüllüğün ortalaması) en büyük yapan değer olarak seçilir; kalan
-örnekler dengesiz olduğu için dengeli doğruluk kullanılır. Çapraz doğrulamada
-eşikler her katta yalnızca o katın eğitim bölümünden yeniden seçilir.
-
-\emph{Makine öğrenmesi modelleri.} Öznitelik vektörü üzerinde dört sınıflandırıcı
-eğitilir: RBF çekirdekli SVM, $k$ en yakın komşu, 300 ağaçlı rastgele orman ve
-lojistik regresyon. Her model standartlaştırmadan sonra bir işlem hattına
-(pipeline) konur; böylece ölçekleyici her katta yeniden öğrenilir.
-Hiperparametreler F1-macro ölçütüyle ızgara aramasıyla seçilir
-(Tablo~\ref{tab:grids}). 651 görüntüyle geniş bir arama çapraz doğrulama skorunu
-iyimser yapacağı için ızgaralar küçük tutulmuştur.
+\emph{Öğrenen modeller.} SVM (RBF), $k$NN, Random Forest ve Logistic Regression;
+her biri standartlaştırmadan sonra gelir, hiperparametreler ızgara aramasıyla
+seçilir (Tablo~\ref{tab:grids}). Skorlar out-of-fold F1-macro'dur: her eğitim
+görüntüsü kendisini görmemiş bir modelle tahmin edilir.
 
 \begin{table}[!t]
 \centering
 \caption{Hiperparametre ızgaraları}
 \label{tab:grids}
 \footnotesize
-\begin{tabular}{@{}lp{5.9cm}@{}}
+\begin{tabular}{@{}lp{5.6cm}@{}}
 \toprule
 Model & Izgara \\
 \midrule
-SVM (RBF) & $C \in \{0{,}1; 1; 10; 100\}$, $\gamma \in \{\text{scale}; 0{,}001; 0{,}01\}$ \\
-$k$NN & $k \in \{3, 5, 9, 15\}$, eşit / uzaklık ağırlıklı \\
-Rastgele orman & en büyük derinlik $\in \{\text{yok}, 10\}$, öznitelik $\in \{\sqrt{n}; 0{,}3\}$,\\
-               & yaprak başına en az örnek $\in \{1, 3\}$ \\
-Lojistik regr. & $C \in \{0{,}01; 0{,}1; 1; 10\}$ \\
+SVM & $C \in \{0{,}1;\ 1;\ 10;\ 100;\ 1000\}$, $\gamma \in \{\text{scale};\ 10^{-4};\ 10^{-3};\ 10^{-2}\}$ \\
+$k$NN & $k \in \{3, 5, 9, 15, 25\}$, eşit / uzaklık ağırlığı \\
+RF & 300 ağaç, derinlik $\in \{\text{sınırsız}, 10\}$, max\_features $\in \{\sqrt{p};\ 0{,}3p\}$, min. yaprak $\in \{1, 3, 5, 10\}$ \\
+LogReg & $\alpha = 1/C \in \{0{,}01;\ 0{,}1;\ 1;\ 10;\ 100;\ 1000\}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Renk Uzayı Karşılaştırması}\label{sec:experiment}
-Ana deneyin sorusu şudur: maske, öznitelik şablonu ve sınıflandırıcılar aynı
-kaldığında, öznitelikleri RGB, HSV ya da CIELAB'da hesaplamak başarıyı ve
-aydınlatmaya dayanıklılığı nasıl etkiler? Renk uzayı dışındaki her şey sabittir:
-HSV maskesi, histogram aralıkları her kanalda aynı kuralla seçilen 57 boyutlu
-şablon, eğitim/test ayrımı ve tohum, aynı ızgaralarla dört model ve
-değerlendirme (accuracy ve F1-macro; çapraz doğrulama ortalaması $\pm$ standart
-sapma ve test skoru). Konfigürasyonlar Tablo~\ref{tab:configs}'te verilmiştir.
+\subsection{Deneyler}\label{sec:experiment}
+\emph{Renk uzayları.} E1--E3 yalnızca RGB, HSV veya Lab özniteliklerini, E4
+HSV + Lab'ı, E5 ise her uzaya sabit öznitelikleri (leke, oranlar, doku, şekil)
+ekleyerek kullanır.
 
-\begin{table}[!t]
-\centering
-\caption{Renk uzayı deneyi konfigürasyonları}
-\label{tab:configs}
-\begin{tabular}{llr}
-\toprule
-\# & Öznitelikler & Boyut \\
-\midrule
-E1 & RGB & 57 \\
-E2 & HSV & 57 \\
-E3 & CIELAB & 57 \\
-E4 & HSV + CIELAB & 114 \\
-E5 & E1, E2 ya da E3 + sabit öznitelikler & 85 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\emph{Aydınlatma.} Modeller orijinal görüntülerle eğitilir, parlaklığı
+$k \in \{0{,}6;\ 0{,}8;\ 1{,}2;\ 1{,}4\}$ ile çarpılmış görüntülerde değerlendirilir.
 
-E1--E3 aynı boyuttadır, bu yüzden aralarındaki fark renk temsiline bağlanabilir.
-E4'ün boyutu iki katıdır; E2'den iyi çıkarsa kazancın bir kısmı ek boyutlardan
-gelebilir. E5'te leke ve renk oranı öznitelikleri HSV eşikleriyle tanımlandığı
-için HSV bilgisini her uzaya taşır; bu yüzden uzaylar arasındaki farkların
-küçülmesi beklenir.
+\emph{Ablation.} Sabit öznitelik grupları tek tek eklenir veya birer birer
+çıkarılır. Ayrıca parlaklık kanalı ($V$ veya $L^*$) çıkarılır.
 
-\emph{Aydınlatma dayanıklılığı.} Modeller orijinal görüntülerle eğitilir. Ardından
-test görüntüleri $k \in \{0{,}6;\ 0{,}8;\ 1{,}2;\ 1{,}4\}$ ile çarpılıp 0--255'e kırpılır,
-yani renk değişmeden ışık şiddeti değiştirilir, ve görüntüler bütün sistemden
-yeniden geçirilir. Beyaz dengesi kazançları kanal ortalamalarının oranı olduğu
-için etkilenmez. Karartılmış görüntülerde $V < 60$ kuralı daha çok pikseli kabul
-ettiğinden maske değişebilir; bu yüzden orijinal görüntünün maskesinin sabit
-tutulduğu ikinci bir ölçüm de raporlanır. Bu ölçüm yalnızca renk temsilinin
-etkisini gösterir. Hiçbir model yeniden eğitilmez ve hiçbir eşik değiştirilmiş
-veriyle ayarlanmaz. $k = 1{,}4$'te muz piksellerinin ortalama \%13'ünde en az bir
-kanal 255'te kırpılır; bu düzeyde rengin kendisi de bozulur.
-
-\emph{Tek kanal analizi.} Dokuz kanalın her biri tek başına (19 öznitelik:
-ortalama, standart sapma, medyan ve 16 bin) aynı modellerle kullanılır. Böylece
-en ayırt edici kanal ve bir uzayın başarısının tek bir kanaldan gelip gelmediği
-görülür.
-
-\emph{İstatistiksel karşılaştırma.} 3 kat yalnızca üç eşleştirilmiş skor verir;
-bu, Wilcoxon işaretli sıra testinin $p < 0{,}05$ düzeyine ulaşması için yetersizdir
-(en küçük iki yönlü $p$ 0,25'tir). Ayrıca eğitim kümeleri örtüştüğü için kat
-skorları bağımsız değildir. Bu nedenle çapraz doğrulama skorları betimsel olarak
-verilir; iki uzayın en iyi modelleri arasındaki fark, test tahminleri üzerinde
-McNemar testiyle~\cite{dietterich1998} sınanır.
-
-% Şekil yer tutucuları (src/visualize.py ile üretilecek):
-%  - ön işleme adımları (orijinal -> median -> beyaz dengesi) ve CLAHE'nin gölgeye etkisi
-%  - bölütleme adımları; renk kuralı ile renk + koyu piksel kuralının karşılaştırması
-%  - sınıflara göre leke haritaları (results/figures/spot_maps_by_class.png)
+\emph{Test protokolü.} Yukarıdakilerin hepsi yalnızca eğitim kısmını kullanır.
+Test setinde değerlendirilecek modeller ve karşılaştırmalar, Holm
+düzeltmeli~\cite{holm1979} McNemar testleri~\cite{dietterich1998} dahil, test
+kullanılmadan önce sabitlenmiştir.
 
 %=====================================================================
 \section{Sonuçlar ve Analiz}\label{sec:results}
 %=====================================================================
-% TODO
+
+Bölüm~\ref{sec:models}--\ref{sec:ablation} eğitim kısmındaki çapraz doğrulama
+F1-macro skorlarını, Bölüm~\ref{sec:test} test setini verir.
+
+\subsection{Model Karşılaştırması}\label{sec:models}
+Tablo~\ref{tab:models} bütün 199 öznitelikle eğitilen modelleri gösterir. Random
+Forest ile üç eşikli kural aynı düzeydedir; aradaki fark (0,007) katlar arası
+standart sapmanın çok altındadır. SVM ve Logistic Regression geride kalır ve
+katlar arasında kararsızdır.
+
+\begin{table}[!t]
+\centering
+\caption{Model karşılaştırması (bütün öznitelikler, CV F1-macro $\pm$ kat std)}
+\label{tab:models}
+\begin{tabular}{lc}
+\toprule
+Model & CV F1-macro \\
+\midrule
+Kural tabanlı model & 0,936 $\pm$ 0,025 \\
+Random Forest       & \textbf{0,943} $\pm$ 0,036 \\
+$k$NN               & 0,895 $\pm$ 0,028 \\
+Logistic Regression & 0,853 $\pm$ 0,078 \\
+SVM (RBF)           & 0,826 $\pm$ 0,138 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Öğrenilen eşikler: leke oranı $\ge$ 0,436, yeşil oranı $\ge$ 0,123, ortalama ton
+$\ge$ 23,8. Hatalar çoğunlukla komşu sınıflar arasındadır; aşırı olgun sınıfı
+çapraz doğrulamada neredeyse hatasızdır.
+
+\subsection{Renk Uzayı Karşılaştırması}
+Aynı şablonla (Tablo~\ref{tab:colour}, Şekil~\ref{fig:colourbar}) çapraz
+doğrulama uzayları Lab (0,933) $>$ HSV (0,900) $>$ RGB (0,776) diye sıralar.
+Katlar arası standart sapmalar büyük olduğundan (0,15'e kadar) bu farklar
+belirsizdir; Lab ile HSV arasındaki fark standart sapmadan küçüktür ve test seti
+bu sıralamayı doğrulamaz (Bölüm~\ref{sec:test}). Sabit öznitelikler (E5) en çok
+RGB'ye katkı sağlar, çünkü RGB'de eksik olan ton ve leke bilgisini taşırlar.
+
+\begin{table}[!t]
+\centering
+\caption{Renk uzayı karşılaştırması (CV F1-macro)}
+\label{tab:colour}
+\footnotesize
+\begin{tabular}{@{}llrcccc@{}}
+\toprule
+\# & Öznitelikler & Boyut & SVM & $k$NN & RF & LogReg \\
+\midrule
+E1 & RGB          & 57  & 0,773 & 0,722 & 0,776 & 0,736 \\
+E2 & HSV          & 57  & 0,846 & 0,850 & 0,817 & 0,900 \\
+E3 & Lab          & 57  & 0,850 & \textbf{0,933} & 0,923 & 0,921 \\
+E4 & HSV+Lab      & 114 & 0,824 & 0,896 & 0,879 & 0,919 \\
+E5 & RGB+sabit    & 85  & 0,822 & 0,786 & 0,887 & 0,747 \\
+E5 & HSV+sabit    & 85  & 0,863 & 0,861 & 0,842 & 0,839 \\
+E5 & Lab+sabit    & 85  & 0,894 & 0,916 & \textbf{0,941} & 0,908 \\
+-- & hepsi        & 199 & 0,826 & 0,895 & \textbf{0,943} & 0,853 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{color_space_bar.png}
+\caption{Deney ve model başına çapraz doğrulama F1-macro'su; hata çubukları
+katlar arası standart sapmadır.}
+\label{fig:colourbar}
+\end{figure}
+
+\subsection{Aydınlatma Dayanıklılığı}
+Şekil~\ref{fig:robust} ve Tablo~\ref{tab:robust} parlaklık değişimindeki
+skorları gösterir. Görüntü karartıldığında RGB çöker; HSV ve Lab daha dayanıklıdır,
+Lab en dayanıklısıdır. Genel olarak en dayanıklı yöntem kural tabanlı modeldir,
+çünkü ton ve yeşil oranı parlaklığa pek bağlı değildir. Koyulaşma parlaklaşmadan
+daha zararlıdır.
+
+\begin{table}[!t]
+\centering
+\caption{Parlaklık katsayısı $k$'ya göre CV F1-macro}
+\label{tab:robust}
+\footnotesize
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Öznitelikler & Model & 0,6 & 0,8 & 1,0 & 1,2 & 1,4 \\
+\midrule
+RGB         & RF     & 0,132 & 0,317 & 0,776 & 0,553 & 0,410 \\
+HSV         & LogReg & 0,330 & 0,600 & 0,900 & 0,791 & 0,586 \\
+Lab         & $k$NN  & 0,434 & 0,764 & 0,933 & 0,852 & 0,679 \\
+hepsi       & RF     & 0,554 & 0,900 & \textbf{0,943} & 0,901 & 0,794 \\
+temel model & --     & \textbf{0,796} & 0,893 & 0,936 & \textbf{0,918} & \textbf{0,798} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{color_space_robustness.png}
+\caption{Parlaklık katsayısı $k$'ya göre çapraz doğrulama F1-macro'su (modeller
+orijinal görüntülerle eğitilmiştir).}
+\label{fig:robust}
+\end{figure*}
+
+\subsection{Ablation}\label{sec:ablation}
+Normal ışıkta sabit öznitelik grupları esas olarak RGB'ye katkı sağlar; HSV ve
+Lab'da etkileri gürültü düzeyindedir. Görüntü karartıldığında leke ve renk oranı
+öznitelikleri her uzayı iyileştirir. Random Forest'ta tek bir leke veya renk oranı
+özniteliği, tek bir renk özniteliğinden birkaç kat ağırlık taşır; şekil
+özniteliklerinin katkısı yok denecek kadar azdır (Şekil~\ref{fig:importance}).
+
+Aydınlatma çöküşünün ana kaynağı parlaklık kanalıdır: $V$ çıkarılınca HSV'nin
+$k = 0{,}6$'daki skoru 0,36'dan 0,75'e çıkar ve parlaklıktan neredeyse bağımsız
+olur; bedeli normal ışıkta 0,08'lik kayıptır.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{feature_importance.png}
+\caption{Grup bazında Random Forest önemi, toplam ve öznitelik başına.}
+\label{fig:importance}
+\end{figure}
+
+\subsection{Test Seti Sonuçları}\label{sec:test}
+Test seti bütün kararlar verildikten sonra bir kez kullanılmıştır; sonrasında
+hiçbir şey değiştirilmemiştir. Tablo~\ref{tab:test} ana sonuçları verir.
+
+\begin{table}[!t]
+\centering
+\caption{Test sonuçları (F1-macro; CV = eğitim çapraz doğrulaması)}
+\label{tab:test}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Öznitelikler & Model & CV & Test \\
+\midrule
+hepsi (ana model) & RF     & 0,943 & \textbf{0,750} \\
+temel model       & --     & 0,936 & 0,736 \\
+HSV               & LogReg & 0,900 & 0,721 \\
+RGB               & RF     & 0,776 & 0,709 \\
+Lab               & $k$NN  & 0,933 & 0,684 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Bütün yöntemler, kural tabanlı model dahil, çapraz doğrulamadaki yaklaşık
+0,94'ten testte 0,68--0,75'e düşer. Yani düşüşün nedeni tek bir modelin aşırı
+uyumu değil, test setinin eğitim kısmından farklı olmasıdır
+(Bölüm~\ref{sec:errors}). McNemar testleri ne renk uzayları arasında ne de ana
+model ile temel model arasında anlamlı bir fark bulur. Testte normal ışıktaki
+sıra HSV $>$ RGB $>$ Lab'dır; yani çapraz doğrulamadaki Lab üstünlüğü
+doğrulanmamıştır. Karartmada RGB $<$ HSV $<$ Lab sırası testte de korunur
+(Şekil~\ref{fig:testrobust}).
+
+Hataların neredeyse hepsi aşırı olgun sınıfındadır (Şekil~\ref{fig:confusion}):
+40 aşırı olgun test görüntüsünün ana model 16'sını, temel model 20'sini yarı
+olgun sayar. Ham sınıfı iki modelde de hatasızdır.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.49\columnwidth]{confusion_main.png}\hfill
+\includegraphics[width=0.49\columnwidth]{confusion_baseline.png}
+\caption{Test karışıklık matrisleri: ana model (sol) ve kural tabanlı temel model
+(sağ). Satırlar: gerçek sınıf.}
+\label{fig:confusion}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{test_robustness.png}
+\caption{Test görüntülerinin parlaklığı $k$ ile değiştirildiğinde F1-macro.}
+\label{fig:testrobust}
+\end{figure}
+
+\subsection{Hata Analizi}\label{sec:errors}
+Aşırı olgun test görüntülerinin çoğu (\%72) tek bir çekim bölümünden gelir. Bu
+bölümdeki muzların kabuğu hâlâ sarıdır ve üzerinde büyük siyah lekeler vardır;
+eğitimdeki aşırı olgun muzlar ise çoğunlukla tamamen kararmıştır
+(Şekil~\ref{fig:misclassified}). Bu muzların leke oranı eğitimdekinden düşük,
+tonu yüksektir; bu yüzden hem temel model hem öğrenen modeller onları yarı olgun
+sayar. Bu bölüm olmasaydı test F1-macro'su ana modelde 0,84, temel modelde 0,87
+olurdu. Modeller ``lekeli ama hâlâ sarı'' bir aşırı olgun muzu hiç görmemiştir:
+aynı etiket, farklı çekim bölümlerinde olgunlaşmanın farklı aşamalarını kapsar.
+
+Çapraz doğrulama bunu ortaya çıkaramamıştır, çünkü eğitimdeki üç aşırı olgun
+bölümün üçü de kararmış muzlardan oluşur. Sorun aydınlatma değildir: muzlar
+gözle açıkça sarı ve siyah lekelidir. Kalan hatalar yarı olgun ile olgun
+arasındadır; bu sınır etiketlerde de özneldir.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{misclassified_main.png}
+\caption{Ana modelin yanlış sınıfladığı test görüntüleri (gerçek $\rightarrow$
+tahmin). Aşırı olgun muzların çoğu sarı kabuk üzerinde siyah lekeler taşır;
+eğitimdeki aşırı olgun muzlar ise tamamen kararmıştır.}
+\label{fig:misclassified}
+\end{figure}
+
+\subsection{Tartışma}
+\emph{Renk uzayları.} Aydınlatma dayanıklılığı için hipotez desteklenir:
+karartmada sıra hem çapraz doğrulamada hem testte RGB $<$ HSV $<$ Lab'dır; bu,
+uzayların rengi parlaklıktan ayırma biçiminden beklenen sonuçtur. Parlaklık kanalı
+deneyi düşüşün büyük kısmının $V$ ve $L^*$'tan geldiğini doğrular. Normal ışıktaki
+başarı için hipotez yalnızca çapraz doğrulamada geçerlidir; testte görülmemiş
+aşırı olgun bölüm, renk uzayının etkisinden ağır basar.
+
+\emph{Basit ve karmaşık modeller.} Üç fiziksel öznitelik ve üç eşik, 199
+öznitelikli modellerle hem çapraz doğrulamada hem testte aynı düzeydedir. Bu,
+olgunluk bilgisinin çoğunun birkaç fiziksel ölçüde toplandığını, ek
+özniteliklerin ise daha çok çekim ortamını yakaladığını düşündürür.
+
+\emph{Doğrulama.} Çekim gruplarına göre ayrım aynı muzun ve ortamın sızıntısını
+önlemiştir; yine de çapraz doğrulama test skorunu yaklaşık 0,19 fazla tahmin
+etmiştir. Bir doğrulama, ancak gruplarının çeşitliliği kadar güvenilirdir.
 
 %=====================================================================
 \section{Sonuç}\label{sec:conclusion}
 %=====================================================================
-% TODO
+
+Tamamen klasik bir zincir, muz olgunluğunu testte 0,750 (Random Forest) ve 0,736
+(üç eşikli kural) F1-macro ile sınıflandırır; fark anlamlı değildir. Şişirilmiş
+skorlardan kaçınmak için çekim gruplarına göre ayrım belirleyici olmuştur. Test
+hatalarının ana kaynağı aydınlatma değil, aşırı olgun sınıfının içindeki
+çeşitliliktir. Karartmada HSV ve Lab, esas olarak parlaklık kanalı sayesinde
+RGB'den daha dayanıklıdır; normal ışıkta hiçbir renk uzayı anlamlı biçimde daha
+iyi değildir.
+
+Gelecek çalışmalar: her sınıf için daha çeşitli çekim bölümleri, sızıntısız
+ayrım için muz kimlikleri, her çekim bölümünü sırayla dışarıda bırakan doğrulama
+ve gölge gibi gerçek ışık değişimleriyle sınama.
 
 %=====================================================================
 \section*{Katkılar}
@@ -620,70 +530,63 @@ McNemar testiyle~\cite{dietterich1998} sınanır.
 %=====================================================================
 \section*{Beyan}
 %=====================================================================
-% TODO: metin hocayla birlikte belirlenecek (yapay zekâ kullanımına izin verildi).
+% TODO: ifade hocayla netleştirilecek (yapay zekâ kullanımına izin verildi).
 
 %=====================================================================
-% Kaynak başlıkları orijinal dillerinde bırakılır.
 \begin{thebibliography}{00}
 
 \bibitem{bananaimagebd_data}
-M.~H. Ferdaus vd., ``BananaImageBD: A comprehensive image dataset of
+M.~H. Ferdaus \emph{et al.}, ``BananaImageBD: A comprehensive image dataset of
 common banana varieties with different ripeness stages in Bangladesh,''
 Mendeley Data, V2, 2024, doi: 10.17632/ptfscwtnyz.2.
 
 \bibitem{bananaimagebd_paper}
-M.~H. Ferdaus vd., ``BananaImageBD: A comprehensive banana image
+M.~H. Ferdaus \emph{et al.}, ``BananaImageBD: A comprehensive banana image
 dataset for classification of banana varieties and detection of ripeness stages
-in Bangladesh,'' \emph{Data in Brief}, c.~58, Mak. no.~111239, 2024,
+in Bangladesh,'' \emph{Data in Brief}, vol.~58, Art. no.~111239, 2024,
 doi: 10.1016/j.dib.2024.111239.
 
 \bibitem{mendoza2004}
-F.~Mendoza ve J.~M. Aguilera, ``Application of image analysis for
-classification of ripening bananas,'' \emph{J. Food Sci.}, c.~69, s.~9,
-ss.~E471--E477, 2004.
+F.~Mendoza and J.~M. Aguilera, ``Application of image analysis for
+classification of ripening bananas,'' \emph{J. Food Sci.}, vol.~69, no.~9,
+pp.~E471--E477, 2004.
 
 \bibitem{mendoza2006}
-F.~Mendoza, P.~Dejmek ve J.~M. Aguilera, ``Calibrated color measurements of
+F.~Mendoza, P.~Dejmek, and J.~M. Aguilera, ``Calibrated color measurements of
 agricultural foods using image analysis,'' \emph{Postharvest Biol. Technol.},
-c.~41, s.~3, ss.~285--295, 2006.
-
-\bibitem{zuiderveld1994}
-K.~Zuiderveld, ``Contrast limited adaptive histogram equalization,''
-\emph{Graphics Gems IV} içinde, P.~S. Heckbert, Ed. San Diego, CA, ABD: Academic
-Press, 1994, ss.~474--485.
-
-\bibitem{srgb}
-\emph{Multimedia Systems and Equipment---Colour Measurement and
-Management---Part 2-1: Colour Management---Default RGB Colour Space---sRGB},
-IEC Standardı 61966-2-1:1999, 1999.
+vol.~41, no.~3, pp.~285--295, 2006.
 
 \bibitem{smith1978}
 A.~R. Smith, ``Color gamut transform pairs,'' \emph{Comput. Graph.
-(Proc. SIGGRAPH '78)}, c.~12, s.~3, ss.~12--19, 1978.
+(Proc. SIGGRAPH '78)}, vol.~12, no.~3, pp.~12--19, 1978.
 
 \bibitem{cie2004}
-CIE, \emph{Colorimetry}, 3. baskı, CIE 15:2004. Viyana, Avusturya: Commission
+CIE, \emph{Colorimetry}, 3rd ed., CIE 15:2004. Vienna, Austria: Commission
 Internationale de l'\'Eclairage, 2004.
 
 \bibitem{otsu1979}
 N.~Otsu, ``A threshold selection method from gray-level histograms,''
-\emph{IEEE Trans. Syst., Man, Cybern.}, c.~9, s.~1, ss.~62--66, 1979.
+\emph{IEEE Trans. Syst., Man, Cybern.}, vol.~9, no.~1, pp.~62--66, 1979.
 
 \bibitem{haralick1973}
-R.~M. Haralick, K.~Shanmugam ve I.~Dinstein, ``Textural features for image
-classification,'' \emph{IEEE Trans. Syst., Man, Cybern.}, c.~SMC-3, s.~6,
-ss.~610--621, 1973.
+R.~M. Haralick, K.~Shanmugam, and I.~Dinstein, ``Textural features for image
+classification,'' \emph{IEEE Trans. Syst., Man, Cybern.}, vol.~SMC-3, no.~6,
+pp.~610--621, 1973.
 
 \bibitem{ojala2002}
-T.~Ojala, M.~Pietik\"ainen ve T.~M\"aenp\"a\"a, ``Multiresolution gray-scale
+T.~Ojala, M.~Pietik\"ainen, and T.~M\"aenp\"a\"a, ``Multiresolution gray-scale
 and rotation invariant texture classification with local binary patterns,''
-\emph{IEEE Trans. Pattern Anal. Mach. Intell.}, c.~24, s.~7, ss.~971--987,
+\emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~24, no.~7, pp.~971--987,
 2002.
 
 \bibitem{dietterich1998}
 T.~G. Dietterich, ``Approximate statistical tests for comparing supervised
-classification learning algorithms,'' \emph{Neural Comput.}, c.~10, s.~7,
-ss.~1895--1923, 1998.
+classification learning algorithms,'' \emph{Neural Comput.}, vol.~10, no.~7,
+pp.~1895--1923, 1998.
+
+\bibitem{holm1979}
+S.~Holm, ``A simple sequentially rejective multiple test procedure,''
+\emph{Scand. J. Statist.}, vol.~6, no.~2, pp.~65--70, 1979.
 
 \end{thebibliography}
 
