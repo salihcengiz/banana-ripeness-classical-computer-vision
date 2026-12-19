@@ -114,22 +114,26 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--feature-set", default="all")
     parser.add_argument("--out", type=Path, default=config.MODELS_DIR, help="model klasörü")
     parser.add_argument("--metrics", type=Path, default=config.METRICS_DIR)
+    parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"],
+                        help="CV grupları: group_id (S1, ana) veya group_s2 (S2, duyarlılık)")
     parser.add_argument("--models", default=",".join(config.MODEL_PARAM_GRIDS),
                         help="virgülle ayrılmış model adları")
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
     columns = feature_columns(list(train.columns), args.feature_set)
-    X, y, groups = train[columns], train["label"].to_numpy(), train["group_id"].to_numpy()
+    X, y, groups = train[columns], train["label"].to_numpy(), train[args.groups].to_numpy()
+    tag = args.feature_set + ("" if args.groups == "group_id" else "_s2")
     models = make_models()
     names = args.models.split(",")
-    print(f"Train {len(train)} görüntü, öznitelik seti {args.feature_set!r}: {len(columns)} sütun")
+    print(f"Train {len(train)} görüntü, öznitelik seti {args.feature_set!r}: {len(columns)} sütun, "
+          f"{config.CV_FOLDS} katlı gruplu CV ({args.groups})")
 
     rows, fitted = [], {}
     baseline_features = {feature for _, feature in config.BASELINE_RULES}
     # Baseline kendi 3 özniteliğini kullanır; karşılaştırma tablosuna yalnız "all" setinde girer.
     if args.feature_set == "all" and baseline_features <= set(train.columns):
-        scores, _ = baseline_cv(train)
+        scores, _ = baseline_cv(train, group_column=args.groups)
         rows.append({"model": "baseline", **{f"cv_{m}_{s}": getattr(scores[m], s)()
                                              for m in config.CV_SCORING for s in ("mean", "std")},
                      "params": "kural listesi, 3 eşik"})
@@ -141,12 +145,12 @@ def main(argv: list[str] | None = None) -> None:
               f"{rows[-1]['cv_f1_macro_std']:.3f}  ({time.perf_counter() - start:.0f} sn) "
               f"{rows[-1]['params']}")
 
-    table = pd.DataFrame(rows).assign(feature_set=args.feature_set, n_features=len(columns))
+    table = pd.DataFrame(rows).assign(feature_set=args.feature_set, groups=args.groups, n_features=len(columns))
     args.metrics.mkdir(parents=True, exist_ok=True)
-    out_csv = args.metrics / f"model_comparison_{args.feature_set}.csv"
+    out_csv = args.metrics / f"model_comparison_{tag}.csv"
     table.to_csv(out_csv, index=False)
 
-    model_dir = args.out / args.feature_set
+    model_dir = args.out / tag
     model_dir.mkdir(parents=True, exist_ok=True)
     for name, grid_search in fitted.items():
         joblib.dump({"model": grid_search.best_estimator_, "name": name, "columns": columns,

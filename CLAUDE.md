@@ -35,7 +35,7 @@ Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 - **Çelişkili etiket:** `Semi_ripe_81.jpg` ve `Ripe_6.jpg` bayt bayt aynıdır. Doğru etiket bilinmediği için ikisi de çıkarılır (`config.EXCLUDED_FILES`).
 - **Yakın kopyalar:** Aynı muzun neredeyse aynı kareleri vardır (ör. `Overripe_184`/`185`). `Ripe` sınıfında lekeleri rötuşlanmış gibi görünen çiftler de vardır (ör. `Ripe_140`/`196`). Küçültülmüş görüntülerde RMSE < 10 ile 23 grup (48 görüntü) bulunur; bunlar `group_id` ile hep aynı tarafta tutulur.
 - **Bu yöntemin yakalayamadığı:** Makaleye göre her muz dört yönden ve olgunlaşma boyunca her gün çekilmiştir. Yani aynı muzun kareleri farklı gruplarda, hatta farklı sınıflarda bulunabilir. Muz kimliği verilmediği için bu tam önlenemez; test skoru iyimser olabilir ve raporda kısıt olarak yazılır.
-- **⚠️ Ölçülen sızıntı (history.txt [38]):** Dosya sırasıyla tek tek incelendiğinde veri seti iki tür bölümden oluşuyor: aynı muzun aynı gün 4–6 yönden çekildiği *gün setleri* (~%30) ve aynı zemin/ışıkta birkaç muzun dönüşümlü çekildiği *çekim bölümleri* (~%70). `group_id` bunları yakalamıyor; mevcut `splits/split.csv` ile ML modellerinin CV skoru ~0,97 çıkıyor, gün setleri ve çekim bölümleri tek grup yapılınca 0,79–0,92'ye düşüyor (baseline 0,92'de kalıyor). Mevcut ayrım ve ona dayanan sonuçlar geçersiz; yeni gruplama history.txt [40]'ta yapılıyor. Alternatif veri setleri de incelendi, hiçbiri uygun değil (`report/dataset_report.md`).
+- **⚠️ Çekim yapısı ve sızıntı (history.txt [38], [40]):** Dosya sırasıyla tek tek incelendiğinde veri seti iki tür bölümden oluşuyor: aynı muzun aynı gün 4–6 yönden çekildiği *gün setleri* (`set`, ~%30) ve aynı zemin/ışıkta birkaç muzun dönüşümlü çekildiği *çekim bölümleri* (`run`, ~%70). Piksel düzeyindeki kopya gruplaması (`dup_group`) bunları yakalamıyordu; ML modellerinin CV skoru ~0,97 çıkıyordu. Bölümler `splits/sessions.csv`'de elle işaretlendi; **ayrım ve CV bu gruplarla yapılır**: `group_id` (S1: her set ve her run bir grup; yakın kopyayla bağlı gruplar birleştirilir, ör. `Ripe` 84–92 + 100–152 + 182–198 rötuşlu kopyalar yüzünden tek grup) ve `group_s2` (S2: art arda 3 set birleşik, duyarlılık analizi). Bu gruplarla ML 0,79–0,91, baseline 0,92 (3 kat). Alternatif veri setleri de incelendi, hiçbiri uygun değil (`report/dataset_report.md`).
 - **Etiketleme:** Etiketler uzman gözetiminde gözle verilmiştir, ölçüme dayalı bir ölçüt yoktur; komşu sınıfların sınırı özneldir.
 - **Çekim yanlılığı:** Zemin, ışık ve kamera mesafesi sınıflara göre değişir (muzun görüntüdeki medyan alanı `unripe`/`semi_ripe`'ta ~%14, `ripe`/`overripe`'ta ~%8–9; açık mavi zeminli 11 karenin, `Green_176`–`186`, hepsi `unripe`). Bu yüzden arka plan pikselleri ve ham piksel alanı öznitelik **olamaz**.
 
@@ -88,15 +88,15 @@ banana-ripeness-classical-computer-vision/
 │   │   └── Overripe/         #   → overripe
 │   ├── processed/            # Ön işlenmiş görüntüler ve maskeler (opsiyonel önbellek)
 │   └── features/
-│       ├── features.csv      # Her satır = bir görüntü: dosya yolu, etiket, group_id, TÜM öznitelikler
+│       ├── features.csv      # Her satır = bir görüntü: META_COLUMNS (path, label, group_id, group_s2, split), TÜM öznitelikler
 │       │                     #   Sütun önekleri: rgb_*, hsv_*, lab_*, spot_*, glcm_*, lbp_*, shape_*
 │       └── features_brightness_*.csv  # Parlaklık değiştirilmiş test kopyaları (dayanıklılık testi)
 │
 ├── src/                      # Tüm kaynak kod
 │   ├── __init__.py
 │   ├── config.py             # Sabitler: sınıflar, görüntü boyutu, eşik değerleri, yollar, random seed
-│   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES, group_id),
-│   │                         #   train/test ayrımı (make_split, load_split)
+│   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES),
+│   │                         #   gruplar (dup_group, çekim grupları group_id / group_s2), ayrım (make_split, load_split)
 │   ├── preprocess.py         # AŞAMA 1: resize, denoise (median/gaussian), beyaz dengesi, CLAHE
 │   ├── segment.py            # AŞAMA 2: muzu arka plandan ayırma → ikili maske
 │   │                         #   HSV'de (S Otsu + hue aralığı) VEYA düşük V,
@@ -111,7 +111,7 @@ banana-ripeness-classical-computer-vision/
 │   ├── extract_features.py   # Tüm veri seti için 1→2→3'ü çalıştırır, features.csv üretir
 │   │                         #   (3 renk uzayının öznitelikleri aynı CSV'de, önekle ayrılmış)
 │   ├── baseline.py           # AŞAMA 4.1: kural tabanlı baseline (leke → yeşil → ton eşikleri),
-│   │                         #   eşikler yalnız train'den; train içinde gruplu 5-kat CV
+│   │                         #   eşikler yalnız train'den; train içinde gruplu 3-kat CV
 │   ├── train.py              # AŞAMA 4: CSV'yi okur, birden çok sınıflandırıcıyı eğitir/karşılaştırır
 │   │                         #   --feature-set rgb|hsv|lab|hsv+lab|all ile öznitelik grubu seçilir
 │   ├── compare_color_spaces.py  # AŞAMA 5: RGB vs HSV vs Lab deneyi (ana derinlik deneyi)
@@ -129,7 +129,8 @@ banana-ripeness-classical-computer-vision/
 ├── models/                   # Eğitilmiş model (.joblib) + scaler — git'e eklenmez
 │
 ├── splits/
-│   └── split.csv             # Sabit train/test ayrımı (path, label, group_id, split) — git'te
+│   ├── sessions.csv          # Elle işaretlenmiş çekim aralıkları (label, start, end, kind: set/run) — git'te
+│   └── split.csv             # Sabit train/test ayrımı (path, label, group_id, group_s2, split) — git'te
 │
 ├── results/                  # Üretilen çıktılar
 │   ├── figures/              # Pipeline görselleri, histogramlar, confusion matrix
@@ -212,14 +213,14 @@ Dikkat: Hue döngüsel bir değişkendir (0 ve 179 komşudur). Ortalama ton içi
 
 Kahverengi leke tanımı (HSV, OpenCV ölçeği): H ∈ [5, 25), düşük–orta V (V < 120) ve soluk (S < 210) **veya** çok düşük V (V < 60) ama koyu doygun yeşil değil (H ≥ 30 ve S ≥ 120 değil; `SPOT_DARK_GREEN_H_MIN`, ton aralığından ayrı). Üst sınır 30'dan 25'e indirildi: loş çekilmiş `semi_ripe` `.jpeg` grubunda sarı kabuk (H 22–28) leke sayılıyordu (history [25], [32]). Doygunluk koşulları gölgeyi dışlar: gölge V'yi düşürür, H ve S'yi korur (history [23]). Eşikler `config.py`'de tutulur ve notebook 03'te veriyle kontrol edilir.
 
-**Veri setindeki gözlem** (yalnız train, 654 görüntü; güncel ön işleme, maskeler ve `features.py` eşikleriyle sınıf medyanları; history.txt [27], [31], [32]):
+**Veri setindeki gözlem** (yalnız train, çekim gruplarına göre ayrım, 651 görüntü; güncel ön işleme, maskeler ve `features.py` eşikleriyle sınıf medyanları; history.txt [32], [41]):
 
 | Sınıf | Ortalama ton (H, 0–179, dairesel) | Leke oranı |
 |---|---|---|
-| `unripe` | 39,4 | 0,03 |
-| `semi_ripe` | 26,2 | 0,09 |
+| `unripe` | 35,0 | 0,04 |
+| `semi_ripe` | 26,7 | 0,09 |
 | `ripe` | 22,2 | 0,12 |
-| `overripe` | 19,2 | 0,86 |
+| `overripe` | 18,8 | 0,89 |
 
 Leke oranı `overripe`'ı net ayırır; `semi_ripe`–`ripe` ayrımında ton daha bilgilendirici görünüyor. Leke oranı ilk ölçümlerde olgunlukla düzenli artmıyordu (`semi_ripe` > `ripe`): gölge ([23]) ve loş `.jpeg` grubunun sarı kabuğu ([25]) leke sayılıyordu. İki düzeltmeden sonra sıra ham < yarı olgun < olgun < aşırı olgun. Sınırlar bu sıraya bakılarak seçilmedi ([32]).
 
@@ -228,7 +229,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 ### Aşama 4 — Sınıflandırma (`train.py`)
 1. **Baseline:** Kural tabanlı sınıflandırıcı (ör. yeşil oranı, ortalama ton ve leke oranı eşikleri) — ML olmadan ne kadar gidilebildiğini gösterir.
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
-3. `StandardScaler` + `Pipeline`, **gruplu ve stratified** train/test ayrımı (~%80/%20) ve 5-fold `StratifiedGroupKFold`, GridSearchCV. Grup = `group_id`; yakın kopyalar train ve test'e dağılırsa başarı yapay olarak yükselir. Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
+3. `StandardScaler` + `Pipeline`, **çekim gruplarına göre** train/test ayrımı (~%80/%20; test her sınıfta bütün S2 gruplarından, en az 2 grup, ±2 görüntü, seed ile) ve **3-fold** `StratifiedGroupKFold` (train'de `overripe` yalnız 3 bölüm), GridSearchCV. Grup = `group_id` (S1); `--groups group_s2` ile S2 duyarlılık analizi. Aynı muz veya aynı çekim ortamı train ve test'e dağılırsa başarı yapay olarak yükselir (history [38]). Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
 5. **Ablation:** renk / renk + leke / renk + leke + doku / tümü karşılaştırması.
 
@@ -240,7 +241,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 - Aynı maskeler (HSV segmentasyonu), aynı gruplu train/test ayrımı, aynı `SEED`.
 - Aynı öznitelik şablonu ve aynı vektör boyutu (Aşama 3-A).
 - Aynı modeller: SVM (RBF), kNN, Random Forest, Logistic Regression; aynı hiperparametre ızgarası.
-- Metrikler: accuracy, F1-macro; **5-fold stratified-group CV ortalama ± std** + ayrı test seti skoru.
+- Metrikler: accuracy, F1-macro; **3-fold stratified-group CV ortalama ± std** (çekim grupları) + ayrı test seti skoru.
 
 **Deney konfigürasyonları:**
 
@@ -272,7 +273,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# Veri seti özeti + data/processed/dataset_index.csv (path, label, group_id)
+# Veri seti özeti + data/processed/dataset_index.csv (path, label, dup_group, group_id, group_s2)
 python -m src.io_utils
 # Train/test ayrımı: splits/split.csv zaten git'te; YENİDEN ÜRETME (--force gerekir)
 # python -m src.io_utils --make-split
@@ -280,7 +281,7 @@ python -m src.io_utils
 # Öznitelik çıkarma (tüm veri seti)
 python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
 
-# Kural tabanlı baseline (yalnız train, gruplu 5-kat CV)
+# Kural tabanlı baseline (yalnız train, gruplu 3-kat CV; --groups group_s2 ile S2)
 python -m src.baseline --features data/features/features.csv --out results/
 
 # Eğitim + model karşılaştırma (öznitelik seti seçilebilir)
@@ -345,7 +346,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 1. [x] Repo iskeleti, `requirements.txt`, `.gitignore`, `config.py`
 2. [x] Veri setini `data/raw/` altına yerleştir, sınıf dağılımını ve kopyaları kontrol et
    - [x] `io_utils.py` — görüntü okuma, listeleme, `group_id`
-   - [x] Sabit train/test ayrımı (`splits/split.csv`)
+   - [x] Sabit train/test ayrımı (`splits/split.csv`), çekim gruplarına göre (`splits/sessions.csv`)
 3. [x] `notebooks/01` — renk uzayı keşfi
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [x] `features.py` + `extract_features.py` → `features.csv`
@@ -362,6 +363,6 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 - **Siyah muzun maskesi parçalı veya boş** → `V < DARK_V_MAX` koşulu çalışıyor mu kontrol et. Düşük V + düşük S piksellerini gölge diye **dışlama**: bu veri setinde onlar siyah muzdur.
 - **Gölge maskeye giriyor** (özellikle `Ripe`) → `DARK_V_MAX`'ı düşür; gölgelerin V'si çoğunlukla siyah muzdan yüksektir.
 - **Beyaz/gri arka plan sarı muzla karışıyor** → S kanalı eşiği yetmezse Lab b* kanalını da kullan.
-- **Başarı şüpheli derecede yüksek** → `group_id` ayrımının uygulandığını ve öznitelikleri yalnızca maske içinden aldığını doğrula.
+- **Başarı şüpheli derecede yüksek** → ayrımın ve CV'nin çekim gruplarıyla (`group_id`) yapıldığını ve öznitelikleri yalnızca maske içinden aldığını doğrula. Kontrol: train'deki her görüntünün öznitelik uzayındaki en yakın komşusu aynı sınıfta ve dosya numarası yakın mı (history [38]).
 - **Lab değerleri beklenenden farklı** → OpenCV 8-bit Lab'da L 0–255'e ölçeklenir, a* ve b* 128 merkezlidir; raporda gerçek aralıklara çevirerek anlat.
 - **Dış görüntüde birden fazla muz (salkım)** → veri setinde yok, yalnızca `predict.py` için geçerli; en büyük bileşen yerine alanı belli eşiğin üstündeki tüm bileşenleri birleştir.

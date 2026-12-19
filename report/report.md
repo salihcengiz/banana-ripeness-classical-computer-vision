@@ -61,14 +61,44 @@ olgun (`ripe`) ve aşırı olgun (`overripe`). Sınıflar neredeyse dengelidir.
 **Veri temizliği.** `Semi_ripe_81.jpg` ve `Ripe_6.jpg` dosyaları birebir aynı görüntüdür, ancak farklı
 sınıflarda yer almaktadır. Doğru etiket belirlenemediği için ikisi de çıkarılmıştır.
 
-**Yakın kopyalar ve veri ayrımı.** Veri setinde aynı muzun neredeyse aynı kareleri bulunmaktadır.
-Bunların hem eğitim hem test kümesine düşmesi başarıyı yapay olarak yükseltir. Bu nedenle görüntüler
-32×32 piksele küçültülmüş, aralarındaki RMSE değeri 10'un (0–255 ölçeğinde) altında kalanlar aynı gruba
-alınmıştır. Böylece 48 görüntüyü kapsayan 23 grup elde edilmiştir. Eğitim/test ayrımında ve çapraz
-doğrulamada gruplar bölünmez.
+**Yakın kopyalar.** Veri setinde aynı muzun neredeyse aynı kareleri bulunmaktadır. Görüntüler
+32×32 piksele küçültüldüğünde aralarındaki RMSE değeri 10'un (0–255 ölçeğinde) altında kalan 48
+görüntü, 23 yakın kopya grubu oluşturur. `ripe` sınıfındaki bazı kopyalar ise lekeleri
+rötuşlanmış biçimde başka bir çekim bölümünde tekrar kullanılmıştır (ör. `Ripe_140` ile
+`Ripe_196`).
 
-**Kısıtlar.** Her muz dört yönden ve olgunlaşma süresince her gün görüntülenmiştir [2]. Muz kimliği
-verilmediğinden, aynı muzun kareleri farklı kümelere düşmüş olabilir; test başarısı bu nedenle iyimser olabilir. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
+**Veri setinin çekim yapısı ve sızıntı.** Piksel düzeyindeki kopya gruplaması tek başına
+sızıntıyı önlemeye yetmemektedir. Görüntüler her sınıfta dosya numarası sırasıyla tek tek
+incelendiğinde iki tür bölüm görülmüştür:
+
+- *Gün setleri* (verinin yaklaşık %30'u): aynı muz aynı gün 4–6 yönden çekilmiştir (çoğunlukla
+  dört yatay ve iki dikey kare); set bitince sıradaki muza geçilmiştir.
+- *Çekim bölümleri* (yaklaşık %70): aynı zemin ve ışıkta birkaç muz dönüşümlü olarak
+  çekilmiştir; ardışık kareler aynı muz değildir ve bir muzun kareleri bölümün tamamına
+  dağılmıştır.
+
+Muz kimliği verilmediği ve farklı günlerde çekilmiş aynı muz ne gözle ne de klasik anahtar nokta
+eşleştirmesiyle (SIFT ve RANSAC) güvenilir biçimde bulunabildiği için, gruplar bu yapıdan
+kurulmuştur. Her gün seti ve her çekim bölümü bir gruptur; emin olunamayan sınırlarda gruplar
+birleştirilmiştir, çünkü fazla birleştirme sızıntı yaratmaz, yalnızca grup sayısını azaltır.
+Yakın kopyayla birbirine bağlı çekim grupları da birleştirilir; böylece `ripe` sınıfında üç
+bölüm (84–92, 100–152 ve 182–198 numaralı dosyalar) tek grup olmuştur. Sonuçta 64 grup elde
+edilmiştir (sınıf başına 6–26). Duyarlılık analizi için ayrıca art arda gelen üç gün setinin
+birleştirildiği daha kaba bir gruplama (37 grup) kullanılmıştır. İşaretlemeler
+`splits/sessions.csv` dosyasında tutulur.
+
+Bu gruplamanın etkisi büyüktür. Eğitim kısmında çapraz doğrulamayla ölçülen F1-macro, yalnızca
+piksel düzeyindeki kopyalar gruplandığında ML modellerinde 0,96–0,97 iken, çekim grupları
+kullanıldığında 0,79–0,91'e düşer. Ezber yapamayan üç eşikli temel model ise etkilenmez. Yani ilk
+skorların büyük kısmı, modelin aynı muzu ve aynı çekim ortamını tanımasından geliyordu.
+Alternatif veri setleri de incelenmiş, hiçbiri bu sorunu çözmediği için bu veri setiyle devam
+edilmiştir (bkz. `report/dataset_report.md`).
+
+**Kısıtlar.** Her muz dört yönden ve olgunlaşma süresince her gün görüntülenmiştir [2]. Aynı muzun
+farklı günlerdeki gün setleri farklı gruplarda kalabilir; daha kaba gruplamayla yapılan duyarlılık
+analizi bu etkinin küçük olduğunu göstermiştir (F1 farkı en fazla 0,015). Aynı muz farklı
+günlerde farklı sınıflarda da bulunabilir. Gruplar büyük olduğundan bazı sınıflarda bağımsız grup
+sayısı azdır; skorların belirsizliği bu yüzden büyüktür. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
 zemini açık mavi kâğıt olan 11 görüntünün tamamı `unripe` sınıfındadır. Bu
 yanlılığın etkisini azaltmak için öznitelikler yalnızca muz maskesinin içinden çıkarılır ve muzun
 görüntüdeki alanı öznitelik olarak kullanılmaz (muzun görüntüdeki medyan alanı `unripe` ve
@@ -202,7 +232,7 @@ ortalamalarının medyan kayması, kanalın sınıf içi standart sapmasının k
 
 | | R | G | B | H | S | V | L | a\* | b\* |
 |---|---|---|---|---|---|---|---|---|---|
-| k = 0,6 | 2,24 | 2,71 | 1,01 | 0,00 | 0,00 | 2,42 | 2,62 | 0,50 | 1,65 |
+| k = 0,6 | 2,40 | 2,86 | 1,01 | 0,00 | 0,00 | 2,58 | 2,77 | 0,58 | 1,85 |
 
 H ve S hiç kaymaz, b\* ise bir sınıf içi standart sapmadan fazla kayar. a\*'nın az kayması,
 sarı ve kahverengi kabukta a\*'nın zaten nötre yakın olmasındandır. Tek bir sarı kabuk
@@ -287,7 +317,7 @@ alınır, genişlik 16'nın katına yuvarlanır (her bin aynı sayıda tam sayı
 Aralık dışı değerler uç binlere kırpılır, böylece parlaklığı değiştirilmiş ya da dış
 görüntülerde de toplam 1 kalır. H'de 150 ve üstü tonlar önce 180 çıkarılarak kırmızı/kahve
 tarafına taşınır. Yeni aralıklarla hiçbir bin sütunu hep 0 değildir; ortalamada %1'den fazla
-dolu bin sayısı a*'da 14, b*'de 16, B'de 15, H'de 11'dir.
+dolu bin sayısı a*'da 13, b*'de 16, B'de 15, H'de 12'dir.
 
 Ton (H) döngüsel bir değişkendir: OpenCV ölçeğinde 0 ile 179 komşudur ve doğrusal ortalama
 H = 2 ile H = 178 için 90 (yanlış renk) verir. Bu nedenle ortalama ton dairesel ortalama ile
@@ -339,12 +369,12 @@ ayrılır ve 3 pikselden küçük bileşenler gürültü olarak atılır.
 
 Kahverengi lekenin ton aralığının üst sınırı başta 30 idi ve sonradan 25'e indirilmiştir. Bu
 karar ve ölçümleri yalnızca eğitim görüntüleriyle yapılmıştır. `semi_ripe` sınıfındaki 33
-`.jpeg` görüntü ayrı ve daha loş bir çekim oturumundan gelir. Bu görüntülerde sarı kabuğun
+`.jpeg` görüntü (21'i eğitimde) ayrı ve daha loş bir çekim oturumundan gelir. Bu görüntülerde sarı kabuğun
 kendisi V < 120 koşulunu sağlar; tonu (H ≈ 27–28) 30 sınırının altında, doygunluğu da 210'un
 altında kaldığı için muzun neredeyse tamamı leke sayılıyordu (eğitim kümesinde grup medyanı
 0,50). Gerçek leke pikselleri çoğunlukla H 11–22, sağlıklı sarı kabuk ise H 22–28 aralığındadır.
-Üst sınır 25'e indirildiğinde grubun medyanı 0,15'e, `overripe` dışında leke oranı 0,4'ü aşan
-eğitim görüntüsü sayısı 27'den 4'e iner. Bedeli, sarıya yakın tonlu lekelerin bir kısmının
+Üst sınır 25'e indirildiğinde grubun medyanı 0,20'ye, `overripe` dışında leke oranı 0,4'ü aşan
+eğitim görüntüsü sayısı 19'dan 4'e iner. Bedeli, sarıya yakın tonlu lekelerin bir kısmının
 kaybolmasıdır (ör. `Semi_ripe_203`'te 0,38'den 0,26'ya). Sınıf medyanları da değişir: `semi_ripe`
 0,15'ten 0,09'a iner ve `ripe`'ın (0,12) altına düşer. Sınır bu sıralamaya bakılarak değil,
 yukarıdaki fiziksel gerekçeyle seçilmiştir. Ancak `semi_ripe`–`ripe` ayrımını etkilediği için
@@ -439,19 +469,28 @@ belirlendikten sonra (bkz. 3.4) hiçbir öznitelik bütün görüntülerde aynı
 
 ### 3.6 Sınıflandırma
 
-**Eğitim/test ayrımı.** Veri seti bir kez, yaklaşık %80 eğitim ve %20 test olacak şekilde
-ayrılmıştır (654 / 164 görüntü). Ayrım gruplu ve katmanlıdır (`StratifiedGroupKFold`, 5 kat,
-sabit tohum; ilk kat test). Gruplu olması, yakın kopya gruplarının (bkz. 2) hep aynı tarafta
-kalmasını sağlar. Katmanlı olması, her sınıfın test oranını %19,8–20,2 aralığında tutar.
+**Eğitim/test ayrımı.** Veri seti bir kez, yaklaşık %80 eğitim ve %20 test olacak şekilde ve
+çekim grupları (bkz. 2) bölünmeden ayrılmıştır (651 / 167 görüntü). Test seti her sınıf için
+bütün gruplardan kurulur. Kaba gruplamanın grupları kullanılır, böylece iki gruplamanın hiçbir
+grubu bölünmez. Kural şudur: toplamı sınıfın %20'sine ±2 görüntü yakın ve en az iki gruptan
+oluşan grup kombinasyonları arasından, sabit tohumla rastgele biri seçilir. Kural yalnızca grup
+boyutlarına bakar, hiçbir skora bakmaz. Düz `StratifiedGroupKFold` büyük gruplarda bir sınıfın
+testini tek bir çekim bölümüne bırakıyordu; bu da testi temsil edici olmaktan çıkarıyordu. Her
+sınıfın test oranı %19,7–21,0'dır ve testte sınıf başına 3–7 grup vardır. Zemini mavi olan 11
+karenin tamamı test tarafına düşmüştür; bu kareler eğitimde hiç görülmez.
+
 Ayrım bir dosyada sabitlenmiştir ve bütün deneylerde aynı test seti kullanılır. Model seçimi,
-hiperparametre araması ve çapraz doğrulama yalnızca eğitim kısmında yapılır. Test seti
-yalnızca son değerlendirmede kullanılır.
+hiperparametre araması ve çapraz doğrulama yalnızca eğitim kısmında yapılır. Çapraz doğrulama 3
+katlıdır, çünkü eğitimde `overripe` sınıfı yalnızca üç çekim bölümünden oluşur; 5 katta bazı
+katlarda bu sınıftan hiç örnek kalmaz ve F1-macro yapay olarak düşer. Test seti yalnızca son
+değerlendirmede kullanılır.
 
 Ön işleme, segmentasyon ve öznitelik eşikleri bu ayrımdan önce, tüm veri üzerinde seçilmiştir.
 Bu seçimler sınıflandırma başarısına göre değil, görüntülerin gözle incelenmesine ve fiziksel
 gerekçelere (ör. gölgenin tonu ve doygunluğu korurken yalnızca parlaklığı düşürmesi)
-dayanır. Olası bir sızıntıyı kontrol etmek için eşik ölçümleri yalnızca eğitim kısmıyla
-tekrarlanmış ve aynı eşikler elde edilmiştir.
+dayanır. Olası bir sızıntıyı kontrol etmek için eşik ölçümleri yeni eğitim kısmıyla
+tekrarlanmış ve aynı eşikler elde edilmiştir. Yalnızca eğitim verisinden hesaplanan histogram
+aralıkları yeniden hesaplanmış; üç kanalda 1 birimlik kayma olmuştur.
 
 **Kural tabanlı temel model (baseline).** Makine öğrenmesi kullanmadan ne kadar başarı elde
 edilebildiğini göstermek için, ödevin zorunlu özniteliklerinden üçüyle bir karar listesi
@@ -469,7 +508,7 @@ olgun muzdan daha yüksek tonuyla (sarı-yeşil tarafı) ayrılır. Veriden yaln
 seçilir. Her eşik, önceki kuralların yakalamadığı eğitim örnekleri üzerinde "bu sınıf / geri
 kalanlar" ayrımının dengeli doğruluğunu (duyarlılık ve özgüllüğün ortalaması) en büyük yapacak
 şekilde belirlenir. Dengeli doğruluk kullanılır, çünkü kalan örneklerde sınıflar dengesizdir.
-Başarı, eğitim kısmı içinde 5 katlı gruplu ve katmanlı çapraz doğrulamayla ölçülür; eşikler
+Başarı, eğitim kısmı içinde 3 katlı gruplu ve katmanlı çapraz doğrulamayla ölçülür; eşikler
 her katta yalnızca o katın eğitim bölümünden yeniden seçilir.
 
 ### 3.7 Renk Uzayı Karşılaştırma Deney Tasarımı
@@ -486,11 +525,11 @@ etkiler?
   çıkarılır, toplam 57 boyut (3.4–3.5). Histogram aralıkları her kanalda train muz
   piksellerinden aynı kuralla seçilir. Böylece bir uzayın kanalları diğerlerinden daha kaba
   ölçülmez.
-- **Veri:** aynı sabit eğitim/test ayrımı (654 / 164, bkz. 3.6) ve aynı tohum kullanılır.
+- **Veri:** aynı sabit eğitim/test ayrımı (651 / 167, bkz. 3.6) ve aynı tohum kullanılır.
 - **Modeller:** SVM (RBF), kNN, Random Forest ve Logistic Regression. Her model bir `Pipeline`
   içinde `StandardScaler` ile birlikte, her uzayda aynı hiperparametre ızgarasıyla eğitilir.
-  Hiperparametreler eğitim kısmında 5 katlı `StratifiedGroupKFold` ile seçilir; yakın kopya
-  grupları katlar arasında bölünmez.
+  Hiperparametreler eğitim kısmında 3 katlı `StratifiedGroupKFold` ile seçilir; çekim
+  grupları (bkz. 2) katlar arasında bölünmez.
 - **Metrikler:** accuracy ve F1-macro. Çapraz doğrulamanın ortalaması ± standart sapması ile
   test seti skoru ayrı raporlanır. Test seti her konfigürasyonda yalnızca bir kez, seçilen
   modelle kullanılır.
@@ -535,12 +574,12 @@ Bu düzeyde rengin kendisi de bozulur, sonuçlar bu not düşülerek yorumlanır
 öznitelik vardır: ortalama, std, medyan ve 16 bin. Her kanal aynı modellerle eğitilir. Böylece
 en ayırıcı kanal ve bir uzayın başarısının tek bir kanaldan gelip gelmediği görülür.
 
-**İstatistiksel karşılaştırma.** 5 katlı çapraz doğrulama yalnızca 5 eşleştirilmiş skor verir.
-İki yönlü Wilcoxon işaretli sıra testi 5 eşleştirmeyle p < 0,05 düzeyine ulaşamaz (en küçük
-p = 2/32 = 0,0625). Ayrıca katlardaki skorlar birbirinden bağımsız değildir, çünkü eğitim
+**İstatistiksel karşılaştırma.** 3 katlı çapraz doğrulama yalnızca 3 eşleştirilmiş skor verir.
+İki yönlü Wilcoxon işaretli sıra testi bu kadar az eşleştirmeyle p < 0,05 düzeyine ulaşamaz (3
+eşleştirmede en küçük p = 2/8 = 0,25). Ayrıca katlardaki skorlar birbirinden bağımsız değildir, çünkü eğitim
 kümeleri örtüşür. Bu nedenle CV skorları betimsel olarak (ortalama ± std) verilir. İki uzayın
 en iyi modelleri arasındaki fark, test setindeki tahminler üzerinde McNemar testiyle sınanır
-[12]. Test seti 164 görüntü olduğu için birkaç görüntülük farklar anlamlı çıkmayabilir. Bu da
+[12]. Test seti 167 görüntü olduğu için birkaç görüntülük farklar anlamlı çıkmayabilir. Bu da
 bir sonuç olarak raporlanır.
 
 **Ön gözlemler (notebook 01).** Sınıflandırıcı eğitmeden, yalnızca train görüntülerinde kanal
@@ -549,51 +588,67 @@ ortalamalarının varyansı / sınıf içi varyansların ortalaması) ve komşu 
 ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
 
 - **En ayırıcı kanal:** dört sınıfı tek başına en iyi ayıran kanal Lab a\*'dır (Fisher oranı
-  6,3). Onu R (3,2), G, V ve L (2,9–3,0) izler. En zayıf kanal B'dir (0,06).
+  7,5). Onu R, G, V ve L (3,8–4,0) izler. En zayıf kanal B'dir (0,03).
 - **Komşu sınırlar:** her komşu sınırı farklı kanallar ayırır.
   - Ham–yarı olgun ve yarı olgun–olgun sınırlarını renk kanalları ayırır. Tek eşikle AUC:
-    H 1,00 / 0,95; a\* 1,00 / 0,96; R 0,99 / 0,92.
-  - Olgun–aşırı olgun sınırını parlaklık kanalları ayırır (V, L, R ve G'de AUC 1,00). H ve a\*
-    bu sınırda neredeyse ayırt edemez (0,56 ve 0,61). Kararmış kabukta ton güvenilir değildir
+    H 1,00 / 0,98; a\* 1,00 / 0,99; R 0,99 / 0,95.
+  - Olgun–aşırı olgun sınırını parlaklık kanalları ayırır (V, L, R, G ve b\*'da AUC 1,00). H ve
+    a\* bu sınırda neredeyse ayırt edemez (0,61 ve 0,58). Kararmış kabukta ton güvenilir değildir
     (3.2), a\* ise sarı ve kahverengi kabukta nötre yakındır.
 - **Uzaylar arası fark:** her uzayın en iyi kanalı, her komşu sınırda benzer düzeydedir. En
-  zor sınır olan yarı olgun–olgunda uzay başına en iyi AUC RGB'de 0,92, HSV'de 0,95, Lab'da
-  0,96'dır. Tek kanal ölçülerinde uzaylar arasında büyük bir fark beklenmemelidir. Fark,
+  zor sınır olan yarı olgun–olgunda uzay başına en iyi AUC RGB'de 0,95, HSV'de 0,98, Lab'da
+  0,99'dur. Tek kanal ölçülerinde uzaylar arasında büyük bir fark beklenmemelidir. Fark,
   kanalların birlikte taşıdığı bilgiden ve ışık değişimine dayanıklılıktan gelebilir.
-- **Korelasyon:** kanal ortalamaları arasındaki korelasyon uzay içinde RGB'de en yüksek
-  (ortalama |r| 0,53), Lab'da en düşüktür (0,35). Lab'ın üç kanalı birbirinden daha bağımsız
+- **Korelasyon:** kanal ortalamaları arasındaki uzay içi korelasyon (ortalama |r|) HSV'de 0,53,
+  RGB'de 0,51, Lab'da 0,33'tür. Lab'ın üç kanalı birbirinden daha bağımsız
   bilgi taşır.
 
 ## 4. Deneyler ve Sonuçlar
 ### 4.1 Model Karşılaştırması
 
-> **Not (güncellenecek):** Bu bölümdeki sayılar eski, piksel düzeyindeki yakın kopya
-> gruplamasına dayanır. Bu gruplama aynı muzun aynı gün çekilmiş karelerini ve aynı çekim
-> ortamını train/test'e dağıttığı için sonuçlar iyimserdir (bkz. history.txt [38]). Bölüm,
-> yeni gruplamayla yeniden yazılacaktır.
+Bütün sonuçlar eğitim kısmında (651 görüntü), çekim gruplarına göre 3 katlı çapraz
+doğrulamayla elde edilmiştir. Test seti henüz kullanılmamıştır; bütün yöntemler en sonda
+birlikte, bir kez değerlendirilecektir.
 
-**Kural tabanlı temel model.** Eğitim kısmında (654 görüntü) 5 katlı gruplu çapraz doğrulamada
-doğruluk 0,890 ± 0,014, F1-macro 0,890 ± 0,014'tür. Bütün eğitim kısmında seçilen eşikler:
-leke oranı ≥ 0,363 → `overripe`, yeşil oranı ≥ 0,123 → `unripe`, ortalama ton ≥ 23,9 →
-`semi_ripe`, aksi hâlde `ripe`. Ton ve yeşil oranı eşikleri katlar arasında kararlıdır
-(23,86–23,93; 0,114–0,123). Leke eşiği daha çok değişir (0,29–0,36), çünkü olgun ve aşırı olgun
-muzların leke oranları örtüşür.
+| Model | F1-macro (ana gruplama) | F1-macro (kaba gruplama) | Seçilen hiperparametreler |
+|---|---|---|---|
+| Kural tabanlı temel model | **0,918 ± 0,031** | 0,922 ± 0,036 | 3 eşik |
+| Random Forest | 0,913 ± 0,037 | 0,907 ± 0,041 | 300 ağaç, max_features 0,3, min_samples_leaf 3 |
+| kNN | 0,884 ± 0,026 | 0,883 ± 0,027 | 9 komşu |
+| Logistic Regression | 0,819 ± 0,098 | 0,834 ± 0,085 | C = 0,01 |
+| SVM (RBF) | 0,787 ± 0,142 | 0,787 ± 0,141 | C = 1, γ = 0,001 |
+
+*Bütün öznitelikler (199), ortalama ± standart sapma (3 kat). Kaba gruplamada art arda üç gün
+seti tek gruptur.*
+
+199 öznitelikle eğitilen ML modellerinin hiçbiri, üç fiziksel öznitelik kullanan temel modeli
+geçememektedir. En iyi ML modeli olan Random Forest temel modelle aynı düzeydedir; SVM ve
+Logistic Regression belirgin biçimde geride ve kararsızdır (standart sapma 0,10–0,14). Bu sonuç,
+yalnızca kopya gruplamasıyla ölçülen ilk skorlarla (ML modellerinde 0,96–0,97, temel modelde
+0,89) tam bir tezat oluşturur. Açıklaması şudur: eğitimde görülmemiş bir çekim ortamı (zemin,
+ışık, kamera) doğrulama kısmına düştüğünde, mutlak renk istatistiklerine ve histogramlara dayanan
+yüksek boyutlu modeller ortama özgü ipuçlarını ezberlemiş olduklarından genelleşemez. Leke oranı,
+yeşil piksel oranı ve ortalama ton ise ortam değişse de anlamını korur. İki gruplamanın
+sonuçları arasındaki fark en fazla 0,015'tir; aynı muzun art arda günlerinin ayrı gruplarda
+kalması sonucu değiştirmemektedir.
+
+**Kural tabanlı temel model.** Bütün eğitim kısmında seçilen eşikler: leke oranı ≥ 0,436 →
+`overripe`, yeşil oranı ≥ 0,123 → `unripe`, ortalama ton ≥ 23,8 → `semi_ripe`, aksi hâlde
+`ripe`. Ton eşiği katlar arasında kararlıdır (23,83–23,93). Leke (0,43–0,47) ve yeşil oranı
+(0,114–0,139) eşikleri biraz daha değişir.
 
 | Gerçek \ Tahmin | `unripe` | `semi_ripe` | `ripe` | `overripe` |
 |---|---|---|---|---|
-| `unripe` | **157** | 13 | 0 | 0 |
-| `semi_ripe` | 4 | **140** | 11 | 7 |
-| `ripe` | 0 | 10 | **137** | 13 |
-| `overripe` | 0 | 11 | 3 | **148** |
+| `unripe` | **152** | 17 | 0 | 0 |
+| `semi_ripe` | 6 | **144** | 11 | 0 |
+| `ripe` | 0 | 5 | **151** | 2 |
+| `overripe` | 0 | 0 | 1 | **162** |
 
 *Kural tabanlı temel modelin eğitim kısmındaki çapraz doğrulama karışıklık matrisi (her örnek,
 eşikleri kendisini görmeden seçilmiş bir modelle tahmin edilmiştir).*
 
-Hataların çoğu komşu sınıflar arasındadır. `semi_ripe` ile `ripe` arasında 21 hata vardır,
-çünkü iki sınıfın ortalama tonları örtüşür. Leke oranı yüksek olgun muzlar (13) `overripe`
-sayılır. Lekesi eşiğin altında kalan aşırı olgun muzlar ise tonları yüksek olduğundan (11)
-`semi_ripe` sayılır. Test seti henüz kullanılmamıştır; bütün yöntemler en sonda birlikte
-değerlendirilecektir.
+Hataların neredeyse tamamı komşu sınıflar arasındadır: `unripe` → `semi_ripe` (17),
+`semi_ripe` ↔ `ripe` (16). `overripe` sınıfı neredeyse hatasız ayrılır.
 
 <!-- Şekil: results/figures/baseline_confusion_cv.png -->
 ### 4.2 Renk Uzayı Karşılaştırması

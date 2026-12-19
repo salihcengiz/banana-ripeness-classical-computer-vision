@@ -11,6 +11,11 @@ Ana deney: RGB, HSV ve Lab renk uzaylarının sınıflandırma başarısına etk
 820 görüntü, 4 dengeli sınıf. Aynı görüntünün iki farklı sınıfta yer aldığı bir çift çıkarıldığı
 için 818 görüntü kullanılır.
 
+Veri setinde aynı muzun aynı gün birkaç yönden çekildiği setler ve birkaç muzun aynı ortamda
+dönüşümlü çekildiği bölümler vardır. Train/test ayrımı ve çapraz doğrulama bu çekim gruplarına
+göre yapılır (`splits/sessions.csv`, `splits/split.csv`); aksi hâlde aynı muz iki tarafa da düşer
+ve başarı yapay olarak yükselir.
+
 | Klasör | Sınıf | Görüntü |
 |---|---|---|
 | `Green` | `unripe` | 212 |

@@ -30,6 +30,7 @@ METRICS_DIR: Path = RESULTS_DIR / "metrics"
 # Sabit train/test ayrımı. data/ git'e girmediği için ayrı klasörde ve git'te tutulur: herkes aynı
 # test setini kullanır, scikit-learn sürümü değişse de ayrım değişmez (history [27]).
 SPLIT_CSV: Path = ROOT_DIR / "splits" / "split.csv"
+SESSIONS_CSV: Path = ROOT_DIR / "splits" / "sessions.csv"   # elle işaretlenmiş çekim aralıkları
 
 # Karşılaştırma küçük harfle yapılır (veri setinde .jpg, .JPG ve .jpeg karışık)
 IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png")
@@ -63,10 +64,19 @@ EXCLUDED_FILES: frozenset[str] = frozenset({
     "Ripe/Ripe_6.jpg",
 })
 
-# Yakın kopyalar (aynı muzun neredeyse aynı karesi) aynı gruba alınır ve train/test ile
-# CV katlarında birlikte tutulur. Ölçü: küçültülmüş BGR görüntüler arası RMSE (0–255).
+# Yakın kopyalar (neredeyse piksel piksel aynı kareler; dup_group). Ölçü: küçültülmüş BGR
+# görüntüler arası RMSE (0–255). Yalnız bilgi ve kontrol içindir: sızıntıyı önlemeye yetmiyor,
+# ayrım çekim gruplarıyla yapılır (aşağıda, history [38]).
 NEAR_DUP_THUMB_SIZE: int = 32
 NEAR_DUP_RMSE_MAX: float = 10.0      # 12'den itibaren farklı muzlar da birleşiyor
+
+# Çekim grupları (splits/sessions.csv, gözle işaretlendi, history [38]):
+# - set: aynı muzun aynı gün 4–6 yönden çekilmiş kareleri (düzenli bölümler)
+# - run: aynı zemin/ışıkta birkaç muzun dönüşümlü çekildiği bölüm; muzlar ayrılamadığı için
+#   bölümün tamamı tek grup
+# S1 (group_id): her set ve her run bir grup. S2 (group_s2): aynı sınıfta art arda gelen
+# S2_MERGE_SETS set birleştirilir (aynı muzun ertesi günleri de sızmasın diye; daha temkinli).
+S2_MERGE_SETS: int = 3
 
 # ---------------------------------------------------------------------------
 # Aşama 1 — Ön işleme
@@ -111,11 +121,13 @@ HIST_BINS: int = 16                  # kanal başına; 3 × (3 istatistik + 16) 
 # (her bin aynı sayıda tam sayı değeri kapsar). Aralık dışı değerler uç bine kırpılır.
 # Neden: 0–255'e yayılan histogramda Lab a*/b* binlerinin yalnız 3–5'i doluyordu (history [28]).
 # Hesap: color_spaces.hist_range, notebooks/03 bölüm 10. Uzay başına üç kanal, [alt, üst).
+# Çekim gruplarına göre yeni train ile yeniden hesaplandı (history [40]); eski train'e göre
+# V, L ve a* 1 birim kaydı.
 HIST_RANGE_PERCENTILES: tuple[float, float] = (1.0, 99.0)
 HIST_RANGES: dict[str, tuple[tuple[int, int], ...]] = {
     "rgb": ((0, 240), (0, 208), (0, 96)),
-    "hsv": ((5, 85), (16, 256), (1, 241)),
-    "lab": ((2, 210), (98, 146), (127, 207)),
+    "hsv": ((5, 85), (16, 256), (0, 240)),
+    "lab": ((3, 211), (97, 145), (127, 207)),
 }
 # H döngüseldir: bu değer ve üstündeki tonlar (kırmızı uç, siyahlaşmış bölgelerde görülür)
 # histogramdan önce 180 çıkarılarak 0'ın altına, fiziksel komşuları olan kırmızı/kahve tarafına
@@ -167,9 +179,18 @@ LBP_METHOD: str = "uniform"
 # Aşama 4 — Sınıflandırma
 # ---------------------------------------------------------------------------
 TEST_SIZE: float = 0.2
-CV_FOLDS: int = 5
+# Test seti sınıf başına bütün S2 gruplarından kurulur: toplamı sınıfın TEST_SIZE oranına
+# ±TEST_TOLERANCE görüntü yakın, en az TEST_MIN_GROUPS gruptan oluşan kombinasyonlar arasından
+# SEED ile rastgele biri (skora bakılmaz; history [38]). Arama rastgele sıralamaların
+# önekleriyle yapılır (TEST_SEARCH_ITER sıralama).
+TEST_TOLERANCE: int = 2
+TEST_MIN_GROUPS: int = 2
+TEST_SEARCH_ITER: int = 50_000
+# 3 kat: train'de overripe yalnız 3 çekim bölümünden oluşuyor; 5 katta bazı katlarda hiç
+# overripe kalmıyor ve F1 yapay olarak düşüyor (history [38]).
+CV_FOLDS: int = 3
 # features.csv'de özniteliklerden önce gelen, modele verilmeyen sütunlar
-META_COLUMNS: tuple[str, ...] = ("path", "label", "group_id", "split")
+META_COLUMNS: tuple[str, ...] = ("path", "label", "group_id", "group_s2", "split")
 
 # Kural tabanlı baseline: sırayla denenen (sınıf, öznitelik) kuralları; "öznitelik >= eşik"
 # ise o sınıf. Hiçbir kural tutmazsa BASELINE_DEFAULT. Sıra ve yön fiziksel gerekçeyle sabit:
