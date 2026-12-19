@@ -477,7 +477,11 @@ oluşan grup kombinasyonları arasından, sabit tohumla rastgele biri seçilir. 
 boyutlarına bakar, hiçbir skora bakmaz. Düz `StratifiedGroupKFold` büyük gruplarda bir sınıfın
 testini tek bir çekim bölümüne bırakıyordu; bu da testi temsil edici olmaktan çıkarıyordu. Her
 sınıfın test oranı %19,7–21,0'dır ve testte sınıf başına 3–7 grup vardır. Zemini mavi olan 11
-karenin tamamı test tarafına düşmüştür; bu kareler eğitimde hiç görülmez.
+karenin tamamı test tarafına düşmüştür; bu kareler eğitimde hiç görülmez ve beyaz dengesinin
+referansı olan beyaz kâğıt içermez. Bu yüzden, test sonuçları görülmeden önce, test skorlarının
+iki biçimde verilmesine karar verilmiştir: tüm test (167 görüntü, ana sonuç) ve mavi zemin hariç
+(156 görüntü, ek sonuç). İki skor yakınsa model zemin değişikliğine dayanıklıdır; belirgin
+biçimde farklıysa fark, görülmemiş çekim ortamından kaynaklanır.
 
 Ayrım bir dosyada sabitlenmiştir ve bütün deneylerde aynı test seti kullanılır. Model seçimi,
 hiperparametre araması ve çapraz doğrulama yalnızca eğitim kısmında yapılır. Çapraz doğrulama 3
@@ -530,9 +534,13 @@ etkiler?
   içinde `StandardScaler` ile birlikte, her uzayda aynı hiperparametre ızgarasıyla eğitilir.
   Hiperparametreler eğitim kısmında 3 katlı `StratifiedGroupKFold` ile seçilir; çekim
   grupları (bkz. 2) katlar arasında bölünmez.
-- **Metrikler:** accuracy ve F1-macro. Çapraz doğrulamanın ortalaması ± standart sapması ile
-  test seti skoru ayrı raporlanır. Test seti her konfigürasyonda yalnızca bir kez, seçilen
-  modelle kullanılır.
+- **Metrikler:** accuracy ve F1-macro. Çapraz doğrulamada her görüntü, kendisini görmemiş bir
+  modelle tahmin edilir ve skor bütün katların tahminleri üzerinden tek seferde hesaplanır
+  (birleşik out-of-fold skor); yanında katlar arası standart sapma verilir. Katların boyutları
+  ve sınıf dağılımları çok farklı olduğundan (ör. bir katta 13 `ripe` görüntü), kat
+  ortalaması küçük katlardaki birkaç hataya fazla ağırlık verir. Test seti her
+  konfigürasyonda yalnızca bir kez, seçilen modelle kullanılır ve iki biçimde raporlanır: tüm
+  test ve mavi zemin hariç (bkz. 3.6).
 
 **Konfigürasyonlar.**
 
@@ -577,7 +585,8 @@ en ayırıcı kanal ve bir uzayın başarısının tek bir kanaldan gelip gelmed
 **İstatistiksel karşılaştırma.** 3 katlı çapraz doğrulama yalnızca 3 eşleştirilmiş skor verir.
 İki yönlü Wilcoxon işaretli sıra testi bu kadar az eşleştirmeyle p < 0,05 düzeyine ulaşamaz (3
 eşleştirmede en küçük p = 2/8 = 0,25). Ayrıca katlardaki skorlar birbirinden bağımsız değildir, çünkü eğitim
-kümeleri örtüşür. Bu nedenle CV skorları betimsel olarak (ortalama ± std) verilir. İki uzayın
+kümeleri örtüşür. Bu nedenle CV skorları betimsel olarak (birleşik out-of-fold skor ve katlar
+arası standart sapma) verilir. İki uzayın
 en iyi modelleri arasındaki fark, test setindeki tahminler üzerinde McNemar testiyle sınanır
 [12]. Test seti 167 görüntü olduğu için birkaç görüntülük farklar anlamlı çıkmayabilir. Bu da
 bir sonuç olarak raporlanır.
@@ -607,8 +616,14 @@ ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
 ### 4.1 Model Karşılaştırması
 
 Bütün sonuçlar eğitim kısmında (651 görüntü), çekim gruplarına göre 3 katlı çapraz
-doğrulamayla elde edilmiştir. Test seti henüz kullanılmamıştır; bütün yöntemler en sonda
-birlikte, bir kez değerlendirilecektir.
+doğrulamayla elde edilmiştir: her model 3 kez, eğitim kısmının üçte ikisiyle eğitilip kalan üçte
+birde sınanır; son model bütün eğitim kısmıyla bir kez daha eğitilir. Test seti henüz
+kullanılmamıştır; bütün yöntemler en sonda birlikte, bir kez değerlendirilecektir.
+
+> **Not (güncellenecek):** Aşağıdaki tablo eski puanlamayla, yani üç katın F1 skorlarının
+> ortalamasıyla hesaplanmıştır. Proje bundan sonra birleşik out-of-fold skora geçmektedir (bkz.
+> 3.7); tablo bu ölçütle yeniden üretilecektir. Aynı veride iki ölçüt aynı sonucu verir: temel
+> model ile Random Forest berabere (0,918 / 0,913 ve 0,937 / 0,942), diğer modeller geride.
 
 | Model | F1-macro (ana gruplama) | F1-macro (kaba gruplama) | Seçilen hiperparametreler |
 |---|---|---|---|
@@ -618,8 +633,8 @@ birlikte, bir kez değerlendirilecektir.
 | Logistic Regression | 0,819 ± 0,098 | 0,834 ± 0,085 | C = 0,01 |
 | SVM (RBF) | 0,787 ± 0,142 | 0,787 ± 0,141 | C = 1, γ = 0,001 |
 
-*Bütün öznitelikler (199), ortalama ± standart sapma (3 kat). Kaba gruplamada art arda üç gün
-seti tek gruptur.*
+*Bütün öznitelikler (199); üç katın F1 skorlarının ortalaması ± standart sapması (eski
+puanlama). Kaba gruplamada art arda üç gün seti tek gruptur.*
 
 199 öznitelikle eğitilen ML modellerinin hiçbiri, üç fiziksel öznitelik kullanan temel modeli
 geçememektedir. En iyi ML modeli olan Random Forest temel modelle aynı düzeydedir; SVM ve
