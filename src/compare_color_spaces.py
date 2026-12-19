@@ -120,15 +120,21 @@ def robustness(train: pd.DataFrame, sets: dict[str, list[str]], fitted: dict,
     return pd.DataFrame(rows)
 
 
-def load_shifted(train: pd.DataFrame, factors: tuple[float, ...]
+def load_shifted(train: pd.DataFrame, factors: tuple[float, ...],
+                 mask_options: tuple[bool, ...] = (False, True), exposure_norm: bool = False
                  ) -> dict[tuple[float, bool], pd.DataFrame]:
-    """Parlaklık tablolarının train satırlarını ``train`` sırasıyla yükler."""
+    """Parlaklık tablolarının train satırlarını ``train`` sırasıyla yükler.
+
+    ``mask_options``: hangi maske seçenekleri yüklenir (``False`` = maske değişmiş görüntüden).
+    ``exposure_norm``: zemine göre parlaklık normalizasyonuyla çıkarılmış tablolar.
+    """
     shifted = {}
     for factor in factors:
-        for original_mask in (False, True):
-            path = brightness_csv(factor, original_mask)
+        for original_mask in mask_options:
+            path = brightness_csv(factor, original_mask, exposure_norm)
             if not path.is_file():
-                flag = " --mask-from-original" if original_mask else ""
+                flag = (" --mask-from-original" if original_mask else "") + (
+                    " --exposure-norm" if exposure_norm else "")
                 raise FileNotFoundError(f"{path} yok. Önce: python -m src.extract_features "
                                         f"--brightness {factor:g}{flag}")
             table = pd.read_csv(path).set_index("path").loc[train["path"]].reset_index().copy()

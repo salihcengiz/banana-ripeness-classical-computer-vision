@@ -7,8 +7,8 @@ import pytest
 
 from src import config
 from src.io_utils import load_dataset_index, read_image
-from src.preprocess import (clahe_lightness, gray_world, median_denoise, preprocess,
-                            preprocess_steps, resize_long_side)
+from src.preprocess import (clahe_lightness, gray_world, median_denoise, normalize_exposure,
+                            preprocess, preprocess_steps, resize_long_side)
 
 
 def _image(h: int, w: int, seed: int = 0) -> np.ndarray:
@@ -76,6 +76,47 @@ def test_gray_world_skips_without_background() -> None:
 def test_gray_world_handles_empty_channel() -> None:
     scene = _scene(paper=(0, 0, 0), banana=(40, 190, 210))         # zemin siyah
     assert np.array_equal(gray_world(scene), scene)
+
+
+# --- zemine göre parlaklık normalizasyonu ---
+
+def _v(image: np.ndarray) -> np.ndarray:
+    return cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 2].astype(int)
+
+
+def test_exposure_brings_paper_to_target() -> None:
+    out = normalize_exposure(_scene(paper=(150, 150, 150), banana=(40, 190, 210)), target_v=196)
+    assert abs(_v(out)[0, 0] - 196) <= 1
+
+
+def test_exposure_undoes_global_scaling() -> None:
+    # Işık şiddeti k ile değişince (zemin kırpılmıyorsa) normalize edilmiş görüntü aynı kalır.
+    scene = _scene(paper=(200, 200, 200), banana=(40, 190, 210))
+    reference = normalize_exposure(scene)
+    for factor in (0.6, 0.8, 1.2):
+        dimmed = np.clip(np.rint(scene * factor), 0, 255).astype(np.uint8)
+        assert np.abs(normalize_exposure(dimmed).astype(int) - reference.astype(int)).max() <= 2
+
+
+def test_exposure_keeps_hue_and_skips_without_background() -> None:
+    # Muz rengi, ölçeklenince (196 / 150) 255'e kırpılmayacak kadar koyu: kırpma tonu kaydırır.
+    scene = _scene(paper=(150, 150, 150), banana=(30, 140, 160))
+    hue = lambda img: cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[20:44, 10:54, 0].astype(int)
+    assert np.abs(hue(normalize_exposure(scene)) - hue(scene)).max() <= 1
+    yellow = _scene(paper=(40, 190, 210), banana=(40, 190, 210))   # zemin yok
+    assert np.array_equal(normalize_exposure(yellow), yellow)
+    black = _scene(paper=(0, 0, 0), banana=(40, 190, 210))         # zemin siyah
+    assert np.array_equal(normalize_exposure(black), black)
+
+
+def test_exposure_step_is_off_by_default_and_selectable() -> None:
+    image = _scene(paper=(150, 150, 150), banana=(40, 190, 210))
+    assert config.USE_EXPOSURE_NORM is False
+    assert "exposure" not in preprocess_steps(image)
+    steps = preprocess_steps(image, exposure_norm=True)
+    assert list(steps)[list(steps).index("gray_world") + 1] == "exposure"   # beyaz dengesinden sonra
+    assert np.array_equal(preprocess(image, exposure_norm=True), list(steps.values())[-1])
+    assert abs(_v(preprocess(image, exposure_norm=True))[0, 0] - config.EXPOSURE_TARGET_V) <= 1
 
 
 # --- CLAHE ---

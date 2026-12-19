@@ -32,10 +32,16 @@ from src.preprocess import preprocess
 from src.segment import banana_mask
 
 
-def brightness_csv(factor: float, mask_from_original: bool = False) -> Path:
-    """Parlaklığı değiştirilmiş öznitelik tablosunun yolu (ör. ``features_brightness_0.6.csv``)."""
+def brightness_csv(factor: float, mask_from_original: bool = False,
+                   exposure_norm: bool = False) -> Path:
+    """Parlaklığı değiştirilmiş öznitelik tablosunun yolu (ör. ``features_brightness_0.6.csv``).
+
+    ``exposure_norm``: zemine göre parlaklık normalizasyonuyla çıkarılmış tablo
+    (``features_expnorm_brightness_0.6.csv``).
+    """
+    stem = "features_expnorm" if exposure_norm else "features"
     suffix = "_origmask" if mask_from_original else ""
-    return config.FEATURES_DIR / f"features_brightness_{factor:g}{suffix}.csv"
+    return config.FEATURES_DIR / f"{stem}_brightness_{factor:g}{suffix}.csv"
 
 
 def change_brightness(image: np.ndarray, factor: float) -> np.ndarray:
@@ -48,16 +54,20 @@ def change_brightness(image: np.ndarray, factor: float) -> np.ndarray:
 
 
 def process_image(image: np.ndarray, brightness: float = 1.0,
-                  mask_from_original: bool = False) -> tuple[np.ndarray, dict[str, float]]:
+                  mask_from_original: bool = False,
+                  exposure_norm: bool | None = None) -> tuple[np.ndarray, dict[str, float]]:
     """Tek görüntü için Aşama 1–3: ön işleme, maske ve öznitelik sözlüğü.
 
     Bütün deneylerde aynı zincir kullanılır; maske HSV'de, öznitelikler maske içinden çıkar.
     ``brightness != 1`` ise görüntü önce ``change_brightness`` ile değiştirilir ve bütün zincirden
     geçer. ``mask_from_original`` ise maske değiştirilmemiş görüntüden alınır; böylece parlaklığın
-    yalnız özniteliklere etkisi, segmentasyona etkisinden ayrı ölçülür.
+    yalnız özniteliklere etkisi, segmentasyona etkisinden ayrı ölçülür. ``exposure_norm``: zemine
+    göre parlaklık normalizasyonu (bkz. ``preprocess.preprocess_steps``); maske de normalize
+    edilmiş görüntüden alınır.
     """
-    processed = preprocess(change_brightness(image, brightness) if brightness != 1 else image)
-    mask = banana_mask(preprocess(image) if mask_from_original else processed)
+    processed = preprocess(change_brightness(image, brightness) if brightness != 1 else image,
+                           exposure_norm)
+    mask = banana_mask(preprocess(image, exposure_norm) if mask_from_original else processed)
     return mask, extract_all(processed, mask)
 
 
@@ -84,17 +94,19 @@ def check_index(index: pd.DataFrame, raw_dir: Path) -> None:
 
 
 def extract_table(index: pd.DataFrame, raw_dir: Path, progress: bool = True,
-                  brightness: float = 1.0, mask_from_original: bool = False
+                  brightness: float = 1.0, mask_from_original: bool = False,
+                  exposure_norm: bool | None = None
                   ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     """``index``'teki her görüntü için öznitelik satırı; ayrıca maskeler (``path`` → maske).
 
     Satır sırası ``index``'in sırasıdır. Bütün satırların aynı sütunlara aynı sırada sahip
-    olduğu ve hiçbir değerin NaN/sonsuz olmadığı kontrol edilir. ``brightness`` ve
-    ``mask_from_original`` için bkz. ``process_image``.
+    olduğu ve hiçbir değerin NaN/sonsuz olmadığı kontrol edilir. ``brightness``,
+    ``mask_from_original`` ve ``exposure_norm`` için bkz. ``process_image``.
     """
     rows, masks, columns = [], {}, None
     for path in tqdm(index["path"], desc="öznitelik", disable=not progress):
-        mask, features = process_image(read_image(raw_dir / path), brightness, mask_from_original)
+        mask, features = process_image(read_image(raw_dir / path), brightness, mask_from_original,
+                                       exposure_norm)
         if columns is None:
             columns = list(features)
         elif list(features) != columns:
@@ -147,16 +159,23 @@ def main(argv: list[str] | None = None) -> None:
                              "data/features/features_brightness_K.csv")
     parser.add_argument("--mask-from-original", action="store_true",
                         help="maskeyi değiştirilmemiş görüntüden al (yalnız --brightness ile)")
+    parser.add_argument("--exposure-norm", action="store_true",
+                        help="zemine göre parlaklık normalizasyonu (deney); --out verilmezse "
+                             "data/features/features_expnorm[_brightness_K].csv")
     args = parser.parse_args(argv)
-    if args.brightness != 1 and args.out == config.FEATURES_CSV:
-        args.out = brightness_csv(args.brightness, args.mask_from_original)
+    if args.out == config.FEATURES_CSV:
+        if args.brightness != 1:
+            args.out = brightness_csv(args.brightness, args.mask_from_original, args.exposure_norm)
+        elif args.exposure_norm:
+            args.out = config.FEATURES_EXPNORM_CSV
 
     start = time.perf_counter()
     index = load_split(args.split)
     check_index(index, args.data)
     table, masks = extract_table(index, args.data, progress=not args.quiet,
                                  brightness=args.brightness,
-                                 mask_from_original=args.mask_from_original)
+                                 mask_from_original=args.mask_from_original,
+                                 exposure_norm=args.exposure_norm or None)  # yoksa config
     args.out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.out, index=False)
 

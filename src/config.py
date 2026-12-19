@@ -22,6 +22,8 @@ RAW_DIR: Path = DATA_DIR / "raw"
 PROCESSED_DIR: Path = DATA_DIR / "processed"
 FEATURES_DIR: Path = DATA_DIR / "features"
 FEATURES_CSV: Path = FEATURES_DIR / "features.csv"
+# Zemine göre parlaklık normalizasyonuyla çıkarılmış öznitelikler (deney, USE_EXPOSURE_NORM)
+FEATURES_EXPNORM_CSV: Path = FEATURES_DIR / "features_expnorm.csv"
 MODELS_DIR: Path = ROOT_DIR / "models"
 RESULTS_DIR: Path = ROOT_DIR / "results"
 FIGURES_DIR: Path = RESULTS_DIR / "figures"
@@ -100,6 +102,13 @@ WB_BG_MIN_RATIO: float = 0.05        # zemin bundan azsa beyaz dengesi uygulanma
 # CLAHE kapalı: gölgeleri koyulaştırıp V < DARK_V_MAX koşuluyla maskeye sokuyordu
 # (V<60'ta gölge sızan ripe görüntü 2 → 13). Segmentasyona katkısı görülmedi (history [18]).
 USE_CLAHE: bool = False
+# Zemine göre parlaklık normalizasyonu: beyaz dengesinden sonra görüntü, zeminin (S < WB_BG_S_MAX)
+# medyan V'si EXPOSURE_TARGET_V olacak şekilde ölçeklenir. Yalnız deney (ablation 6): ana
+# pipeline'da kapalı, çünkü normal ışıkta skoru biraz düşürüyor (history [50]). Hedef, train
+# görüntülerinde zeminin medyan V'si (beyaz dengesinden sonra; aralık 155–245). Veri setinde
+# zemin hiç 255'e kırpılmıyor; k = 1,4 ile çarpılınca görüntülerin %87'sinde kırpılıyor.
+USE_EXPOSURE_NORM: bool = False
+EXPOSURE_TARGET_V: int = 196
 
 # ---------------------------------------------------------------------------
 # Aşama 2 — Segmentasyon (her deneyde HSV'de, aynı parametrelerle)
@@ -210,18 +219,22 @@ BASELINE_RULES: tuple[tuple[str, str], ...] = (
 )
 BASELINE_DEFAULT: str = "ripe"
 
-# ML modelleri (StandardScaler + sınıflandırıcı). Hiperparametreler GridSearchCV ile train
-# içinde gruplu 3-kat CV'de seçilir; seçim ölçütü F1-macro. Izgaralar küçük tutulur: 651
-# görüntüde büyük ızgara CV skorunu iyimser yapar (seçim yanlılığı). Anahtarlar Pipeline
+# ML modelleri (StandardScaler + sınıflandırıcı). Hiperparametreler train içinde gruplu 3-kat
+# CV'de, birleşik out-of-fold F1-macro ile seçilir (cross_val.search). Izgaralar küçük tutulur:
+# 651 görüntüde büyük ızgara CV skorunu iyimser yapar (seçim yanlılığı). Anahtarlar Pipeline
 # adımına göre "clf__" önekli.
+# Düzenlileştirme (history [51]): eski ızgarada sık sık sınır değer seçiliyordu (SVM gamma 0,001
+# ve C 100, LogReg C 0,01 ve 10, RF min_samples_leaf 3, kNN 3 ve 15 komşu). Her biri sınır
+# yönünde bir-iki adım genişletildi. LogReg'de C yerine alpha = 1/C (scikit-learn 1.10'da C
+# kullanımdan kalkıyor; sonuç aynı): alpha büyüdükçe düzenlileştirme güçlenir.
 CV_SCORING: tuple[str, ...] = ("accuracy", "f1_macro")
 CV_REFIT: str = "f1_macro"
 MODEL_PARAM_GRIDS: dict[str, dict[str, list]] = {
-    "svm": {"clf__C": [0.1, 1, 10, 100], "clf__gamma": ["scale", 0.001, 0.01]},
-    "knn": {"clf__n_neighbors": [3, 5, 9, 15], "clf__weights": ["uniform", "distance"]},
+    "svm": {"clf__C": [0.1, 1, 10, 100, 1000], "clf__gamma": ["scale", 0.0001, 0.001, 0.01]},
+    "knn": {"clf__n_neighbors": [3, 5, 9, 15, 25], "clf__weights": ["uniform", "distance"]},
     "rf": {"clf__max_depth": [None, 10], "clf__max_features": ["sqrt", 0.3],
-           "clf__min_samples_leaf": [1, 3]},
-    "logreg": {"clf__C": [0.01, 0.1, 1, 10]},
+           "clf__min_samples_leaf": [1, 3, 5, 10]},
+    "logreg": {"clf__alpha": [0.01, 0.1, 1, 10, 100, 1000]},       # C = 100 … 0,001
 }
 RF_N_ESTIMATORS: int = 300
 LOGREG_MAX_ITER: int = 5000
@@ -278,3 +291,8 @@ LUMINANCE_EXPERIMENTS: dict[str, str] = {
     "hsv + sabit": "hsv+fixed", "hsv-V + sabit": "hsv_hs+fixed",
     "lab + sabit": "lab+fixed", "lab-L + sabit": "lab_ab+fixed",
 }
+# Zemine göre parlaklık normalizasyonu deneyi (ablation 6): aynı setler, mevcut ve normalize
+# edilmiş öznitelik tablolarıyla (USE_EXPOSURE_NORM).
+EXPOSURE_EXPERIMENTS: tuple[str, ...] = (
+    "rgb", "hsv", "lab", "rgb+fixed", "hsv+fixed", "lab+fixed", "all",
+)

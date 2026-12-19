@@ -7,8 +7,9 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.ablation import (ablation_design, column_group, group_importance, leave_one_out_delta,
-                          luminance_table, main, plot_luminance, plot_robustness)
+from src.ablation import (ablation_design, column_group, exposure_table, group_importance,
+                          leave_one_out_delta, luminance_table, main, plot_exposure,
+                          plot_luminance, plot_robustness)
 from src.compare_color_spaces import compare_feature_sets, robustness
 from src.train import feature_columns, make_models
 
@@ -34,7 +35,7 @@ def _table(per_class: int = 24, seed: int = 0) -> pd.DataFrame:
 
 @pytest.fixture
 def small_grids(monkeypatch: pytest.MonkeyPatch) -> dict:
-    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__C": [1.0]},
+    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__alpha": [1.0]},
                                                       "rf": {"clf__max_depth": [3]}})
     monkeypatch.setattr(config, "RF_N_ESTIMATORS", 20)
     return {k: v for k, v in make_models().items() if k in ("logreg", "rf")}
@@ -152,3 +153,42 @@ def test_luminance_table_and_figure(small_grids: dict, tmp_path: Path) -> None:
     base = pd.DataFrame({"factor": [0.6, 1.0], "cv_f1_macro": [0.8, 0.9]})
     plot_luminance(table, base, tmp_path / "lum.png")
     assert (tmp_path / "lum.png").stat().st_size > 0
+
+
+def test_exposure_table_and_figure(small_grids: dict, monkeypatch: pytest.MonkeyPatch,
+                                   tmp_path: Path) -> None:
+    monkeypatch.setattr(config, "EXPOSURE_EXPERIMENTS", ("hsv", "lab+fixed"))
+    train = _table()
+    norm = train.assign(hsv_v_std=train["hsv_v_std"] * 0.5)
+    dark = train.assign(lab_a_mean=train["lab_a_mean"] - 2)
+    table = exposure_table(train, norm, small_grids, {(0.6, False): dark}, {(0.6, False): norm})
+    assert set(table["variant"]) == {"mevcut", "normalize"}
+    assert set(table["factor"]) == {0.6, 1.0}
+    assert set(table.loc[table["model"] != "baseline", "experiment"]) == {"hsv", "lab+fixed"}
+    flags = table[table["model"] != "baseline"].drop_duplicates("experiment").set_index("experiment")
+    assert flags.loc["lab+fixed", ["space", "fixed"]].tolist() == ["lab", True]
+    # Değişmemiş tabloyla dayanıklılık ölçümü orijinal CV skorunu birebir vermeli
+    same = table[(table["variant"] == "normalize")].pivot_table(
+        index=["experiment", "model"], columns="factor", values="cv_f1_macro")
+    assert np.allclose(same[0.6], same[1.0])
+    plot_exposure(table, tmp_path / "exp.png")
+    assert (tmp_path / "exp.png").stat().st_size > 0
+
+
+def test_exposure_table_rejects_misaligned_tables(small_grids: dict) -> None:
+    train = _table()
+    with pytest.raises(ValueError, match="sırada"):
+        exposure_table(train, train.iloc[::-1].reset_index(drop=True), small_grids, None, None)
+
+
+def test_main_exposure_only(small_grids: dict, tmp_path: Path,
+                            monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "EXPOSURE_EXPERIMENTS", ("hsv",))
+    features, expnorm = tmp_path / "features.csv", tmp_path / "features_expnorm.csv"
+    _table().to_csv(features, index=False)
+    _table(seed=1).to_csv(expnorm, index=False)
+    main(["--features", str(features), "--features-expnorm", str(expnorm), "--out", str(tmp_path),
+          "--skip-robustness", "--exposure-only"])
+    table = pd.read_csv(tmp_path / "metrics" / "ablation_exposure.csv")
+    assert len(table) == 2 * (2 + 1)                    # tablo × (model + baseline)
+    assert not (tmp_path / "metrics" / "ablation.csv").exists()

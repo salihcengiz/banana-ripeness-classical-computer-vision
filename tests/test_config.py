@@ -33,3 +33,15 @@ def test_hue_thresholds_in_opencv_range() -> None:
     for lo, hi in (config.BANANA_HUE_RANGE, config.SPOT_HUE_RANGE,
                    config.GREEN_HUE_RANGE, config.YELLOW_HUE_RANGE):
         assert 0 <= lo < hi <= 179
+
+
+def test_model_grids_keep_old_values_and_use_alpha() -> None:
+    # Genişletilmiş ızgara eskisini kapsar (history [51]); LogReg C yerine alpha = 1/C kullanır.
+    grids = config.MODEL_PARAM_GRIDS
+    assert set(grids) == {"svm", "knn", "rf", "logreg"}
+    assert "clf__C" not in grids["logreg"]
+    assert {100, 10, 1, 0.1} <= set(grids["logreg"]["clf__alpha"])     # eski C: 0,01 … 10
+    assert {0.1, 1, 10, 100} <= set(grids["svm"]["clf__C"])
+    assert {"scale", 0.001, 0.01} <= set(grids["svm"]["clf__gamma"])
+    assert {3, 5, 9, 15} <= set(grids["knn"]["clf__n_neighbors"])
+    assert {1, 3} <= set(grids["rf"]["clf__min_samples_leaf"])

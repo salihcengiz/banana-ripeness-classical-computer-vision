@@ -27,6 +27,12 @@ Hazır olanlar:
     src/compare_color_spaces.py, src/cross_val.py; raporun 4.2 ve 4.3 bölümleri ([44])
   - Ablation + öznitelik önemi (3 renk uzayı, ekleyerek / birini çıkararak, aydınlatma;
     train CV): src/ablation.py; raporun 4.4 bölümü ([46]); parlaklık kanalı deneyi ([48])
+  - Zemine göre parlaklık normalizasyonu: deney olarak (ablation 6), ana zincirde kapalı;
+    raporun 3.1 ve 4.4 bölümleri ([50])
+  - Düzenlileştirme: genişletilmiş hiperparametre ızgaraları, LogReg alpha; raporun 3.6 bölümü
+    ([51])
+  - Bütün train CV sonuçları yeni ızgarayla; rapor 4.1-4.4 güncel; teste girecekler
+    donduruldu, rapor 3.7 "Test protokolü" ([53])
 
 Henüz yazılmayanlar:
   - src/ altındaki diğer modüller (evaluate, predict, visualize); içlerinde yalnızca
@@ -35,12 +41,13 @@ Henüz yazılmayanlar:
 Devam eden iş:
   - Yok
 
-Sıradaki iş:
-  - Işıktan bağımsız renk öznitelikleri: çöküşün ana kaynağı V/L kanalı ([48]); V/L'siz
-    şablon ya da zemine göre göreli V/L ile şablon kararı; düzenlileştirme; hepsi yalnız train
-    CV ile, evaluate.py'den önce
-  - evaluate.py
-  - Açık sorunlar: gölgeli kenarın leke sayılması ([33], çözülmesi gerekiyor)
+Sıradaki iş (sıra [49]'da):
+  - evaluate.py ve son test (bir kez): teste girecekler [53] DONDURMA listesinde, değişmez
+  - Testten sonra: predict.py, visualize.py ve figürler, rapor 4.5 / 5 / 6
+  - Paralel yapılabilir (sonucu değiştirmez): kısıtlara kalan sızıntı ([42], testin %18'i),
+    pipeline figürleri, predict.py iskeleti
+  - Yapılmayacak (bilinen kısıt, [52]): gölgeli kenarın leke sayılması ([33]), GLCM'nin iki
+    mesafesi ([21])
 
 
 KAYITLAR
@@ -948,3 +955,143 @@ KAYITLAR
   Sıradaki için not: Dayanıklılık ile orijinal skor arasında bir ödünleşim var (V/L bilgi de
           taşıyor). Şablon değiştirilecekse karar test görülmeden, yalnız train CV ile verilmeli;
           zemine göre göreli V/L, V'yi atmadan dayanıklılık sağlayabilir.
+
+[49] 2026-12-19 - Işıktan bağımsız öznitelikler + düzenlileştirme başladı
+  Üstlenen: Salih Cengiz, dal: feature/illumination-invariant
+  Kapsam: (1) Işıktan bağımsız öznitelikler: [48]'e göre karanlıktaki çöküşün ana kaynağı V/L.
+          Zemine (beyaz kâğıt) göre göreli parlaklık denenecek; V/L'siz şablonla ([48]) ve
+          mevcut şablonla karşılaştırılacak. (2) Düzenlileştirme: sınırda seçilen
+          hiperparametreler (LogReg C 0,01, SVM gamma 0,001, RF min_samples_leaf 3) için
+          ızgaralar genişletilecek; LogReg'de C yerine alpha = 1/C (scikit-learn 1.10 uyarısı).
+          Ölçüt [42] Karar 2, ayrım S1, test kilitli; karar yalnız train CV ile.
+  Sıra  : Kalan işlerin sırası: (1)-(2) -> bütün zinciri yeniden çalıştırma ve teste girecekleri
+          dondurma -> evaluate.py ve son test (bir kez) -> predict.py, visualize.py, rapor 4.5 /
+          5 / 6. Gölgeli kenar ([33]) ve GLCM mesafeleri ([21]) şimdilik ertelendi (Salih).
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
+
+[50] 2026-12-19 - Zemine göre parlaklık normalizasyonu: deney olarak eklendi, ana zincirde kapalı
+  Yapan : Salih Cengiz, dal: feature/illumination-invariant ([49])
+  Fikir : Beyaz dengesi ışığın rengini düzeltir, şiddetini düzeltmez (kazançlar oran). Aynı zemin
+          referansı (S < 40) parlaklık için: beyaz dengesinden sonra üç kanal aynı katsayıyla
+          çarpılır, zeminin medyan V'si EXPOSURE_TARGET_V = 196 olur (train medyanı).
+  Ölçüm (yalnız train, geçici betikle): zeminin medyan V'si 155-245, hiçbir görüntüde 255'e
+          kırpılmıyor; k = 1,4'te görüntülerin %87'sinde kırpılıyor (referans kaybolur).
+  Denenen iki seçenek (geçici betikle, yalnız train CV, 4 model ortalaması F1, k = 0,6 / 1,0):
+          A: ön işlemede (maske, leke, bütün öznitelikler göreli)  Lab 0,88 / 0,88
+          B: yalnız renk öznitelikleri normalize görüntüden          Lab 0,85 / 0,88
+          mevcut                                                     Lab 0,49 / 0,90
+          A daha dayanıklı (özellikle + sabit setlerde ve baseline'da); B bırakıldı.
+  Karar (Salih): Ana pipeline değişmez; A raporda ayrı deney olarak yer alır.
+  Kod   : - config: USE_EXPOSURE_NORM = False, EXPOSURE_TARGET_V, FEATURES_EXPNORM_CSV,
+            EXPOSURE_EXPERIMENTS (rgb, hsv, lab, her biri + sabit, all).
+          - preprocess.normalize_exposure; preprocess(_steps)'e exposure_norm (None = config).
+          - extract_features --exposure-norm -> features_expnorm[_brightness_K].csv. Varsayılan
+            çıktı değişmedi: features.csv yeniden üretildi, eskisiyle bayt bayt aynı.
+          - compare_color_spaces.load_shifted: mask_options, exposure_norm.
+          - ablation 6: exposure_table, plot_exposure, --exposure-only, --features-expnorm.
+            Çıktılar: results/metrics/ablation_exposure.csv, results/figures/ablation_exposure.png.
+            ~2,5 dk. Sonuçlar geçici betikle aynı (farklar <= 0,002).
+          - Testler: normalizasyon hedefe getiriyor, k ile çarpmayı geri alıyor, tonu korur, zemin
+            yoksa dokunmaz, varsayılan kapalı; tablo adları, --exposure-norm çıktısı; ablation
+            tablosu, hizalama hatası, --exposure-only. Toplam 139 test geçiyor.
+  Sonuç (F1, 4 model ortalaması; k = 0,6 / 0,8 / 1,0 / 1,2 / 1,4):
+            RGB  mevcut     0,182 0,428 0,745 0,605 0,437
+                 normalize  0,673 0,676 0,678 0,709 0,657
+            HSV  mevcut     0,369 0,636 0,853 0,775 0,606
+                 normalize  0,799 0,802 0,799 0,821 0,810
+            Lab  mevcut     0,493 0,783 0,902 0,824 0,692
+                 normalize  0,878 0,879 0,880 0,856 0,797
+          Lab + sabit RF: 0,569 / 0,941 -> 0,925 / 0,926 (k = 0,6 / 1,0). Baseline: 0,796 / 0,936
+          -> 0,907 / 0,911 (leke eşikleri V < 120, V < 60 göreli oluyor).
+  Yorum : Koyulaşmada çöküş yok (eğri k = 0,6-1,0 düz). Parlaklaşmada kazanç küçük (zemin
+          kırpılıyor). Uzay sırası değişmiyor (Lab > HSV > RGB). k = 1'de kayıp küçük ama
+          tutarlı: 7 set x 4 modelin 28'inde de ve baseline'da normalize daha düşük. Olası neden
+          (kanıt değil): çekim yanlılığı; zeminin medyan V'si tek başına gruplu CV'de F1 0,36
+          (şans 0,25), ripe çekimlerinde zemin daha parlak (209, diğerleri 193-195; geçici betikle,
+          yalnız train). Diğer olası neden: zemin tahmininin hatası. Ayrıştırılmadı.
+  Sınır : Yapay test görüntünün tamamını k ile çarpıyor, normalizasyon bunu tam geri alıyor;
+          kazancın bir kısmı tasarımdan. Bölgesel ışıkta (gölge) etki daha küçük olur.
+  Belgeler: Rapor 3.1 (yöntem), 4.4 (tablo, yorum, sınır); CLAUDE.md (Aşama 1 madde 5, ağaç,
+          Aşama 4 madde 5, komutlar); README.
+
+[51] 2026-12-19 - Düzenlileştirme: hiperparametre ızgaraları genişletildi; LogReg C -> alpha
+  Yapan : Salih Cengiz, dal: feature/illumination-invariant ([49])
+  Sorun : Eski ızgarada sınır değerler sık seçiliyordu (results/metrics/color_space_comparison.csv,
+          9 set): SVM gamma 0,001 (alt sınır) 7 sette, C 100 (üst) 5 sette; LogReg C 0,01 (alt) 3
+          sette, C 10 (üst) 3 sette; RF min_samples_leaf 3 (üst) 3 sette; kNN 3 ve 15 komşu
+          ikişer sette. En iyi ayar ızgaranın dışında olabilir.
+  Değişiklik: Her hiperparametre sınır yönünde bir-iki adım genişletildi (eski değerler korunur):
+            SVM     C [0,1 1 10 100 1000], gamma [scale 0,0001 0,001 0,01]      12 -> 20 ayar
+            kNN     komşu [3 5 9 15 25] x ağırlık                                 8 -> 10
+            RF      min_samples_leaf [1 3 5 10] (max_depth, max_features aynı)    8 -> 16
+            LogReg  alpha = 1/C [0,01 0,1 1 10 100 1000] (C 100 ... 0,001)        4 -> 6
+          LogReg'de C yerine alpha: scikit-learn 1.10 uyarısı ([41] Not). alpha = 1/C aynı sonucu
+          veriyor (iris'te katsayılar aynı). Testlerdeki clf__C de alpha'ya çevrildi; uyarı
+          artık çıkmıyor. test_config: yeni ızgara eskisini kapsıyor, LogReg C kullanmıyor.
+  Ölçüm (geçici betikle, yalnız train, aynı katlar, 9 set x 4 model, birleşik OOF F1):
+          36 ölçümün 19'unda fark yok, en fazla +0,071, ortalama +0,006. Set başına en iyi skor
+          6 sette aynı; E1 0,767 -> 0,776, all 0,936 -> 0,943, fixed 0,799 -> 0,800. En büyük
+          artışlar: SVM Lab+sabit 0,823 -> 0,894 (gamma 0,0001), RF HSV+Lab 0,842 -> 0,879
+          (min_samples_leaf 10). Renk uzayı sırası değişmiyor (Lab > HSV > RGB).
+  Not   : Yeni ızgara eskisini kapsadığı için CV skoru düşemez; küçük artışların bir kısmı seçim
+          yanlılığı. Bazı yeni seçimler yine sınırda (SVM gamma 0,0001 ve C 1000, RF leaf 10, LogReg
+          alpha 1000, kNN 25); seçim yanlılığını büyütmemek için ızgara daha fazla
+          genişletilmedi.
+  Etkisi: Rapor 4.1-4.4'teki sayılar eski ızgarayla; bütün zincir yeniden çalıştırılınca
+          (sıradaki iş) güncellenecek. [50]'deki parlaklık normalizasyonu ölçümleri de eski
+          ızgarayla.
+  Belgeler: Rapor 3.6 (modeller ve ızgara tablosu, gerekçe, ölçüm); config yorumu.
+
+[52] 2026-12-19 - Karar: gölgeli kenar ([33]) ve GLCM'nin iki mesafesi ([21]) çözülmeyecek
+  Karar (Salih): İkisi de bilinen kısıt olarak bırakılır, kod değişmez. [49]'daki "şimdilik
+          ertelendi" bu kayıtla kesinleşti. Test görülmeden verildi; testten sonra da
+          değiştirilmez.
+  Gerekçe: Gölgeli kenar: leke oranını yapay yükselten train örnekleri (güncel features.csv)
+          Green_212 0,20, Green_150 0,13, Semi_ripe_178 0,07; baseline'ın aşırı olgun eşiği
+          0,44'ün çok altında. [33]'teki Semi_ripe_7 (0,27) yeni ayrımda test'te olduğu için
+          rapordan çıkarıldı. GLCM: iki mesafe |r| > 0,97, yalnız fazlalık; doku grubunun
+          katkısı küçük ([46]).
+  Belgeler: Rapor 3.4 (gölgeli kenar kısıt paragrafı; GLCM cümlesi "değerlendirilecektir" ->
+          "yapılmamış, ikisi de tutulmuştur"); CLAUDE.md Aşama 3 "Bilinen kısıtlar".
+
+[53] 2026-12-19 - Zincir yeni ızgarayla yeniden çalıştırıldı; teste girecekler donduruldu
+  Yapan : Salih Cengiz, dal: feature/illumination-invariant
+  Çalıştırılan (yalnız train CV; test kullanılmadı): baseline (S1, S2), train --feature-set all
+          (S1, S2), compare_color_spaces, ablation (1-5), ablation --exposure-only. Öznitelik
+          tabloları yeniden üretilmedi: çıkarma değişmedi, features.csv bayt bayt aynı ([50]).
+  Sağlama: compare_color_spaces sonuçları [51]'deki geçici betikle birebir aynı.
+  Sonuç (F1-macro, birleşik OOF; S1 / S2):
+            baseline 0,936 / 0,939   RF 0,943 / 0,945   kNN 0,895 / 0,894
+            LogReg   0,853 / 0,856   SVM 0,826 / 0,831
+          RF baseline'ın 0,007 üstünde (std 0,036; aynı düzey). LogReg alpha 1000 (C 0,001), SVM
+          C 10 gamma 0,0001, RF min_samples_leaf 10. S1-S2 farkı en fazla 0,005.
+          Renk uzayı (en iyi model): Lab 0,933 (kNN) > HSV 0,900 (LogReg) > RGB 0,776 (RF); Lab 4
+          modelin 4'ünde HSV ve RGB'den iyi (eskiden 3'ünde). Lab+sabit RF 0,941, hepsi RF 0,943.
+          Tek kanal: H 0,883 > L 0,781 > R 0,767 > V 0,762 > a* 0,729 > G 0,692 > b* 0,670 > S 0,459
+          > B 0,351.
+          Ablation, değişen ifadeler: leke + oran k = 0,6'da 12 uzay x modelin 11'inde artırıyor
+          (Lab SVM -0,03; eskiden "hepsinde"); Lab'da SVM gruplarla 0,850 -> 0,894; birini
+          çıkarma 48 ölçümün 41'inde |ΔF1| <= 0,02. Parlaklık kanalı: HSV-V k = 0,6'da 0,363 ->
+          0,753. Normalizasyon: k = 1'de 28 ölçümün 27'sinde düşük (eskiden 28). Zemin parlaklığı
+          ipucu yeni ızgarayla da F1 0,36.
+  Belgeler: Rapor 4.1-4.4 bütün tablolar ve sayılar; 4.3'e normalizasyon deneyinin leke
+          eşikleri yorumunu desteklediği eklendi; 3.7'ye "Test protokolü"; CLAUDE.md §8 madde 7.
+
+  DONDURMA - teste girecekler (test görülmeden yazıldı; Salih inceledi ve onayladı, 2026-12-19):
+    1. Her set (config.COLOR_SPACE_EXPERIMENTS, 9 set) x 4 model + baseline, bütün train ile
+       CV'de seçilmiş ayarlarla bir kez eğitilir. Yorum her setin train CV'deki en iyi modeline
+       dayanır: E1 RF, E2 LogReg, E3 kNN, E4 LogReg, E5-rgb RF, E5-hsv SVM, E5-lab RF, fixed RF,
+       all RF. Diğer modellerin skorları da tabloda verilir.
+    2. Ana model = train CV'de en yüksek birleşik F1: all + RF (0,943). Lab+sabit RF (0,941) ile
+       fark gürültü düzeyinde, ama kural önceden belli: en yüksek skor. predict.py bu modeli
+       kullanır.
+    3. Skorlar: accuracy, F1-macro; tüm test (167, ana sonuç) ve mavi zemin hariç (156) ([42]).
+       Karışıklık matrisi ve yanlış sınıflanan örnekler: ana model ve baseline.
+    4. McNemar (iki yönlü, kesin binom, tüm test), Holm düzeltmesiyle 4 karşılaştırma:
+       E3 en iyisi - E1 en iyisi; E3 en iyisi - E2 en iyisi; E2 en iyisi - E1 en iyisi;
+       ana model - baseline.
+    5. Aydınlatma (test görüntüleri, k = 0,6 / 0,8 / 1,2 / 1,4, maske değişmiş): E1-E3 en iyi
+       modelleri, E5-lab RF, ana model, baseline. Normalizasyonlu tablolarla ([50]): Lab+sabit RF
+       ve baseline (bu kez normalize train ile eğitilmiş).
+    6. Değişmeyecekler: öznitelikler, eşikler, ızgaralar, model seçimi, ayrım. Test sonucu kötü
+       çıksa da olduğu gibi raporlanır. Bilinçli olarak yapılmayanlar: [52].

@@ -26,16 +26,22 @@ skorla (``cross_val``; test seti bu betikte kullanılmaz). Her renk uzayında
    yalnız renk ve renk + sabit). Soru: aydınlatma testindeki çöküş parlaklık kanalından mı
    geliyor? Işık şiddeti ölçeklenince H ve S değişmez, V ve L kayar (notebook 01). Kanal
    çıkarılınca orijinal parlaklıkta ne kaybedildiği ve karanlıkta ne kazanıldığı ölçülür.
+6. **Zemine göre parlaklık normalizasyonu** (yalnız ``--exposure-only`` ile): ön işlemede zemin
+   sabit parlaklığa getirilir (``preprocess.normalize_exposure``); maske, leke ve bütün
+   öznitelikler göreli olur. ``config.EXPOSURE_EXPERIMENTS`` setleri mevcut ve normalize edilmiş
+   tablolarla aynı CV ve aydınlatma testiyle ölçülür. Ana pipeline'da kapalıdır (history [50]).
 
 Çıktılar: ``results/metrics/ablation.csv``, ``ablation_robustness.csv``,
-``feature_importance.csv``, ``ablation_luminance.csv`` ve ``results/figures/
-ablation_cumulative.png``, ``ablation_leave_one_out.png``, ``ablation_robustness.png``,
-``feature_importance.png``, ``ablation_luminance.png``.
+``feature_importance.csv``, ``ablation_luminance.csv``, ``ablation_exposure.csv`` ve
+``results/figures/ablation_cumulative.png``, ``ablation_leave_one_out.png``,
+``ablation_robustness.png``, ``feature_importance.png``, ``ablation_luminance.png``,
+``ablation_exposure.png``.
 
 Kullanım::
 
     python -m src.ablation --features data/features/features.csv --out results/
     python -m src.ablation --luminance-only      # yalnız 5 (birkaç dakika)
+    python -m src.ablation --exposure-only       # yalnız 6; önce --exposure-norm tabloları
 """
 
 from __future__ import annotations
@@ -292,6 +298,69 @@ def plot_luminance(table: pd.DataFrame, base: pd.DataFrame, path: Path) -> None:
     _save(fig, path)
 
 
+def exposure_table(train: pd.DataFrame, train_norm: pd.DataFrame, models: dict,
+                   shifted: dict | None, shifted_norm: dict | None,
+                   group_column: str = "group_id") -> pd.DataFrame:
+    """Parlaklık normalizasyonu deneyi: ``config.EXPOSURE_EXPERIMENTS`` × model × tablo, her k'da F1.
+
+    ``variant`` = ``mevcut`` (``train``, ``shifted``) ya da ``normalize`` (``train_norm``,
+    ``shifted_norm``). İki tabloda da aynı görüntüler, aynı sırada ve aynı gruplarla olmalı:
+    katlar aynı kalır, fark yalnız ön işlemeden gelir. Baseline da iki tabloda ayrı ölçülür
+    (leke, yeşil oranı ve ton da normalize edilmiş görüntüden çıkar). ``shifted`` yoksa yalnız
+    orijinal parlaklık (k = 1) satırları döner.
+    """
+    if not (train_norm["path"].to_numpy() == train["path"].to_numpy()).all():
+        raise ValueError("Normalize edilmiş tablo train ile aynı görüntüleri aynı sırada içermiyor")
+    if not (train_norm[group_column].to_numpy() == train[group_column].to_numpy()).all():
+        raise ValueError("Normalize edilmiş tablonun grupları train ile farklı")
+    parts = []
+    for variant, table, moved in (("mevcut", train, shifted), ("normalize", train_norm, shifted_norm)):
+        sets = {fs: feature_columns(list(table.columns), fs) for fs in config.EXPOSURE_EXPERIMENTS}
+        scores, fitted = compare_feature_sets(table, sets, models, group_column, log=False)
+        if moved:
+            result = robustness(table, sets, fitted, moved, group_column)
+        else:
+            result = scores.assign(factor=1.0, mask="—")[["experiment", "model", "factor", "mask",
+                                                           "cv_accuracy", "cv_f1_macro",
+                                                           "cv_f1_macro_fold_std"]]
+        parts.append(result.assign(variant=variant))
+    result = pd.concat(parts, ignore_index=True)
+    result["space"] = result["experiment"].str.split("+").str[0]
+    result["fixed"] = result["experiment"].str.contains("fixed")
+    return result
+
+
+def plot_exposure(table: pd.DataFrame, path: Path) -> None:
+    """Parlaklık katsayısı × F1 (4 modelin ortalaması); uzay başına bir panel.
+
+    Renk: mevcut (mavi) / normalize (turuncu); düz çizgi yalnız renk, kesikli renk + sabit.
+    Noktalı: temel model, aynı renklerle.
+    """
+    spaces = [s for s in config.ABLATION_SPACES if s in set(table["space"])]
+    colors = {"mevcut": "#257de0", "normalize": "#f47230"}
+    names = {"mevcut": "mevcut", "normalize": "zemine göre normalize"}
+    fig, axes = _panels(len(spaces), height=3.7)
+    models = table[(table["model"] != "baseline") & table["space"].isin(spaces)]
+    for ax, space in zip(axes, spaces):
+        for (variant, fixed), rows in models[models["space"] == space].groupby(["variant", "fixed"]):
+            mean = rows.groupby("factor")["cv_f1_macro"].mean()
+            ax.plot(mean.index, mean.to_numpy(), color=colors[variant], linewidth=2,
+                    linestyle="--" if fixed else "-", marker="o", markersize=5,
+                    label=f"{space.upper()}{' + sabit' if fixed else ''}, {names[variant]}")
+        for variant, rows in table[table["model"] == "baseline"].groupby("variant"):
+            b = rows.sort_values("factor")
+            ax.plot(b["factor"], b["cv_f1_macro"], color=colors[variant], linestyle=":",
+                    linewidth=1.5, label=f"baseline, {names[variant]}")
+        ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
+        ax.set_xlabel("parlaklık katsayısı k", fontsize=8, color=TEXT_COLOR)
+        _style(ax)
+        ax.legend(frameon=False, fontsize=6, loc="lower center")
+    axes[0].set_ylabel("F1-macro (4 modelin ortalaması)", fontsize=9, color=TEXT_COLOR)
+    fig.suptitle("Zemine göre parlaklık normalizasyonu — aydınlatma dayanıklılığı (train, 3-kat "
+                 "gruplu CV)", fontsize=10, color=TEXT_COLOR)
+    _save(fig, path)
+
+
 def run_groups(train: pd.DataFrame, models: dict, shifted: dict | None, group_column: str,
                metrics: Path, figures: Path) -> None:
     """1–4: ekleyerek, birini çıkararak, aydınlatma ve öznitelik önemi."""
@@ -356,10 +425,29 @@ def run_luminance(train: pd.DataFrame, models: dict, shifted: dict | None, group
         plot_luminance(table, base[base["model"] == "baseline"], figures / "ablation_luminance.png")
 
 
+def run_exposure(train: pd.DataFrame, train_norm: pd.DataFrame, models: dict,
+                 shifted: dict | None, shifted_norm: dict | None, group_column: str,
+                 metrics: Path, figures: Path) -> None:
+    """6: zemine göre parlaklık normalizasyonu."""
+    table = exposure_table(train, train_norm, models, shifted, shifted_norm, group_column)
+    table.to_csv(metrics / "ablation_exposure.csv", index=False)
+    print("\nParlaklık normalizasyonu, F1 (4 modelin ortalaması); sütun = k:")
+    print(table[table["model"] != "baseline"]
+          .pivot_table(index=["experiment", "variant"], columns="factor", values="cv_f1_macro",
+                       sort=False).round(3).to_string())
+    print("\nModel bazında (baseline dahil):")
+    print(table.pivot_table(index=["experiment", "model", "variant"], columns="factor",
+                            values="cv_f1_macro", sort=False).round(3).to_string())
+    if shifted:
+        plot_exposure(table, figures / "ablation_exposure.png")
+
+
 def main(argv: list[str] | None = None) -> None:
-    """Ablation ölçümlerini (1–5) yapar; tablo ve figür yazar."""
+    """Ablation ölçümlerini (1–5, ya da ``--exposure-only`` ile 6) yapar; tablo ve figür yazar."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
+    parser.add_argument("--features-expnorm", type=Path, default=config.FEATURES_EXPNORM_CSV,
+                        help="zemine göre parlaklık normalizasyonuyla çıkarılmış tablo (6)")
     parser.add_argument("--out", type=Path, default=config.RESULTS_DIR,
                         help="sonuç kök klasörü (metrics/ ve figures/ altına yazar)")
     parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"])
@@ -367,6 +455,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--skip-robustness", action="store_true")
     parser.add_argument("--luminance-only", action="store_true",
                         help="yalnız parlaklık kanalı deneyi (5)")
+    parser.add_argument("--exposure-only", action="store_true",
+                        help="yalnız zemine göre parlaklık normalizasyonu deneyi (6)")
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
@@ -378,9 +468,19 @@ def main(argv: list[str] | None = None) -> None:
     if not args.skip_robustness:
         shifted = {key: t for key, t in load_shifted(train, config.BRIGHTNESS_FACTORS).items()
                    if not key[1]}                       # yalnız maske değişmiş görüntüden
-    if not args.luminance_only:
-        run_groups(train, models, shifted, args.groups, metrics, figures)
-    run_luminance(train, models, shifted, args.groups, metrics, figures)
+    if args.exposure_only:
+        train_norm = load_train(args.features_expnorm)
+        train_norm = train_norm.set_index("path").loc[train["path"]].reset_index()
+        shifted_norm = None
+        if not args.skip_robustness:
+            shifted_norm = load_shifted(train_norm, config.BRIGHTNESS_FACTORS, mask_options=(False,),
+                                        exposure_norm=True)
+        run_exposure(train, train_norm, models, shifted, shifted_norm, args.groups, metrics,
+                     figures)
+    else:
+        if not args.luminance_only:
+            run_groups(train, models, shifted, args.groups, metrics, figures)
+        run_luminance(train, models, shifted, args.groups, metrics, figures)
     print(f"Yazıldı: {metrics}/, {figures}/")
 
 

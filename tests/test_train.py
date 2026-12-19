@@ -60,7 +60,7 @@ def test_group_kfold_is_deterministic_and_keeps_groups() -> None:
 def test_main_uses_only_train_and_writes_outputs(tmp_path: Path,
                                                  monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {
-        "logreg": {"clf__C": [1.0]}, "knn": {"clf__n_neighbors": [3]}})
+        "logreg": {"clf__alpha": [1.0]}, "knn": {"clf__n_neighbors": [3]}})
     monkeypatch.setattr(config, "RF_N_ESTIMATORS", 10)
     train = _table()
     test = _table(per_class=5, seed=1).assign(split="test", spot_ratio=99.0)  # kullanılmamalı
@@ -81,7 +81,7 @@ def test_main_uses_only_train_and_writes_outputs(tmp_path: Path,
 
 def test_baseline_skipped_without_its_features(tmp_path: Path,
                                                monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__C": [1.0]}})
+    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__alpha": [1.0]}})
     features = tmp_path / "features.csv"
     _table().drop(columns=["ratio_green"]).to_csv(features, index=False)
     main(["--features", str(features), "--out", str(tmp_path / "models"),
