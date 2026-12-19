@@ -44,7 +44,9 @@ Henüz yazılmayanlar:
   - Yok
 
 Devam eden iş:
-  - Yok
+  - IEEE LaTeX raporları (Buse Koca, feature/latex-report, [63]-[67]);
+    test sonuçları ve şekiller eklendi ([66]), sadeleştirildi ([67]); kalan: Katkılar, Beyan,
+    [65] madde 5; değerlendirme [68] (yarın)
 
 Sıradaki iş (sıra [49]'da):
   - Test yapıldı ([55]); sonuçlar değişmez. Rapor metni ([56]) ve şekilleri ([58]) tamam.
@@ -52,6 +54,8 @@ Sıradaki iş (sıra [49]'da):
     tablosu: ieee_report.tex 524-528 ve ieee_report_tr.tex 536-540. satırlarda [51]'den önceki
     ızgara (SVM C ve γ, kNN k, RF min_samples_leaf, LogReg C; güncel değerler rapor 3.6 ve
     config.MODEL_PARAM_GRIDS, LogReg artık α = 1/C)
+    (Buse, [63]: ızgara tablosu güncel ızgarayla yeniden yazıldı, config ile aynı; Sonuçlar
+    / Sonuç bölümleri test sonuçlarıyla yazıldı, [66])
   - Yapılmayacak (bilinen kısıt, [52]): gölgeli kenarın leke sayılması ([33]), GLCM'nin iki
     mesafesi ([21])
 
@@ -1343,3 +1347,116 @@ KAYITLAR
           temel model semi_ripe; Overripe_48 → overripe (0,99), temel model overripe.
   Belgeler: CLAUDE.md (ağaç, komutlar, test listesi: evaluate / predict / visualize / demo
           testleri de eklendi), README.
+[63] 2026-12-19 - IEEE LaTeX raporları Salih'in sayılarıyla yeniden yazıldı (şimdilik)
+  Yapan : Buse Koca, dal: feature/latex-report
+  Dosyalar: report/ieee_report.tex (EN), report/ieee_report_tr.tex (TR), aynı yapıda.
+          Yöntem kısaltıldı (ayrıntılar report.md'de kalır); Sonuçlar, Tartışma, Sonuç ve
+          özet eklendi. Test sonuçları, Katkılar ve Beyan boş (TODO).
+  Sayıların kaynağı: Salih'in referans koşusu ([53]; report.md 4.1-4.4). Test sayıları
+          evaluate.py'den ([54]) gelecek. report.md bölüm 2'deki eski "0,79-0,91" yerine
+          yeni ızgaradaki 0,83-0,94 yazıldı (4.1 ile tutarlı).
+  Kontrol: Buse'nin makinesinde (Windows) aynı kodla baseline ve train --feature-set all
+          yeniden koşuldu; skorlar, seçilen ayarlar ve baseline eşikleri [53] ile birebir aynı.
+  Karar (şimdilik): rapordaki değerler [53]'ten alındı. İleride kod dondurulduktan sonra
+          bütün zincir (öznitelik tabloları -> baseline -> train -> compare -> ablation ->
+          evaluate -> visualize) tek bir makinede baştan sona çalıştırılırsa, rapordaki
+          sayılar ve figürler o koşunun sonuçlarıyla değiştirilebilir. Bu yapılırsa kod ve
+          modeller değişmeden yalnız tekrar edilir (testi görüp değiştirmek yok), commit
+          numarası ve ortam sürümleri kaydedilir.
+  Figürler: results/figures git'te değil; rapora girecek figürler seçilince report/figures/
+          altına kopyalanacak. Pipeline figürleri için visualize.py henüz boş.
+
+[64] 2026-12-19 - IEEE raporlarına gölgeli kenar kısıtı eklendi (Salih okusun)
+  Yapan : Buse Koca, dal: feature/latex-report
+  Dosyalar: report/ieee_report.tex ve report/ieee_report_tr.tex, Methods > Features,
+          kahverengi leke paragrafının sonu (report.md 3.4'teki kısıt paragrafının kısası).
+  İçerik: Gölgede kalan ince kenar şeridi hâlâ leke sayılıyor ([33]); train örnekleri
+          0,20 / 0,13 / 0,07 (Green_212, Green_150, Semi_ripe_178; dosya adları LaTeX'te
+          yazılmadı). Ham ve yarı olgun muzlarda leke oranını yapay yükseltir, yarı olgun-olgun
+          ayrımını etkileyebilir; baseline'ın aşırı olgun eşiğinin (0,44) çok altında. Test
+          görülmeden bilinçli olarak çözülmeden bırakıldığı yazıldı ([52]).
+  Not   : Semi_ripe_7 (0,27) test setinde olduğu için örnek verilmedi ([52]). Kod
+          değişmedi. LaTeX raporlarındaki diğer kısıtlar (GLCM mesafeleri, kalan sızıntı)
+          şimdilik eklenmedi.
+
+[65] 2026-12-19 - IEEE raporlarına formüller eklendi; içerik değerlendirmesi (yarın gözden geçirilecek)
+  Yapan : Buse Koca, dal: feature/latex-report
+  Eklenen: report/ieee_report.tex ve ieee_report_tr.tex: RGB->HSV ve RGB->Lab dönüşüm formülleri,
+          OpenCV 8 bit ölçeklemesi (H/2, 255S, 255V; L = 255L*/100, a, b + 128), GLCM'nin beş
+          özelliğinin formülleri, LBP tanımı (report.md 3.2 ve 3.4 ile aynı). Derlenmedi; Overleaf'te
+          korelasyon satırının sütuna sığdığı kontrol edilecek.
+  Değerlendirme (okuyucu gözüyle; karar verilmedi, yarın Buse gözden geçirecek):
+    1. Yoğunluk: cümle başına çok sayı; bazıları bağlamsız ("background channel spread
+       4-5 -> 11-15", "shaded examples 0.51 -> 0.08"). Yöntemdeki ara ölçümler azaltılabilir
+       (report.md'de kalır); bir kısmı figürlerle değiştirilebilir.
+    2. İddia gücü: özetteki "CIELAB clearly outperforms" ile renk uzayı tablosunda kat std'si
+       yok (kat std'leri 0,025-0,138). RF-baseline farkı 0,007'ye "aynı seviye" denirken
+       Lab-HSV farkı 0,033'e "açıkça" denmemeli. Std ekle veya dili yumuşat; test McNemar
+       sonuçları gelince netleşir.
+    3. Dayanıklılık tablosunda her satırda farklı model var (RGB RF, HSV LogReg, Lab kNN):
+       model farkı renk uzayı farkına karışıyor. En azından bir cümleyle belirt.
+    4. Tartışma ince, yorumlar Sonuçlar'a dağılmış. Toplanacaklar: kural neden ML kadar iyi,
+       kontrollü çekim dışına genellenebilirlik, sızıntı dersinin başka veri setleri için
+       anlamı. Test sonuçlarından sonra yazılması mantıklı.
+    5. Literatür zayıf: yalnız Mendoza 2004/2006. Bir iki güncel klasik çalışma ve veri seti
+       makalesinin sonuçlarıyla kısa bir konumlandırma eklenebilir.
+    6. Segmentasyon yalnız nitel ("masks follow the banana outline"): figürlerle kapanacak
+       (maske örnekleri).
+    7. Çerçeve: başlık/giriş ana katkıyı renk uzayı karşılaştırması olarak sunuyor; en güçlü
+       bulgular (sızıntı, "üç eşikli kural RF kadar iyi") özette ve sonuçta geride kalıyor.
+  Figür önceliği (yer darsa): pipeline adımları, başarılı/başarısız maske örnekleri, hata
+          çubuklu renk uzayı çubuk grafiği, dayanıklılık eğrisi, test confusion matrix'i.
+
+[66] 2026-12-20 - IEEE raporları test sonuçları ve şekillerle tamamlandı
+  Yapan : Buse Koca, dal: feature/latex-report (main'deki [55]-[58] alındıktan sonra)
+  Kaynak: report.md 1, 2, 4.5, 4.6, 5, 6 ve results/test/ (yalnız aktarım; sonuç veya kod
+          değişmedi). EN ve TR aynı yapıda: 22 başlık, 9 şekil, 10 tablo, 6 denklem.
+  Eklenen/değişen:
+    - Özet ve katkılar: test skorları (0,750 / 0,736, fark anlamlı değil), görülmemiş
+      overripe bölümü, Lab üstünlüğünün testte doğrulanmaması; katkı (iv) test + hata analizi.
+    - Veri seti: overripe'ın 3 bölüm olması. (Kalan sızıntı paragrafı da eklenmişti; kısıtlara
+      yalnız gölgeli kenar yazılması istendiği için EN ve TR'den çıkarıldı, Hata Analizi'ndeki
+      %18 cümlesiyle birlikte.)
+    - Yöntem: şekiller (ön işleme, segmentasyon, leke haritaları); test protokolünde Holm
+      kaynağı ve donma kontrolünün geçtiği.
+    - Sonuçlar: renk uzayı çubuk grafiği (hata çubuklu), CV dayanıklılık şekli, öznitelik
+      önemi paragrafı + şekli; yeni alt bölümler Test Seti Sonuçları (test tablosu,
+      karışıklık matrisleri, McNemar, test aydınlatma tablosu + şekli) ve Hata Analizi
+      (Overripe_126-154, diğer hatalar, yanlış sınıflanan görüntüler şekli).
+    - Tartışma ve Sonuç report.md 4.6 / 6'ya göre yeniden yazıldı; kaynaklara Holm 1979.
+  [65]'deki değerlendirmeden karşılananlar: 2 ("clearly" kaldırıldı, CIELAB-HSV farkının
+          testte doğrulanmadığı yazıldı, hata çubuklu şekil), 3 (satır başına model notu),
+          4 (tartışma genişledi), 6 (şekiller), 7 (özet ve sonuçta sızıntı ve test bulgusu öne
+          çıktı). Kalan: 1 (yoğunluk), 5 (literatür), Katkılar ve Beyan (TODO).
+  Not   : Öznitelik önemi CSV'sinde RGB şekil payı 0,0044; LaTeX'e "0,005'in altında"
+          yazıldı (report.md'deki "0,004'ün altında" bu değerle uyuşmuyor). Derlenmedi.
+
+[67] 2026-12-20 - IEEE raporları sadeleştirildi (açık ve anlaşılır, gereksiz ayrıntı yok)
+  Yapan : Buse Koca, dal: feature/latex-report
+  Neden : Önceki oturumdaki talimat ("gereksiz detay verme, abartma, açık ve anlaşılır olsun")
+          [64]-[66]'te uygulanmamış, raporlar yeniden yoğunlaşmıştı. Ayrıntılar report.md'de kalır.
+  Değişen (EN ve TR aynı): denklemler 6 -> 2 (dairesel ortalama ton, LBP; HSV/Lab ve GLCM
+          formülleri tanım + kaynağa indi); tablolar 10 -> 7 (test tablosu 5 satır, McNemar ve
+          test aydınlatma tabloları metne/şekle, tab:lum metne); dosya adları ve bağlamsız ara
+          sayılar çıkarıldı; cümleler kısaltıldı; kısıtlarda yalnız gölgeli kenar şeridi kaldı
+          ("aşırı olgun 3 bölüm" kısıt cümlesi çıkarıldı, bölüm yalnız 3-kat gerekçesinde geçiyor).
+  Düzeltme: Renk uzayı bölümündeki "RGB ile fark katlar arası std'ye göre büyük" iddiası
+          yanlıştı (RGB RF std 0,15, fark 0,157); yerine "std'ler büyük (0,15'e kadar), farklar
+          belirsiz; Lab-HSV farkı std'den küçük, test doğrulamıyor" yazıldı.
+  Kalan : Katkılar ve Beyan (TODO); literatür ([65] madde 5). Derlenmedi.
+
+[68] 2026-12-20 - Sadeleştirilmiş IEEE raporlarının değerlendirmesi (yarın gözden geçirilecek)
+  Yapan : Buse Koca (Claude ile), dal: feature/latex-report
+  Genel : Sadelik ve anlaşılırlık yeterli; hikâye net (sızıntı -> CV ~0,94 / test ~0,74 ->
+          görülmemiş "lekeli ama sarı" overripe -> renk uzayı etkisi yalnız karartmada).
+          Aşağıdakiler ekleme önerisi değil, karar Buse'nin; hiçbiri yapılmadı.
+    1. Fazla kısalan yerler: leke tanımında eşikler yok ("düşük V, turuncu-kahverengi ton";
+       config: H 5-25, V < 120, S < 210 veya V < 60), segmentasyonda ton aralığı (5-90) ve
+       morfoloji çekirdekleri (3x3 açma, 7x7 kapama) çıktı. Leke oranı ödevin zorunlu öğesi;
+       bir iki sayılık parantez yeterli. En önemli madde.
+    2. Dayanıklılık tablosunda (tab:robust) her satır farklı model; bunu söyleyen not
+       sadeleştirmede ([67]) çıkarıldı.
+    3. Literatür: yalnız Mendoza 2004/2006; başka çalışmalarla konumlandırma yok ([65] madde 5).
+    4. Zemine göre parlaklık normalizasyonu deneyi ([50]) raporda hiç geçmiyor; sunumda
+       sorulursa bir cümlelik iz faydalı olabilir.
+    5. Katkılar ve Beyan boş (TODO).
