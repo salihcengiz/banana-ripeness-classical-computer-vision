@@ -114,6 +114,16 @@ def make_split(index: pd.DataFrame) -> pd.Series:
     return split
 
 
+def group_kfold() -> StratifiedGroupKFold:
+    """Train içindeki çapraz doğrulamanın kat üreticisi (bütün yöntemlerde aynı).
+
+    Gruplu ve stratified, ``CV_FOLDS`` kat, ``SEED`` ile karıştırılmış. Baseline, ML
+    modelleri ve renk uzayı deneyi bu fonksiyonu kullanır; aynı train tablosunda aynı katları
+    üretir, böylece CV skorları doğrudan karşılaştırılabilir.
+    """
+    return StratifiedGroupKFold(n_splits=config.CV_FOLDS, shuffle=True, random_state=config.SEED)
+
+
 def load_split(path: Path = config.SPLIT_CSV) -> pd.DataFrame:
     """Sabitlenmiş ayrımı okur: ``path``, ``label``, ``group_id``, ``split``.
 
