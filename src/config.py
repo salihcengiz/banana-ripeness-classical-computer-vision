@@ -211,7 +211,7 @@ BASELINE_RULES: tuple[tuple[str, str], ...] = (
 BASELINE_DEFAULT: str = "ripe"
 
 # ML modelleri (StandardScaler + sınıflandırıcı). Hiperparametreler GridSearchCV ile train
-# içinde gruplu 5-kat CV'de seçilir; seçim ölçütü F1-macro. Izgaralar küçük tutulur: 654
+# içinde gruplu 3-kat CV'de seçilir; seçim ölçütü F1-macro. Izgaralar küçük tutulur: 651
 # görüntüde büyük ızgara CV skorunu iyimser yapar (seçim yanlılığı). Anahtarlar Pipeline
 # adımına göre "clf__" önekli.
 CV_SCORING: tuple[str, ...] = ("accuracy", "f1_macro")
