@@ -8,13 +8,13 @@ import pytest
 
 from src import config
 from src.ablation import (ablation_design, column_group, group_importance, leave_one_out_delta,
-                          main, plot_robustness)
+                          luminance_table, main, plot_luminance, plot_robustness)
 from src.compare_color_spaces import compare_feature_sets, robustness
 from src.train import feature_columns, make_models
 
 # Her gruptan bir-iki sütun; baseline'ın üç özniteliği (spot_ratio, ratio_green, hsv_h_mean) dahil
 INFORMATIVE = ("rgb_r_mean", "hsv_h_mean", "lab_a_mean", "spot_ratio")
-NOISE = ("rgb_r_std", "hsv_s_std", "lab_l_std", "spot_count", "ratio_green", "ratio_yellow",
+NOISE = ("rgb_r_std", "hsv_s_std", "hsv_v_std", "lab_l_std", "spot_count", "ratio_green", "ratio_yellow",
          "glcm_contrast_d1", "lbp_00", "shape_solidity")
 
 
@@ -113,6 +113,7 @@ def test_main_writes_outputs(small_grids: dict, monkeypatch: pytest.MonkeyPatch,
     assert set(table["space"].dropna()) == {"hsv", "lab"}
     importance = pd.read_csv(tmp_path / "metrics" / "feature_importance.csv")
     assert set(importance["space"]) == {"hsv", "lab"}
+    assert (tmp_path / "metrics" / "ablation_luminance.csv").is_file()
     for name in ("ablation_cumulative", "ablation_leave_one_out", "feature_importance"):
         assert (tmp_path / "figures" / f"{name}.png").stat().st_size > 0
 
@@ -129,3 +130,25 @@ def test_robustness_figure(small_grids: dict, monkeypatch: pytest.MonkeyPatch,
     shifted = {(0.6, False): dark, (1.4, False): train}
     plot_robustness(robustness(train, sets, fitted, shifted), table, tmp_path / "rob.png")
     assert (tmp_path / "rob.png").stat().st_size > 0
+
+
+def test_luminance_sets_drop_only_brightness_channel() -> None:
+    columns = list(_table().columns)
+    assert "hsv_v_std" in feature_columns(columns, "hsv")
+    assert set(feature_columns(columns, "hsv")) - set(feature_columns(columns, "hsv_hs")) == {"hsv_v_std"}
+    assert set(feature_columns(columns, "lab")) - set(feature_columns(columns, "lab_ab")) == {"lab_l_std"}
+    assert set(config.LUMINANCE_EXPERIMENTS.values()) >= {"hsv_hs", "lab_ab", "hsv_hs+fixed", "lab_ab+fixed"}
+
+
+def test_luminance_table_and_figure(small_grids: dict, tmp_path: Path) -> None:
+    train = _table()
+    dark = train.assign(hsv_v_std=train["hsv_v_std"] - 2, lab_l_std=train["lab_l_std"] - 2)
+    table = luminance_table(train, small_grids, {(0.6, False): dark})
+    assert "baseline" not in set(table["model"])
+    flags = table.drop_duplicates("experiment").set_index("experiment")
+    assert flags.loc["hsv-V", ["space", "luminance", "fixed"]].tolist() == ["hsv", False, False]
+    assert flags.loc["lab + sabit", ["space", "luminance", "fixed"]].tolist() == ["lab", True, True]
+    assert set(table["factor"]) == {0.6, 1.0}
+    base = pd.DataFrame({"factor": [0.6, 1.0], "cv_f1_macro": [0.8, 0.9]})
+    plot_luminance(table, base, tmp_path / "lum.png")
+    assert (tmp_path / "lum.png").stat().st_size > 0

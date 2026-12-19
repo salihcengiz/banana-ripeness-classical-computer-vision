@@ -731,9 +731,11 @@ kırılgan uzaydır: k = 0,6'da RGB modelleri dört sınıflı problemde şans d
 bile altına iner (0,13–0,21). HSV ve Lab
 daha dayanıklıdır, Lab en dayanıklısıdır. Bu sıralama, renk ile parlaklığın RGB'de iç içe, HSV ve
 Lab'da ise kısmen ayrı tutulmasıyla uyumludur. Ancak HSV ve Lab da beklenenden çok
-etkilenmektedir. Olası neden (ayrıca ölçülmedi), şablonun her uzaydan parlaklık kanalını da (V, L) ve kanal
+etkilenmektedir. Nedeni, şablonun her uzaydan parlaklık kanalını da (V, L) ve kanal
 histogramlarını içermesidir: H ve S parlaklıktan bağımsız olsa da V'nin ortalaması ve
 histogramı k ile birlikte kayar. Ayrıca a\* ve b\* de Lab'da parlaklıkla ölçeklenir (bkz. 3.2).
+Bu açıklama 4.4'teki parlaklık kanalı deneyiyle doğrulanmıştır: V çıkarılınca HSV'nin
+k = 0,6'daki F1'i 0,369'dan 0,749'a çıkar.
 
 En dayanıklı yöntem temel modeldir (k = 0,6'da 0,796, k = 1,4'te 0,798). Kullandığı ton (H) ve
 yeşil oranı parlaklıktan büyük ölçüde bağımsızdır. Leke oranı ise mutlak parlaklık eşikleri
@@ -822,13 +824,40 @@ renk oranı birlikte F1'i her uzayda artırır (RGB +0,07, HSV +0,10, Lab +0,07)
 modelin hepsinde aynı yöndedir. Doku ve şeklin etkisi ise modelden modele işaret değiştirir.
 HSV'deki son adımdaki artış (+0,05) çoğunlukla tek modelden (LogReg, 0,446 → 0,600) gelir.
 Parlaklaşmada (k = 1,4) etkiler daha küçüktür. Buna rağmen en iyi set bile temel modelin çok
-altında kalır (Lab k = 0,6'da 0,563'e karşı 0,796). Olası açıklama (ayrıca ölçülmedi): modelde
-baskın olan renk öznitelikleri (önemin %62–80'i) parlaklıkla birlikte kayar; sabit gruplar bu
-kaymayı ancak kısmen dengeleyebilir. Daha fazla dayanıklılık, sabit grup eklemekten çok renk
-şablonunu parlaklıktan bağımsız hale getirmeyi (ör. zemine göre göreli V/L) gerektirebilir.
+altında kalır (Lab k = 0,6'da 0,563'e karşı 0,796). Modelde baskın olan renk öznitelikleri
+(önemin %62–80'i) parlaklıkla birlikte kayar; sabit gruplar bu kaymayı ancak kısmen
+dengeleyebilir. Bu açıklama aşağıdaki parlaklık kanalı deneyiyle sınanmıştır.
+
+**Parlaklık kanalı.** Kaymanın parlaklık kanalından gelip gelmediğini sınamak için HSV'den V'nin,
+Lab'dan L'nin 19 özniteliği çıkarılmıştır (öznitelik çıkarma değişmez, yalnız sütun seçimi). Işık
+şiddeti ölçeklenince H ve S değişmez, V ve L ise ölçekle kayar (bkz. 3.2).
+
+| Öznitelik seti | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
+|---|---|---|---|---|---|
+| HSV | 0,369 | 0,636 | 0,853 | 0,775 | 0,606 |
+| HSV − V | 0,749 | 0,768 | 0,773 | 0,747 | 0,676 |
+| HSV − V + sabit | 0,699 | 0,760 | 0,784 | 0,759 | 0,714 |
+| Lab | 0,492 | 0,783 | 0,902 | 0,824 | 0,692 |
+| Lab − L | 0,671 | 0,827 | 0,881 | 0,810 | 0,724 |
+| Lab − L + sabit | 0,667 | 0,850 | 0,889 | 0,830 | 0,748 |
+| temel model | 0,796 | 0,893 | 0,936 | 0,918 | 0,798 |
+
+*F1-macro, dört modelin ortalaması; maske değişmiş görüntüden. Model bazında değerler
+`results/metrics/ablation_luminance.csv`, figür `results/figures/ablation_luminance.png`.*
+
+Parlaklık kanalı, aydınlatma çöküşünün ana kaynağıdır. V çıkarılınca HSV'nin k = 0,6'daki F1'i iki
+katına çıkar (0,369 → 0,749) ve eğri neredeyse düzleşir (k = 0,6–1,2 arasında 0,75–0,77). Bu,
+dört modelin hepsinde görülür (en az +0,24). Bedeli orijinal parlaklıktaki kayıptır: HSV'de
+−0,08 (0,853 → 0,773). Olası nedeni (ayrıca ölçülmedi), V'nin siyahlaşmış muzları ayırmak gibi
+gerçek bir bilgi de taşımasıdır. Lab'da
+kazanç daha küçük (0,492 → 0,671), bedel de küçüktür (−0,02). Kalan düşüşün olası nedeni a\* ve
+b\*'nin de parlaklıkla ölçeklenmesidir (bkz. 3.2). Parlaklaşmada (k = 1,4) kazanç sınırlıdır;
+olası nedeni piksellerin 255'e kırpılmasıyla H ve S'nin de bozulmasıdır. Dört modelin ortalamasında
+hiçbir set, hiçbir parlaklıkta temel modele ulaşmaz. Model bazında tek istisna HSV − V ile
+LogReg'dir: k = 0,6'da temel modeli geçer (0,824'e karşı 0,796), ama orijinal parlaklıkta geride kalır (0,833'e karşı 0,936).
 
 <!-- Şekil: results/figures/ablation_cumulative.png, ablation_leave_one_out.png,
-     ablation_robustness.png, feature_importance.png -->
+     ablation_robustness.png, feature_importance.png, ablation_luminance.png -->
 ### 4.5 Tartışma
 ## 5. Hata Analizi
 ## 6. Sonuç ve Gelecek Çalışmalar
