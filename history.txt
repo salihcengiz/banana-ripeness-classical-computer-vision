@@ -39,11 +39,13 @@ Hazır olanlar:
   - Tek görüntü tahmini (src/predict.py) ve rapor şekilleri (src/visualize.py,
     report/figures/, raporda 17 şekil) ([58])
 
+  - Renk uzayı sonuçlarının yorumu: notebooks/04_color_space_results.ipynb ([60])
+
 Henüz yazılmayanlar:
-  - Yok (bütün src/ modülleri çalışıyor)
+  - Yok
 
 Devam eden iş:
-  - Yok
+  - Demo pipeline'ı: src/demo.py (Salih Cengiz, [61])
 
 Sıradaki iş (sıra [49]'da):
   - Test yapıldı ([55]); sonuçlar değişmez. Rapor metni ([56]) ve şekilleri ([58]) tamam.
@@ -1270,3 +1272,46 @@ KAYITLAR
           şekilleri, 3.7'ye kanal kutu grafikleri, bölüm 5'e yanlış örnekler); şekil altyazıları
           örneklerin nasıl seçildiğini yazar. CLAUDE.md (ağaç, veri akışı, komutlar, §8 madde 10,
           §9 salkım), README.
+
+[59] 2026-12-19 - notebooks/04_color_space_results.ipynb başladı
+  Üstlenen: Salih Cengiz, dal: feature/notebook-04
+  Kapsam: CLAUDE.md'de listelenen ama yazılmamış notebook: Aşama 5 (renk uzayı) sonuçlarının
+          yorumlanması. Var olan sonuç dosyalarını okur (results/metrics/color_space_*,
+          ablation_*, results/test/); train CV ile test sonuçlarını yan yana gösterir. Yeni
+          ölçüm, seçim veya model eğitimi yapmaz; test sonuçları yalnız okunur ([55] kuralı).
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. Salih: ayrı üstlenme
+          commit'ine gerek yok, iş bitince birlikte atılacak.
+
+[60] 2026-12-19 - notebooks/04_color_space_results.ipynb yazıldı
+  Yapan : Salih Cengiz, dal: feature/notebook-04 ([59])
+  İçerik: 7 bölüm, var olan tabloları okur (results/metrics/color_space_*, ablation_luminance,
+          ablation_exposure; results/test/): (1) E1-E5 tablosu ve seçilen modellerin
+          config.TEST_BEST_MODELS ile aynı olduğu kontrolü, (2) tek kanal, (3) eğitim CV
+          aydınlatması ve maske etkisi (en fazla 0,052), (4) V/L çıkarma ve zemine göre
+          normalizasyon (k = 1'de 28'in 27'sinde normalize düşük), (5) eğitim CV ile test yan
+          yana, McNemar, (6) aydınlatma: eğitim CV ve test, (7) özet ve rapor 4.2 / 4.5'teki
+          sayılarla tutarlılık kontrolü (assert). Yeni ölçüm, seçim veya eğitim yok.
+  Yeni gözlem (yalnız okuma): test − eğitim CV farkı -0,066 (RGB) ile -0,249 (Lab kNN)
+          arasında; eğitim CV'si yüksek olan yöntemler daha çok düşüyor. CV sırası ile test
+          sırası arasındaki Spearman korelasyonu 0,43 (zayıf).
+  Figürler: results/figures/color_space_train_vs_test.png (deney başına eğitim CV ve test,
+          yatay gruplu çubuk), color_space_robustness_train_vs_test.png (iki panel, k'ye göre
+          F1). Renkler projenin paleti (dataviz referans paletinin ilk üç rengi; node
+          kurulu olmadığı için doğrulayıcı çalıştırılamadı, palet kılavuzda önceden
+          doğrulanmış). Rapora eklenmedi.
+  Not   : src modülleri matplotlib'i Agg arka ucuna aldığı için notebook'ta %matplotlib
+          inline gerekiyor. Notebook nbconvert --execute ile çalıştırıldı, hata yok.
+
+[61] 2026-12-19 - Demo pipeline'ı (src/demo.py) başladı
+  Üstlenen: Salih Cengiz (commit notebook 04 ile birlikte atılacak, Salih)
+  Neden : Ders görüntü işleme ağırlıklı; demoda tek bir görüntünün bütün ara adımları ve
+          sonucu gösterilecek.
+  Kapsam: Kendi komutu olan bir demo: python -m src.demo --image <görüntü>. Tek görüntü için
+          ara adımlar ve çıktı: orijinal, median, zemin referanslı gray-world beyaz dengesi,
+          zemine göre parlaklık normalizasyonu (deney; modelde kullanılmadığı belirtilir), HSV
+          kanalları, segmentasyon adımları (S Otsu, ton aralığı, koyu piksel, morfoloji, son
+          maske), leke haritası (kahverengi / koyu ayrı), yeşil-sarı oran haritası, doku (LBP),
+          öznitelik özeti, kural tabanlı modelin karar yolu, ana modelin olasılıkları ve
+          tahmin. Ayrıca her adım ayrı görüntü olarak (sunum için) ve JSON özet. Birim
+          testleriyle sınanır. Hiçbir sonuç, eşik veya model değişmez; test seti ölçüm için
+          kullanılmaz ([55] kuralı).
