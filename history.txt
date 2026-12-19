@@ -40,7 +40,7 @@ Henüz yazılmayanlar:
   - src/predict.py, src/visualize.py; içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - Yok
+  - predict.py + visualize.py (Salih Cengiz, feature/predict-visualize, [57])
 
 Sıradaki iş (sıra [49]'da):
   - Test yapıldı ([55]); sonuçlar değişmez. Rapor test sonuçlarıyla tamamlandı ([56]).
@@ -1222,3 +1222,13 @@ KAYITLAR
       ağaç: results/metrics açıklaması, results/test/; §8 madde 6, 8, 10, 11.
     - README proje yapısı (sessions.csv, results/test/), data/README (expnorm tabloları),
       dataset_report.md (güncel ve test skorları; "Sonuç (şimdilik)" -> karar verildi).
+
+[57] 2026-12-19 - predict.py ve visualize.py başladı
+  Üstlenen: Salih Cengiz, dal: feature/predict-visualize
+  Kapsam: (1) predict.py: tek görüntü için uçtan uca tahmin (ön işleme -> maske -> öznitelik ->
+          ana model, models/all/best_model.joblib): etiket + güven skoru (sınıf olasılıkları),
+          isteğe bağlı ara aşama görseli. (2) visualize.py: raporun yer tutucu şekilleri (3.1
+          ön işleme adımları ve CLAHE'nin gölgeye etkisi, 3.3 segmentasyon adımları ve kural
+          karşılaştırması, leke haritası). Yalnız görselleştirme: hiçbir sonuç, eşik veya model
+          değişmez; test seti ölçüm için kullanılmaz ([55] kuralı).
+  Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi.
