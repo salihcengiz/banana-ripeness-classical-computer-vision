@@ -134,6 +134,9 @@ banana-ripeness-classical-computer-vision/
 │   ├── predict.py            # Tek görüntü için uçtan uca tahmin (CLI): ana model (models/all/
 │   │                         #   best_model.joblib), etiket + güven + sınıf olasılıkları, uyarılar,
 │   │                         #   --out figür, --json, --all-components (salkım modu)
+│   ├── demo.py               # DEMO (sunum): tek görüntünün bütün görüntü işleme adımları + karar tek
+│   │                         #   figürde (ön işleme, HSV, segmentasyon, leke/renk/LBP, kural yolu,
+│   │                         #   olasılıklar); --steps her adım ayrı PNG, --json özet → results/demo/
 │   └── visualize.py          # Rapor figürleri: --image (tek görüntünün ara aşamaları) ve --report
 │                             #   (pipeline_*.png, spot_maps.png; örnekler kuralla, yalnız train'den;
 │                             #   config.REPORT_FIGURES'ı report/figures/'a kopyalar)
@@ -178,7 +181,11 @@ banana-ripeness-classical-computer-vision/
     ├── test_train.py         # Öznitelik seti seçimi, ortak CV katları, yalnız train kullanımı
     ├── test_cross_val.py     # Birleşik skor, out-of-fold tahmin, farklı doğrulama girdisi, arama
     ├── test_compare_color_spaces.py  # Kanal seçimi, deney tablosu, dayanıklılık ölçümü, figürler
-    └── test_ablation.py      # Deney listesi, grup eşlemesi, öznitelik önemi, ΔF1, uçtan uca
+    ├── test_ablation.py      # Deney listesi, grup eşlemesi, öznitelik önemi, ΔF1, uçtan uca
+    ├── test_evaluate.py      # Son test (yalnız sentetik): McNemar, Holm, donma kontrolü, yalnız train
+    ├── test_predict.py       # Tek görüntü tahmini: etiket/olasılık, uyarılar, salkım modu, CLI
+    ├── test_visualize.py     # Rapor figürleri, örneklerin yalnız train'den seçilmesi, kopyalama
+    └── test_demo.py          # Demo: ara adımların tutarlılığı, kural yolu, yalnız train eşikleri, CLI
 ```
 
 ### Veri akışı
@@ -348,6 +355,10 @@ python -m src.visualize --report       # rapor şekilleri → report/figures/ (�
 # Tek görüntü tahmini (ana model: models/all/best_model.joblib)
 python -m src.predict --image path/to/banana.jpg
 #   --out results/predictions/x.png (ara aşama figürü), --json, --all-components (salkım)
+
+# Demo (sunum): bütün görüntü işleme adımları + karar tek figürde → results/demo/
+python -m src.demo --image data/raw/Ripe/Ripe_1.jpg
+#   --steps (her adım ayrı PNG), --json (özet), --out <klasör>, --all-components
 
 # Testler
 pytest tests/

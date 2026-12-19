@@ -35,17 +35,16 @@ Hazır olanlar:
     donduruldu, rapor 3.7 "Test protokolü" ([53])
   - Son test (bir kez): src/evaluate.py, results/test/ ([55]); test F1 ana model 0,750,
     baseline 0,736 (train CV 0,943 / 0,936)
-
   - Tek görüntü tahmini (src/predict.py) ve rapor şekilleri (src/visualize.py,
     report/figures/, raporda 17 şekil) ([58])
-
   - Renk uzayı sonuçlarının yorumu: notebooks/04_color_space_results.ipynb ([60])
+  - Demo pipeline'ı: python -m src.demo --image <görüntü> ([62])
 
 Henüz yazılmayanlar:
   - Yok
 
 Devam eden iş:
-  - Demo pipeline'ı: src/demo.py (Salih Cengiz, [61])
+  - Yok
 
 Sıradaki iş (sıra [49]'da):
   - Test yapıldı ([55]); sonuçlar değişmez. Rapor metni ([56]) ve şekilleri ([58]) tamam.
@@ -1315,3 +1314,32 @@ KAYITLAR
           tahmin. Ayrıca her adım ayrı görüntü olarak (sunum için) ve JSON özet. Birim
           testleriyle sınanır. Hiçbir sonuç, eşik veya model değişmez; test seti ölçüm için
           kullanılmaz ([55] kuralı).
+
+[62] 2026-12-19 - Demo pipeline'ı yazıldı (src/demo.py)
+  Yapan : Salih Cengiz, dal: feature/demo ([61])
+  Komut : python -m src.demo --image <görüntü> [--out results/demo/] [--steps] [--json]
+          [--all-components]
+  Figür (tek sayfa, 5 satır, 19 görüntü paneli + histogram + metin):
+          1 ön işleme: orijinal, median 3×3, zemin referanslı beyaz dengesi (zemin renk farkı
+            önce → sonra), zemine göre parlaklık normalizasyonu (zemin V → 196; "deney, modelde
+            kapalı" yazar), zemin referans pikselleri (S < 40)
+          2 HSV ve eşikler: H (tam doygunlukta gösterim), S, V, S'de Otsu (eşik değeri), ton
+            aralığı 5-90, koyu V < 60
+          3 maske: S VE ton, VEYA koyu, açma + kapama, en büyük bileşen + delik (muz alanı %),
+            maske sınırı
+          4 öznitelikler: leke haritası (kahverengi macenta / koyu mavi), yeşil ve sarı pikseller,
+            LBP kodları, maske içi ton histogramı (ortalama çizgisi), başlıca öznitelik değerleri
+          5 karar: kural tabanlı modelin karar yolu (her kural için değer, eşik, ✔/✘; eşikler
+            features.csv'nin yalnız train satırlarından), ana modelin olasılıkları, tahmin,
+            temel modelin kararı, uyarılar
+  Kod   : Tahmin predict.predict_image'den (aynı zincir, aynı sonuç); ara adımlar
+          preprocess_steps ve segment_steps ile. --steps 19 adımı ayrı PNG yazar (sunum),
+          --json özet (tahmin, karar yolu, ara adım ölçüleri). .gitignore: results/demo/.
+  Testler: tests/test_demo.py (6, sentetik): ara adımlar tahminle aynı maske, leke türleri ve
+          yeşil/sarı pikseller ayrık ve maske içinde; karar yolu ilk sağlanan kuralda durur ve
+          modelin predict'iyle aynı; eşikler yalnız train'den; 19 benzersiz adım ve figür; muz
+          yokken de çiziyor; CLI figür + 19 PNG + JSON. Toplam 166 test geçiyor.
+  Deneme (araç denemesi, ölçüm değil; train görüntüleri): Semi_ripe_120 → semi_ripe (0,96),
+          temel model semi_ripe; Overripe_48 → overripe (0,99), temel model overripe.
+  Belgeler: CLAUDE.md (ağaç, komutlar, test listesi: evaluate / predict / visualize / demo
+          testleri de eklendi), README.

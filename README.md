@@ -39,7 +39,7 @@ pip install -r requirements.txt
 ## Kullanım
 
 > Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`), renk uzayı karşılaştırması (`src.compare_color_spaces`), ablation ve öznitelik önemi (`src.ablation`), son test (`src.evaluate`, bir kez yapıldı), tek
-> görüntü tahmini (`src.predict`), rapor figürleri (`src.visualize`) ve testler.
+> görüntü tahmini (`src.predict`), demo (`src.demo`), rapor figürleri (`src.visualize`) ve testler.
 
 ```bash
 python -m src.io_utils          # veri seti özeti, data/processed/dataset_index.csv
@@ -58,6 +58,7 @@ python -m src.ablation --exposure-only
 python -m src.evaluate                       # son test: bir kez yapıldı, results/test/ (history [55])
 python -m src.visualize --report             # rapor şekilleri → report/figures/
 python -m src.predict --image path/to/banana.jpg --out results/predictions/banana.png
+python -m src.demo --image path/to/banana.jpg --steps   # demo: bütün ara adımlar + karar
 pytest tests/
 ```
 
