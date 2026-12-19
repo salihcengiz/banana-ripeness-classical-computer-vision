@@ -65,7 +65,8 @@ def test_predict_before_fit_raises() -> None:
 def test_cross_validate_keeps_groups_and_covers_all_rows() -> None:
     table = _table(noise=1.0)
     table["group_id"] = np.arange(len(table)) // 2                # ikişerli yakın kopya grupları
-    scores, oof = cross_validate(table)
+    scores, oof, pooled = cross_validate(table)
+    assert 0 <= pooled["cv_f1_macro"] <= 1 and pooled["cv_f1_macro_fold_std"] >= 0
     assert len(scores) == config.CV_FOLDS and scores["n_val"].sum() == len(table)
     assert all(p in config.CLASSES for p in oof)                  # her satır tahmin edildi
     assert scores["accuracy"].between(0, 1).all()

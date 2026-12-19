@@ -620,32 +620,28 @@ doğrulamayla elde edilmiştir: her model 3 kez, eğitim kısmının üçte ikis
 birde sınanır; son model bütün eğitim kısmıyla bir kez daha eğitilir. Test seti henüz
 kullanılmamıştır; bütün yöntemler en sonda birlikte, bir kez değerlendirilecektir.
 
-> **Not (güncellenecek):** Aşağıdaki tablo eski puanlamayla, yani üç katın F1 skorlarının
-> ortalamasıyla hesaplanmıştır. Proje bundan sonra birleşik out-of-fold skora geçmektedir (bkz.
-> 3.7); tablo bu ölçütle yeniden üretilecektir. Aynı veride iki ölçüt aynı sonucu verir: temel
-> model ile Random Forest berabere (0,918 / 0,913 ve 0,937 / 0,942), diğer modeller geride.
-
 | Model | F1-macro (ana gruplama) | F1-macro (kaba gruplama) | Seçilen hiperparametreler |
 |---|---|---|---|
-| Kural tabanlı temel model | **0,918 ± 0,031** | 0,922 ± 0,036 | 3 eşik |
-| Random Forest | 0,913 ± 0,037 | 0,907 ± 0,041 | 300 ağaç, max_features 0,3, min_samples_leaf 3 |
-| kNN | 0,884 ± 0,026 | 0,883 ± 0,027 | 9 komşu |
-| Logistic Regression | 0,819 ± 0,098 | 0,834 ± 0,085 | C = 0,01 |
-| SVM (RBF) | 0,787 ± 0,142 | 0,787 ± 0,141 | C = 1, γ = 0,001 |
+| Kural tabanlı temel model | **0,936** (± 0,025) | 0,939 (± 0,029) | 3 eşik |
+| Random Forest | **0,936** (± 0,037) | 0,929 (± 0,041) | 300 ağaç, max_features 0,3, min_samples_leaf 3 |
+| kNN | 0,895 (± 0,028) | 0,894 (± 0,027) | 9 komşu, uzaklık ağırlıklı |
+| Logistic Regression | 0,841 (± 0,098) | 0,855 (± 0,085) | C = 0,01 |
+| SVM (RBF) | 0,825 (± 0,142) | 0,825 (± 0,141) | C = 1, γ = 0,001 |
 
-*Bütün öznitelikler (199); üç katın F1 skorlarının ortalaması ± standart sapması (eski
-puanlama). Kaba gruplamada art arda üç gün seti tek gruptur.*
+*Bütün öznitelikler (199). Birleşik out-of-fold F1-macro; parantez içinde F1'in katlar arası
+standart sapması. Kaba gruplamada art arda üç gün seti tek gruptur.*
 
 199 öznitelikle eğitilen ML modellerinin hiçbiri, üç fiziksel öznitelik kullanan temel modeli
 geçememektedir. En iyi ML modeli olan Random Forest temel modelle aynı düzeydedir; SVM ve
-Logistic Regression belirgin biçimde geride ve kararsızdır (standart sapma 0,10–0,14). Bu sonuç,
-yalnızca kopya gruplamasıyla ölçülen ilk skorlarla (ML modellerinde 0,96–0,97, temel modelde
-0,89) tam bir tezat oluşturur. Açıklaması şudur: eğitimde görülmemiş bir çekim ortamı (zemin,
-ışık, kamera) doğrulama kısmına düştüğünde, mutlak renk istatistiklerine ve histogramlara dayanan
-yüksek boyutlu modeller ortama özgü ipuçlarını ezberlemiş olduklarından genelleşemez. Leke oranı,
-yeşil piksel oranı ve ortalama ton ise ortam değişse de anlamını korur. İki gruplamanın
-sonuçları arasındaki fark en fazla 0,015'tir; aynı muzun art arda günlerinin ayrı gruplarda
-kalması sonucu değiştirmemektedir.
+Logistic Regression belirgin biçimde geride ve kararsızdır (katlar arası standart sapma
+0,10–0,14). Bu sonuç, yalnızca kopya gruplamasıyla ölçülen ilk skorlarla (ML modellerinde
+0,96–0,97, temel modelde 0,89) tam bir tezat oluşturur. Açıklaması şudur: eğitimde görülmemiş bir
+çekim ortamı (zemin, ışık, kamera) doğrulama kısmına düştüğünde, mutlak renk istatistiklerine ve
+histogramlara dayanan yüksek boyutlu modeller ortama özgü ipuçlarını ezberlemiş olduklarından
+genelleşemez. Leke oranı, yeşil piksel oranı ve ortalama ton ise ortam değişse de anlamını korur.
+İki gruplamanın sonuçları arasındaki fark en fazla 0,014'tür; aynı muzun art arda günlerinin ayrı
+gruplarda kalması sonucu değiştirmemektedir. Katların oluşumundaki küçük farklar (ör. grup
+numaralarının sırası) sonucu ±0,005 kadar oynatır; bu düzeydeki farklar anlamlı sayılmamalıdır.
 
 **Kural tabanlı temel model.** Bütün eğitim kısmında seçilen eşikler: leke oranı ≥ 0,436 →
 `overripe`, yeşil oranı ≥ 0,123 → `unripe`, ortalama ton ≥ 23,8 → `semi_ripe`, aksi hâlde
@@ -667,7 +663,90 @@ Hataların neredeyse tamamı komşu sınıflar arasındadır: `unripe` → `semi
 
 <!-- Şekil: results/figures/baseline_confusion_cv.png -->
 ### 4.2 Renk Uzayı Karşılaştırması
+
+Bütün sonuçlar eğitim kısmında, 3 katlı gruplu çapraz doğrulamayla ve birleşik out-of-fold
+F1-macro ile elde edilmiştir. Her öznitelik setinde dört model aynı ızgarayla aranmıştır. Test
+seti kullanılmamıştır.
+
+| Deney | Öznitelikler | Boyut | SVM | kNN | RF | LogReg | En iyi |
+|---|---|---|---|---|---|---|---|
+| E1 | RGB | 57 | 0,756 | 0,722 | 0,767 | 0,736 | 0,767 |
+| E2 | HSV | 57 | 0,846 | 0,850 | 0,815 | 0,900 | 0,900 |
+| E3 | Lab | 57 | 0,831 | **0,933** | 0,923 | 0,921 | **0,933** |
+| E4 | HSV + Lab | 114 | 0,817 | 0,894 | 0,842 | 0,919 | 0,919 |
+| E5 | RGB + sabit | 85 | 0,822 | 0,786 | 0,887 | 0,747 | 0,887 |
+| E5 | HSV + sabit | 85 | 0,863 | 0,858 | 0,833 | 0,838 | 0,863 |
+| E5 | Lab + sabit | 85 | 0,823 | 0,916 | **0,941** | 0,908 | **0,941** |
+| — | yalnız sabit | 28 | 0,750 | 0,743 | 0,799 | 0,754 | 0,799 |
+| — | hepsi | 199 | 0,825 | 0,895 | 0,936 | 0,841 | 0,936 |
+| — | temel model | 3 | | | | | 0,936 |
+
+*Sabit öznitelikler: leke, renk oranı, GLCM, LBP ve şekil (28). Katlar arası standart sapma
+grafikte hata çubuğu olarak gösterilmiştir (`results/figures/color_space_bar.png`).*
+
+**Renk uzayı sıralaması.** Aynı öznitelik şablonu ve aynı boyutta (57) renk uzayları belirgin
+biçimde ayrışır: en iyi modellere göre Lab (0,933) > HSV (0,900) > RGB (0,767). Lab, dört modelin
+üçünde HSV'den, dördünde de RGB'den iyidir. Fark RGB'de en büyüktür; RGB'de bütün modeller
+0,72–0,77 aralığında kalır. Bu sıralama hipotezle (HSV/Lab > RGB) uyumludur. HSV ile Lab'ı
+birleştirmek (E4) Lab'ın tek başına verdiğinden fazlasını vermez; boyut iki katına çıkar ama ek
+bilgi gelmez. Renk uzayından bağımsız sabit öznitelikler eklendiğinde (E5) Lab yine en iyisidir:
+Lab + sabit en iyi sonucu verir (Random Forest 0,941) ve temel modelle aynı düzeye ulaşır. Ancak
+sıralamanın geri kalanı değişir: RGB + sabit (0,887), HSV + sabit'ten (0,863) iyidir. Sabit
+öznitelikler RGB'nin en büyük eksiğini (ton ve leke bilgisi) kapatır, HSV'ye ise az şey ekler,
+çünkü HSV'nin ton kanalı bu bilginin bir kısmını zaten taşır. Yani uzaylar arası fark, tek başına
+renk öznitelikleri kullanıldığında en belirgindir.
+
+**Tek kanal analizi.** Her kanalın 19 özniteliği (ortalama, standart sapma, medyan ve 16 binlik
+histogram) tek başına kullanıldığında en ayırıcı kanal H'dir (kNN 0,876). Onu L (0,769), R (0,767)
+ve V (0,762) izler. En zayıf kanallar B (0,351) ve S'dir (0,457). Eğitim kümesinde Fisher oranına
+göre en ayırıcı görünen a\* (bkz. 3.7), dört sınıfı tek başına ayırmakta orta düzeydedir (0,694):
+a\* ham–yarı olgun–olgun geçişini iyi ayırır, ama olgun–aşırı olgun sınırında neredeyse
+bilgisizdir. Lab'ın birlikte başarısı, L'nin parlaklık bilgisi ile a\* ve b\*'nin renk bilgisinin
+birbirini tamamlamasından gelir. Bu da ön gözlemlerdeki "uzaylar arası fark tek kanaldan değil,
+kanalların birlikte taşıdığı bilgiden gelebilir" beklentisini destekler.
+
+<!-- Şekiller: results/figures/color_space_bar.png, results/figures/color_space_channels.png -->
+
 ### 4.3 Aydınlatma Dayanıklılığı
+
+Model her katta orijinal görüntülerle eğitilmiş, doğrulama katı ise parlaklığı k ile çarpılmış
+görüntülerden tahmin edilmiştir (k = 0,6 / 0,8 / 1,2 / 1,4; görüntü bütün zincirden geçirilir).
+Test seti kullanılmamıştır.
+
+| Öznitelik seti | Model | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
+|---|---|---|---|---|---|---|
+| RGB (E1) | RF | 0,133 | 0,322 | 0,767 | 0,549 | 0,421 |
+| HSV (E2) | LogReg | 0,330 | 0,600 | 0,900 | 0,791 | 0,586 |
+| Lab (E3) | kNN | 0,434 | 0,764 | 0,933 | 0,852 | 0,679 |
+| Lab (E3) | RF | 0,532 | 0,894 | 0,923 | 0,844 | 0,745 |
+| Lab + sabit (E5) | RF | 0,569 | **0,901** | 0,941 | 0,866 | 0,765 |
+| hepsi | RF | 0,545 | 0,894 | 0,936 | 0,857 | 0,765 |
+| temel model | — | **0,796** | 0,893 | 0,936 | **0,918** | **0,798** |
+
+*F1-macro, birleşik out-of-fold. Her uzayın en iyi modelleri gösterilmiştir; bütün modeller
+`results/metrics/color_space_robustness.csv` ve `results/figures/color_space_robustness.png`.*
+
+Parlaklık değişimi bütün renk temsillerini etkiler, ama etkisi uzaya göre çok farklıdır. RGB en
+kırılgan uzaydır: k = 0,6'da RGB modelleri dört sınıflı problemde şans düzeyinin (yaklaşık 0,25)
+bile altına iner (0,13–0,21). HSV ve Lab
+daha dayanıklıdır, Lab en dayanıklısıdır. Bu sıralama, renk ile parlaklığın RGB'de iç içe, HSV ve
+Lab'da ise kısmen ayrı tutulmasıyla uyumludur. Ancak HSV ve Lab da beklenenden çok
+etkilenmektedir. Olası neden (ayrıca ölçülmedi), şablonun her uzaydan parlaklık kanalını da (V, L) ve kanal
+histogramlarını içermesidir: H ve S parlaklıktan bağımsız olsa da V'nin ortalaması ve
+histogramı k ile birlikte kayar. Ayrıca a\* ve b\* de Lab'da parlaklıkla ölçeklenir (bkz. 3.2).
+
+En dayanıklı yöntem temel modeldir (k = 0,6'da 0,796, k = 1,4'te 0,798). Kullandığı ton (H) ve
+yeşil oranı parlaklıktan büyük ölçüde bağımsızdır. Leke oranı ise mutlak parlaklık eşikleri
+(V < 120, V < 60) içerdiği için temel modeldeki düşüşün olası kaynağıdır; bu, ayrıca
+ölçülmemiştir. Koyulaşma (k < 1), parlaklaşmadan (k > 1) daha zararlıdır. Olası açıklamalar:
+koyulaşan sağlıklı kabuk mutlak eşiklerin altına iner ve leke ya da siyahlaşmış bölge gibi
+görünür; parlaklaşmada ise piksellerin bir kısmı 255'e kırpılır (k = 1,4'te muz piksellerinin
+%13'ünde, bkz. 3.7).
+
+Maskenin değişen görüntüden mi yoksa orijinalden mi alındığı sonucu en fazla 0,06 değiştirir.
+Yani düşüş segmentasyondan değil, özniteliklerin kendisinden gelir.
+
+<!-- Şekil: results/figures/color_space_robustness.png -->
 ### 4.4 Ablation
 ### 4.5 Tartışma
 ## 5. Hata Analizi

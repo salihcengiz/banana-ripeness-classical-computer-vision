@@ -90,7 +90,8 @@ banana-ripeness-classical-computer-vision/
 │   └── features/
 │       ├── features.csv      # Her satır = bir görüntü: META_COLUMNS (path, label, group_id, group_s2, split), TÜM öznitelikler
 │       │                     #   Sütun önekleri: rgb_*, hsv_*, lab_*, spot_*, glcm_*, lbp_*, shape_*
-│       └── features_brightness_*.csv  # Parlaklık değiştirilmiş test kopyaları (dayanıklılık testi)
+│       └── features_brightness_<k>[_origmask].csv  # Parlaklığı k ile çarpılmış görüntülerin öznitelikleri
+│                             #   (dayanıklılık testi; _origmask: maske orijinal görüntüden)
 │
 ├── src/                      # Tüm kaynak kod
 │   ├── __init__.py
@@ -109,13 +110,17 @@ banana-ripeness-classical-computer-vision/
 │   │                         #   spot_features → kahverengi leke oranı, sayısı, boyutu
 │   │                         #   texture/shape → GLCM, LBP, şekil (ek öznitelikler)
 │   ├── extract_features.py   # Tüm veri seti için 1→2→3'ü çalıştırır, features.csv üretir
-│   │                         #   (3 renk uzayının öznitelikleri aynı CSV'de, önekle ayrılmış)
+│   │                         #   (3 renk uzayının öznitelikleri aynı CSV'de, önekle ayrılmış);
+│   │                         #   --brightness k [--mask-from-original] ile parlaklık tabloları
+│   ├── cross_val.py          # Train içi gruplu CV: out-of-fold tahmin, birleşik skor + kat std,
+│   │                         #   aynı ölçütle hiperparametre araması (baseline, train, compare ortak)
 │   ├── baseline.py           # AŞAMA 4.1: kural tabanlı baseline (leke → yeşil → ton eşikleri),
 │   │                         #   eşikler yalnız train'den; train içinde gruplu 3-kat CV
 │   ├── train.py              # AŞAMA 4: CSV'yi okur, birden çok sınıflandırıcıyı eğitir/karşılaştırır
 │   │                         #   --feature-set rgb|hsv|lab|hsv+lab|all ile öznitelik grubu seçilir
 │   ├── compare_color_spaces.py  # AŞAMA 5: RGB vs HSV vs Lab deneyi (ana derinlik deneyi)
-│   │                         #   aynı split/seed/modellerle her uzayı eğitir, tablo + grafik üretir
+│   │                         #   E1–E5, tek kanal, aydınlatma dayanıklılığı; hepsi train CV ile
+│   │                         #   (test seti en sonda evaluate.py ile), tablo +  üretir
 │   ├── evaluate.py           # Confusion matrix, classification report, yanlış sınıflanan örnekler
 │   ├── predict.py            # Tek görüntü için uçtan uca tahmin (CLI)
 │   └── visualize.py          # Rapor için ara aşama figürleri (pipeline adım adım)
@@ -152,7 +157,9 @@ banana-ripeness-classical-computer-vision/
     ├── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
     ├── test_extract_features.py  # features.csv: sütun sırası, split.csv ile eşleşme, örnek maskeler
     ├── test_baseline.py      # Eşik seçimi, kural sırası, gruplu CV, yalnız train kullanımı
-    └── test_train.py         # Öznitelik seti seçimi, ortak CV katları, yalnız train kullanımı
+    ├── test_train.py         # Öznitelik seti seçimi, ortak CV katları, yalnız train kullanımı
+    ├── test_cross_val.py     # Birleşik skor, out-of-fold tahmin, farklı doğrulama girdisi, arama
+    └── test_compare_color_spaces.py  # Kanal seçimi, deney tablosu, dayanıklılık ölçümü, figürler
 ```
 
 ### Veri akışı
@@ -288,8 +295,11 @@ python -m src.baseline --features data/features/features.csv --out results/
 python -m src.train --features data/features/features.csv --feature-set all --out models/
 #   → models/<set>/<model>.joblib + best_model.joblib, results/metrics/model_comparison_<set>.csv
 
-# Renk uzayı karşılaştırma deneyi (E1–E5 + dayanıklılık testi)
-python -m src.compare_color_spaces --features data/features/features.csv --data data/raw --out results/
+# Renk uzayı karşılaştırma deneyi (E1–E5 + tek kanal + dayanıklılık testi; yalnız train CV)
+# Önce parlaklık tabloları (k = 0.6, 0.8, 1.2, 1.4; her biri iki maske seçeneğiyle):
+#   python -m src.extract_features --brightness 0.6
+#   python -m src.extract_features --brightness 0.6 --mask-from-original
+python -m src.compare_color_spaces --features data/features/features.csv --out results/
 
 # Değerlendirme ve figürler
 python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
@@ -352,7 +362,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 5. [x] `features.py` + `extract_features.py` → `features.csv`
 6. [x] Kural tabanlı baseline (`baseline.py`; test skoru en sonda, modellerle birlikte)
 7. [ ] `train.py` + `evaluate.py` → model karşılaştırması (`train.py` yazıldı; sonuçları yeni gruplamayla yeniden alınacak, `evaluate.py` bekliyor)
-8. [ ] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi
+8. [x] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi (train CV; test skoru en sonda `evaluate.py` ile)
 9. [ ] Ablation + öznitelik önemi
 10. [ ] `visualize.py` ile rapor figürleri
 11. [ ] Rapor yazımı

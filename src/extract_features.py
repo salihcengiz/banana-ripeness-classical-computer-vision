@@ -32,13 +32,32 @@ from src.preprocess import preprocess
 from src.segment import banana_mask
 
 
-def process_image(image: np.ndarray) -> tuple[np.ndarray, dict[str, float]]:
+def brightness_csv(factor: float, mask_from_original: bool = False) -> Path:
+    """Parlaklığı değiştirilmiş öznitelik tablosunun yolu (ör. ``features_brightness_0.6.csv``)."""
+    suffix = "_origmask" if mask_from_original else ""
+    return config.FEATURES_DIR / f"features_brightness_{factor:g}{suffix}.csv"
+
+
+def change_brightness(image: np.ndarray, factor: float) -> np.ndarray:
+    """Görüntünün bütün kanallarını ``factor`` ile çarpar (0–255'e kırpılır).
+
+    Aydınlatma dayanıklılığı testi içindir: ışık şiddeti değişince kamera görüntüsü yaklaşık
+    olarak doğrusal ölçeklenir. Ön işlemeden önce, okunan görüntüye uygulanır.
+    """
+    return np.clip(np.rint(image.astype(np.float32) * factor), 0, 255).astype(np.uint8)
+
+
+def process_image(image: np.ndarray, brightness: float = 1.0,
+                  mask_from_original: bool = False) -> tuple[np.ndarray, dict[str, float]]:
     """Tek görüntü için Aşama 1–3: ön işleme, maske ve öznitelik sözlüğü.
 
     Bütün deneylerde aynı zincir kullanılır; maske HSV'de, öznitelikler maske içinden çıkar.
+    ``brightness != 1`` ise görüntü önce ``change_brightness`` ile değiştirilir ve bütün zincirden
+    geçer. ``mask_from_original`` ise maske değiştirilmemiş görüntüden alınır; böylece parlaklığın
+    yalnız özniteliklere etkisi, segmentasyona etkisinden ayrı ölçülür.
     """
-    processed = preprocess(image)
-    mask = banana_mask(processed)
+    processed = preprocess(change_brightness(image, brightness) if brightness != 1 else image)
+    mask = banana_mask(preprocess(image) if mask_from_original else processed)
     return mask, extract_all(processed, mask)
 
 
@@ -64,16 +83,18 @@ def check_index(index: pd.DataFrame, raw_dir: Path) -> None:
         raise ValueError(f"{wrong} görüntünün etiketi ayrım dosyasındakiyle farklı")
 
 
-def extract_table(index: pd.DataFrame, raw_dir: Path,
-                  progress: bool = True) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+def extract_table(index: pd.DataFrame, raw_dir: Path, progress: bool = True,
+                  brightness: float = 1.0, mask_from_original: bool = False
+                  ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     """``index``'teki her görüntü için öznitelik satırı; ayrıca maskeler (``path`` → maske).
 
     Satır sırası ``index``'in sırasıdır. Bütün satırların aynı sütunlara aynı sırada sahip
-    olduğu ve hiçbir değerin NaN/sonsuz olmadığı kontrol edilir.
+    olduğu ve hiçbir değerin NaN/sonsuz olmadığı kontrol edilir. ``brightness`` ve
+    ``mask_from_original`` için bkz. ``process_image``.
     """
     rows, masks, columns = [], {}, None
     for path in tqdm(index["path"], desc="öznitelik", disable=not progress):
-        mask, features = process_image(read_image(raw_dir / path))
+        mask, features = process_image(read_image(raw_dir / path), brightness, mask_from_original)
         if columns is None:
             columns = list(features)
         elif list(features) != columns:
@@ -121,12 +142,21 @@ def main(argv: list[str] | None = None) -> None:
                         help="results/masks altına N örnek maske görseli yaz (yalnız train)")
     parser.add_argument("--masks-dir", type=Path, default=config.MASKS_DIR, help=argparse.SUPPRESS)
     parser.add_argument("--quiet", action="store_true", help="ilerleme çubuğunu gizle")
+    parser.add_argument("--brightness", type=float, default=1.0, metavar="K",
+                        help="görüntüleri K ile çarp (aydınlatma testi); --out verilmezse "
+                             "data/features/features_brightness_K.csv")
+    parser.add_argument("--mask-from-original", action="store_true",
+                        help="maskeyi değiştirilmemiş görüntüden al (yalnız --brightness ile)")
     args = parser.parse_args(argv)
+    if args.brightness != 1 and args.out == config.FEATURES_CSV:
+        args.out = brightness_csv(args.brightness, args.mask_from_original)
 
     start = time.perf_counter()
     index = load_split(args.split)
     check_index(index, args.data)
-    table, masks = extract_table(index, args.data, progress=not args.quiet)
+    table, masks = extract_table(index, args.data, progress=not args.quiet,
+                                 brightness=args.brightness,
+                                 mask_from_original=args.mask_from_original)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.out, index=False)
 
