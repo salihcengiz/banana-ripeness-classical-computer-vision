@@ -181,6 +181,22 @@ BASELINE_RULES: tuple[tuple[str, str], ...] = (
     ("semi_ripe", "hsv_h_mean"),
 )
 BASELINE_DEFAULT: str = "ripe"
+
+# ML modelleri (StandardScaler + sınıflandırıcı). Hiperparametreler GridSearchCV ile train
+# içinde gruplu 5-kat CV'de seçilir; seçim ölçütü F1-macro. Izgaralar küçük tutulur: 654
+# görüntüde büyük ızgara CV skorunu iyimser yapar (seçim yanlılığı). Anahtarlar Pipeline
+# adımına göre "clf__" önekli.
+CV_SCORING: tuple[str, ...] = ("accuracy", "f1_macro")
+CV_REFIT: str = "f1_macro"
+MODEL_PARAM_GRIDS: dict[str, dict[str, list]] = {
+    "svm": {"clf__C": [0.1, 1, 10, 100], "clf__gamma": ["scale", 0.001, 0.01]},
+    "knn": {"clf__n_neighbors": [3, 5, 9, 15], "clf__weights": ["uniform", "distance"]},
+    "rf": {"clf__max_depth": [None, 10], "clf__max_features": ["sqrt", 0.3],
+           "clf__min_samples_leaf": [1, 3]},
+    "logreg": {"clf__C": [0.01, 0.1, 1, 10]},
+}
+RF_N_ESTIMATORS: int = 300
+LOGREG_MAX_ITER: int = 5000
 FEATURE_PREFIXES: dict[str, tuple[str, ...]] = {
     "rgb": ("rgb_",),
     "hsv": ("hsv_",),

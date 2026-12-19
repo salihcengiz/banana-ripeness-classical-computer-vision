@@ -33,9 +33,8 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
-from sklearn.model_selection import StratifiedGroupKFold
-
 from src import config
+from src.io_utils import group_kfold
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -113,7 +112,7 @@ def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None
     tahmin edilir).
     """
     model = model or RuleBasedClassifier()
-    folds = StratifiedGroupKFold(n_splits=config.CV_FOLDS, shuffle=True, random_state=config.SEED)
+    folds = group_kfold()
     y, groups = train["label"].to_numpy(), train["group_id"].to_numpy()
     oof = np.empty(len(train), dtype=object)
     rows = []

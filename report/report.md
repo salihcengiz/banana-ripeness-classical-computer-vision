@@ -567,6 +567,11 @@ ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
 ## 4. Deneyler ve Sonuçlar
 ### 4.1 Model Karşılaştırması
 
+> **Not (güncellenecek):** Bu bölümdeki sayılar eski, piksel düzeyindeki yakın kopya
+> gruplamasına dayanır. Bu gruplama aynı muzun aynı gün çekilmiş karelerini ve aynı çekim
+> ortamını train/test'e dağıttığı için sonuçlar iyimserdir (bkz. history.txt [38]). Bölüm,
+> yeni gruplamayla yeniden yazılacaktır.
+
 **Kural tabanlı temel model.** Eğitim kısmında (654 görüntü) 5 katlı gruplu çapraz doğrulamada
 doğruluk 0,890 ± 0,014, F1-macro 0,890 ± 0,014'tür. Bütün eğitim kısmında seçilen eşikler:
 leke oranı ≥ 0,363 → `overripe`, yeşil oranı ≥ 0,123 → `unripe`, ortalama ton ≥ 23,9 →

@@ -35,6 +35,7 @@ Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 - **Çelişkili etiket:** `Semi_ripe_81.jpg` ve `Ripe_6.jpg` bayt bayt aynıdır. Doğru etiket bilinmediği için ikisi de çıkarılır (`config.EXCLUDED_FILES`).
 - **Yakın kopyalar:** Aynı muzun neredeyse aynı kareleri vardır (ör. `Overripe_184`/`185`). `Ripe` sınıfında lekeleri rötuşlanmış gibi görünen çiftler de vardır (ör. `Ripe_140`/`196`). Küçültülmüş görüntülerde RMSE < 10 ile 23 grup (48 görüntü) bulunur; bunlar `group_id` ile hep aynı tarafta tutulur.
 - **Bu yöntemin yakalayamadığı:** Makaleye göre her muz dört yönden ve olgunlaşma boyunca her gün çekilmiştir. Yani aynı muzun kareleri farklı gruplarda, hatta farklı sınıflarda bulunabilir. Muz kimliği verilmediği için bu tam önlenemez; test skoru iyimser olabilir ve raporda kısıt olarak yazılır.
+- **⚠️ Ölçülen sızıntı (history.txt [38]):** Dosya sırasıyla tek tek incelendiğinde veri seti iki tür bölümden oluşuyor: aynı muzun aynı gün 4–6 yönden çekildiği *gün setleri* (~%30) ve aynı zemin/ışıkta birkaç muzun dönüşümlü çekildiği *çekim bölümleri* (~%70). `group_id` bunları yakalamıyor; mevcut `splits/split.csv` ile ML modellerinin CV skoru ~0,97 çıkıyor, gün setleri ve çekim bölümleri tek grup yapılınca 0,79–0,92'ye düşüyor (baseline 0,92'de kalıyor). Mevcut ayrım ve ona dayanan sonuçlar geçersiz; yeni gruplama history.txt [40]'ta yapılıyor. Alternatif veri setleri de incelendi, hiçbiri uygun değil (`report/dataset_report.md`).
 - **Etiketleme:** Etiketler uzman gözetiminde gözle verilmiştir, ölçüme dayalı bir ölçüt yoktur; komşu sınıfların sınırı özneldir.
 - **Çekim yanlılığı:** Zemin, ışık ve kamera mesafesi sınıflara göre değişir (muzun görüntüdeki medyan alanı `unripe`/`semi_ripe`'ta ~%14, `ripe`/`overripe`'ta ~%8–9; açık mavi zeminli 11 karenin, `Green_176`–`186`, hepsi `unripe`). Bu yüzden arka plan pikselleri ve ham piksel alanı öznitelik **olamaz**.
 
@@ -138,6 +139,7 @@ banana-ripeness-classical-computer-vision/
 │
 ├── report/                   # Akademik rapor
 │   ├── report.md             # (veya report.tex / .docx) — ana rapor
+│   ├── dataset_report.md     # İncelenen alternatif veri setleri ve neden kullanılamadıkları
 │   └── figures/              # Rapora konacak seçilmiş figürler
 │
 └── tests/                    # Basit birim testleri
@@ -148,7 +150,8 @@ banana-ripeness-classical-computer-vision/
     ├── test_segment.py       # Maske boş değil mi, doğru boyutta mı
     ├── test_features.py      # Vektör uzunluğu sabit mi, NaN yok mu
     ├── test_extract_features.py  # features.csv: sütun sırası, split.csv ile eşleşme, örnek maskeler
-    └── test_baseline.py      # Eşik seçimi, kural sırası, gruplu CV, yalnız train kullanımı
+    ├── test_baseline.py      # Eşik seçimi, kural sırası, gruplu CV, yalnız train kullanımı
+    └── test_train.py         # Öznitelik seti seçimi, ortak CV katları, yalnız train kullanımı
 ```
 
 ### Veri akışı
@@ -282,12 +285,13 @@ python -m src.baseline --features data/features/features.csv --out results/
 
 # Eğitim + model karşılaştırma (öznitelik seti seçilebilir)
 python -m src.train --features data/features/features.csv --feature-set all --out models/
+#   → models/<set>/<model>.joblib + best_model.joblib, results/metrics/model_comparison_<set>.csv
 
 # Renk uzayı karşılaştırma deneyi (E1–E5 + dayanıklılık testi)
 python -m src.compare_color_spaces --features data/features/features.csv --data data/raw --out results/
 
 # Değerlendirme ve figürler
-python -m src.evaluate --model models/best_model.joblib --features data/features/features.csv
+python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
 python -m src.visualize --image data/raw/Ripe/Ripe_1.jpg --out results/figures/
 
 # Tek görüntü tahmini
@@ -346,7 +350,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [x] `features.py` + `extract_features.py` → `features.csv`
 6. [x] Kural tabanlı baseline (`baseline.py`; test skoru en sonda, modellerle birlikte)
-7. [ ] `train.py` + `evaluate.py` → model karşılaştırması
+7. [ ] `train.py` + `evaluate.py` → model karşılaştırması (`train.py` yazıldı; sonuçları yeni gruplamayla yeniden alınacak, `evaluate.py` bekliyor)
 8. [ ] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi
 9. [ ] Ablation + öznitelik önemi
 10. [ ] `visualize.py` ile rapor figürleri

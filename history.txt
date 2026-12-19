@@ -7,7 +7,7 @@ silinmez; bir karar değişirse yeni kayıt açılır ve eskisinin numarası yaz
 Tasarımın tamamı CLAUDE.md'de, bütün eşik ve parametreler src/config.py'dedir.
 
 
-GÜNCEL DURUM (2026-12-18)
+GÜNCEL DURUM (2026-12-19)
 -------------------------
 Hazır olanlar:
   - Repo yapısı, config.py, dokümanlar, config ve veri seti testleri
@@ -20,16 +20,21 @@ Hazır olanlar:
     analiz notebook'u (notebooks/03) ([20], [21])
   - Renk uzayı keşfi (notebooks/01), raporun 1, 3.2 ve 3.7 bölümleri ([30])
   - Öznitelik tablosu: src/extract_features.py -> data/features/features.csv (818 x 199) ([34])
-  - Kural tabanlı baseline: src/baseline.py, train CV 0,890; raporun 3.6 ve 4.1 bölümleri ([35])
+  - Kural tabanlı baseline: src/baseline.py; raporun 3.6 ve 4.1 bölümleri ([35])
+  - ML eğitimi: src/train.py ([37])
+
+DİKKAT: splits/split.csv ve şimdiye kadarki bütün CV sonuçları sızıntılı ([38]). Yeni
+gruplama ([40]) bitene kadar sonuçlar rapora girmemeli.
 
 Henüz yazılmayanlar:
-  - src/ altındaki diğer modüller (train, evaluate, compare_color_spaces, predict,
-    visualize); içlerinde yalnızca açıklama var.
+  - src/ altındaki diğer modüller (evaluate, compare_color_spaces, predict, visualize);
+    içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - train.py + evaluate.py - Salih Cengiz, dal: feature/train ([36])
+  - Yeni gruplama ve ayrım (uçtan uca) - Salih Cengiz, dal: feature/session-split ([40])
 
 Sıradaki iş:
+  - evaluate.py (yeni ayrımdan sonra)
   - compare_color_spaces.py (E1-E5 + aydınlatma dayanıklılığı)
   - Açık sorunlar: mavi zeminli kareler,
     solidity'nin sap/kıvrım etkisi ([21]),
@@ -587,3 +592,116 @@ KAYITLAR
   Üstlenen: Salih Cengiz, dal: feature/train
   Not   : Aynı iş iki kez yapılmasın diye işe başlarken kaydedildi. compare_color_spaces.py
           henüz kimsede değil.
+
+[37] 2026-12-19 - train.py yazıldı; ilk sonuçlar ŞİŞİRİLMİŞ çıktı ([38])
+  Ne yapıyor: features.csv'nin yalnız train satırlarıyla SVM (RBF), kNN, Random Forest ve
+          Logistic Regression'ı karşılaştırır. Her model StandardScaler + sınıflandırıcıdan
+          oluşan bir Pipeline; hiperparametreler GridSearchCV ile train içinde gruplu CV'de,
+          F1-macro'ya göre seçilir. --feature-set: rgb, hsv, lab, fixed, bunların "+" ile
+          birleşimi (ör. hsv+lab, rgb+fixed) veya all. Baseline "all" tablosuna eklenir.
+          Test seti kullanılmaz.
+          python -m src.train --features data/features/features.csv --feature-set all --out models/
+          Çıktılar: models/<set>/<model>.joblib ve best_model.joblib (model + sütunlar + CV
+          skorları), results/metrics/model_comparison_<set>.csv.
+  Diğer değişiklikler:
+    - io_utils.group_kfold(): train içi CV'nin kat üreticisi tek yerde. Baseline, ML
+      modelleri ve renk uzayı deneyi aynı katları kullanır, skorlar karşılaştırılabilir.
+      Baseline buna taşındı; sonucu değişmedi (doğrulandı).
+    - config: MODEL_PARAM_GRIDS (küçük ızgaralar: büyük ızgara 654 görüntüde seçim
+      yanlılığı yaratır), CV_SCORING, CV_REFIT, RF_N_ESTIMATORS, LOGREG_MAX_ITER.
+    - Baseline yalnız kendi 3 özniteliği tabloda varsa çalıştırılır (testler yakaladı).
+    - tests/test_train.py: öznitelik seti seçimi, aynı katlar, yalnız train kullanımı.
+      Toplam 105 test geçiyor.
+  İlk sonuç (eski group_id ile, train içi 5-kat CV, F1-macro):
+            baseline 0,890  SVM 0,975  kNN 0,967  RF 0,964  LogReg 0,972
+  Neden şüphelenildi: CLAUDE.md "başarı şüpheli derecede yüksekse" uyarısı ve kNN'nin en
+          iyi ayarının 3 komşu çıkması (her görüntünün train'de bir "ikizi" var gibi).
+  Durum : Kod doğru, ama bu sayılar sızıntılı ([38]) ve rapora girmemeli. evaluate.py
+          yazılmadı; yeni gruplama ([40]) bitince yazılacak.
+
+[38] 2026-12-19 - Veri sızıntısı: aynı muz ve aynı çekim ortamı train/test'e dağılıyor
+  Bulgu 1 (en yakın komşu): Öznitelik uzayında her train görüntüsünün en yakın komşusu
+          (yakın kopya grubu hariç) %96 aynı sınıfta. Gözle bakılan 8 çiftin en az 4'ü
+          aynı muz (Green_125/110, Overripe_151/152, 59/60, 25/58); Semi_ripe_99 / Ripe_7
+          farklı günlerde aynı muz gibi.
+  Bulgu 2 (dosya numarası): En yakın komşuların %31'i aynı sınıfta ve dosya numarası en
+          çok 3 farklı; şansla beklenen ~%3. Ardışık numaralar büyük ölçüde aynı muz /
+          aynı çekim.
+  Bulgu 3 (veri setinin yapısı, 818 görüntünün hepsi dosya sırasıyla gözle incelendi):
+    - Düzenli bölümler (~%30): aynı muz aynı gün 4-6 yönden çekilmiş (çoğunlukla 4 yatay
+      + 2 dikey kare). unripe 1-117, semi_ripe 13-123, ripe 1-14.
+    - Dönüşümlü bölümler (~%70): aynı zemin/ışıkta birkaç muz sırayla çekilmiş; ardışık
+      kare aynı muz değil, bir muz bütün bölüme dağılmış (ör. unripe 131-175, overripe
+      1-63 siyah muzlar, ripe 100-152 ince muzlar).
+    - Çekim ortamları sınıflara göre değişiyor (zemin rengi, ışık, kamera mesafesi).
+    - group_id (32x32 RMSE < 10) yalnız neredeyse piksel piksel aynı kareleri yakalıyor;
+      yukarıdakilerin hiçbirini yakalamıyor.
+  Denenip bırakılanlar:
+    - Sabit dosya bloğu (aynı sınıfta ardışık 8 / 16 numara bir grup): set boyları
+      değişken, blok sınırları aynı muzun kareleri arasından geçebiliyor (Salih itirazı).
+      Ölçüm yine de verildi: 8'li blokla ML F1 0,936-0,945 (3-4 puan düşüş), baseline 0,896.
+    - Otomatik set sınırı (ardışık kareler arası boyut/şekil/renk mesafesi): dağılım iki
+      tepeye ayrılmıyor; aynı muzun farklı yüzleri çok farklı, setleri fazla bölüyor.
+    - Farklı günlerde aynı muzu bulma (SIFT + oran testi + RANSAC, klasik): aynı muz ile
+      farklı muz çiftleri aynı düzeyde 2-5 iç nokta veriyor; yalnız aynı günün neredeyse
+      aynı pozu eşleşiyor. Muz kimliği klasik yöntemle ve gözle güvenilir bulunamıyor.
+  Önerilen gruplamalar (geçici dosyalarda kuruldu, repoya girmedi):
+    S1: düzenli bölümlerde her gün seti bir grup, dönüşümlü bölümler tek grup (67 grup).
+    S2: düzenli bölümlerde ardışık 3 gün seti bir grup (farklı günlerin sızıntısına karşı
+        duyarlılık analizi), dönüşümlü bölümler tek grup (40 grup).
+    Emin olunmayan sınırlarda birleştirildi: fazla birleştirmek sızıntı yaratmaz, yalnız
+    grup sayısını azaltır.
+  Ölçüm A (tüm 818 görüntü, 5-kat gruplu CV, hiperparametreler sabit; YALNIZ gruplamaları
+          karşılaştırmak için, karar için kullanılmaz), F1-macro:
+            gruplama   grup  baseline  SVM    kNN    RF     LogReg
+            group_id   793   0,902     0,968  0,966  0,965  0,971
+            S1          67   0,887     0,882  0,826  0,910  0,914
+            S2          40   0,886     0,838  0,839  0,906  0,906
+          std SVM / LogReg: S0 0,010 / 0,007; S1 0,079 / 0,079; S2 0,107 / 0,080.
+  Ölçüm B (S1 ile yeni train/test ayrımı, yalnız train; hiperparametreler yeniden arandı):
+    - Ayrım: her sınıf için toplamı sınıfın %20'sine ±2 görüntü yakın, en az 2 gruptan
+      oluşan grup kombinasyonları arasından SEED ile rastgele biri test (skora bakılmadı).
+      650 train / 168 test, sınıf başına test %20-21, 3-8 grup. StratifiedGroupKFold'un ilk
+      katı overripe'ta tek bölüm (63 siyah muz, %31) veriyordu, bu yüzden bırakıldı.
+    - Train'de overripe yalnız 3 bölüm: 5-kat CV'de 2 katta hiç overripe kalmıyor, F1 yapay
+      düşüyor (uyarı ve accuracy 0,93 / F1 0,83 farkı gösterdi). 3-kat CV'de her katta
+      her sınıf var.
+    - Sonuç (train içi 3-kat gruplu CV, F1-macro):
+            baseline 0,922 ± 0,069   RF 0,921 ± 0,040   kNN 0,872 ± 0,042
+            LogReg   0,870 ± 0,072   SVM 0,794 ± 0,181
+  Yorum : ML'in baseline'a üstünlüğü büyük ölçüde sızıntıydı (aynı muz ve aynı çekim
+          ortamını tanıma). Gruplama düzgün yapılınca 199 öznitelikli modeller, 3 kurallı
+          baseline'ı geçemiyor. Baseline etkilenmiyor (3 eşik ezber yapamaz), bu da sızıntı
+          yorumunu doğruluyor. S1/S2 iki etkiyi birlikte ölçer: aynı muzun sızıntısı ve hiç
+          görülmemiş bir çekim ortamına genelleme (gerçek kullanımın sorusu).
+  Kalan riskler: düzenli bölümlerde aynı muzun ardışık günleri ayrı grup (S2 ile üst sınır
+          ölçüldü: RF/LogReg değişmiyor, SVM -4 puan); sınıflar arası aynı muz (farklı
+          günlerde renk değiştiği için daha çok zorlaştırır); işaretleme hataları.
+  Bedel : Bazı sınıflarda yalnız 6-10 bağımsız grup; skor belirsizliği büyük (±0,04-0,18).
+  Etkilediği yerler: splits/split.csv ([27]) ve şimdiye kadarki bütün CV sonuçları (baseline
+          [35] dahil) eski group_id'ye dayanıyor. Rapor 3.6 ve 4.1 yeni gruplamayla
+          güncellenmeli. Train'e bakılarak verilen eşikler ([27] sağlaması, [29] histogram,
+          [32] leke sınırı) yeni train ile yeniden kontrol edilmeli.
+
+[39] 2026-12-19 - Alternatif veri setleri incelendi; hiçbiri kullanılamaz
+  Amaç : Muz kimliği bilinen ya da sızıntısız ayrımı hazır bir veri seti bulmak.
+  Sonuç : İndirilip incelenen day0_to_day7 (288 dosyanın 188'i kopya, etiket yok, hepsi
+          olgun) ve data_banana (ahşap zemin, 2 sınıf, test/val artırılmış); Salih'in
+          denediği BananaID (hazır ayrım yok, sızıntı yüksek); sayfa açıklamasından elenen
+          dört aday. Ayrıntılar: report/dataset_report.md.
+  Karar : BananaImageBD ile devam; sızıntı yeni gruplamayla kapatılacak ([40]).
+
+[40] 2026-12-19 - Yeni gruplama ve ayrım görevi başladı (uçtan uca)
+  Üstlenen: Salih Cengiz, dal: feature/session-split
+  Kapsam (sırayla):
+    1. Bölüm işaretlemeleri repoya: splits/sessions.csv (path, label, session, kind:
+       set/run). Gözle yapılan işaretlemenin kaynağı ve kuralı yazılı olacak.
+    2. Yeni gruplama ile yeni splits/split.csv (S1, test kuralı [38] Ölçüm B). Eski
+       ayrımın üzerine yazılacağı için önce Buse'ye haber verilecek.
+    3. CV_FOLDS = 3 (overripe'ta train'de yalnız 3 bölüm).
+    4. Uçtan uca yeniden çalıştırma: extract_features -> baseline -> train; S2 duyarlılık
+       analizi olarak.
+    5. Train'e bakılarak verilen eşiklerin yeni train ile sağlaması ([27], [29], [32]).
+    6. Rapor (2, 3.6, 4.1) ve CLAUDE.md güncellemesi; testler.
+  Not   : Bu kayıt [37]-[39] ile aynı commit'te main'e alınıyor, böylece arkadaş hem
+          bulguları hem görevin kimde olduğunu görür.
