@@ -142,7 +142,8 @@ banana-ripeness-classical-computer-vision/
 │   ├── 01_color_space_exploration.ipynb   # Kanalların sınıfları ne kadar ayırdığı
 │   ├── 02_segmentation_tuning.ipynb       # Eşik/morfoloji parametre denemeleri
 │   ├── 03_feature_analysis.ipynb          # Öznitelik dağılımları, korelasyon, önem
-│   └── 04_color_space_results.ipynb       # Aşama 5 sonuçlarının yorumlanması, rapor grafikleri
+│   └── 04_color_space_results.ipynb       # Aşama 5 sonuçlarının yorumu: eğitim CV ile test yan yana,
+│                                          #   rapordaki sayılarla tutarlılık kontrolü (yalnız okur; history [60])
 │
 ├── models/                   # Eğitilmiş model (.joblib) + scaler — git'e eklenmez
 │
