@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.extract_features import check_index, extract_table, main, mask_examples, process_image
+from src.extract_features import (brightness_csv, change_brightness, check_index, extract_table,
+                                  main, mask_examples, process_image)
 from src.features import extract_all
 from src.io_utils import write_image
 
@@ -85,3 +86,37 @@ def test_main_writes_csv_and_masks(dataset, tmp_path: Path) -> None:
     table = pd.read_csv(out)
     assert len(table) == len(index) and table["split"].tolist() == index["split"].tolist()
     assert len(list(masks_dir.glob("*_mask.png"))) == 4
+
+
+def test_brightness_csv_names() -> None:
+    assert brightness_csv(0.6).name == "features_brightness_0.6.csv"
+    assert brightness_csv(1.4, True).name == "features_brightness_1.4_origmask.csv"
+    assert brightness_csv(0.8, exposure_norm=True).name == "features_expnorm_brightness_0.8.csv"
+
+
+def test_exposure_norm_makes_features_brightness_invariant() -> None:
+    # Zemine göre normalizasyonla karartılmış görüntünün renk öznitelikleri orijinale yakın,
+    # normalizasyonsuz ise V ortalaması k ile birlikte düşer.
+    scene = _scene(COLORS["ripe"], 0)
+    dark = change_brightness(scene, 0.6)
+    _, plain = process_image(scene)
+    _, plain_dark = process_image(dark)
+    _, norm = process_image(scene, exposure_norm=True)
+    _, norm_dark = process_image(dark, exposure_norm=True)
+    assert plain_dark["hsv_v_mean"] < 0.7 * plain["hsv_v_mean"]
+    assert abs(norm_dark["hsv_v_mean"] - norm["hsv_v_mean"]) <= 2
+    assert list(norm) == list(plain)                                     # aynı şablon
+
+
+def test_main_exposure_norm_default_output(dataset, tmp_path: Path,
+                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    raw, split_csv, _ = dataset
+    monkeypatch.setattr(config, "FEATURES_DIR", tmp_path)
+    monkeypatch.setattr(config, "FEATURES_CSV", tmp_path / "features.csv")
+    monkeypatch.setattr(config, "FEATURES_EXPNORM_CSV", tmp_path / "features_expnorm.csv")
+    main(["--data", str(raw), "--split", str(split_csv), "--exposure-norm", "--quiet"])
+    assert (tmp_path / "features_expnorm.csv").is_file()
+    main(["--data", str(raw), "--split", str(split_csv), "--exposure-norm", "--brightness", "0.6",
+          "--quiet"])
+    assert (tmp_path / "features_expnorm_brightness_0.6.csv").is_file()
+    assert not (tmp_path / "features.csv").exists()

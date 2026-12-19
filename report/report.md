@@ -151,6 +151,15 @@ incelenen 13 görüntünün tamamında sızan bölgenin gölge olduğu görülm�
 muzların maskelerine ise belirgin bir katkısı olmamıştır. Bu nedenle CLAHE son ön işleme
 zincirinden çıkarılmıştır; ön işleme median filtre ve beyaz dengesinden oluşur.
 
+**Zemine göre parlaklık normalizasyonu (deney).** Beyaz dengesinin kazançları kanal
+ortalamalarının oranıdır; ışığın rengini düzeltir ama şiddetini düzeltmez. Aynı zemin
+referansı parlaklık için de kullanılabilir: beyaz dengesinden sonra görüntünün üç kanalı aynı
+katsayıyla çarpılır ve zeminin (S < 40) medyan V değeri sabit bir hedefe getirilir. Hedef 196,
+eğitim görüntülerinde zeminin medyan V değeridir (aralık 155–245). Ton ve doygunluk değişmez.
+Ortalama yerine medyan kullanılır; böylece zemindeki gölge ve maskeye girmeyen birkaç muz
+pikseli referansı az etkiler. Bu adım ana zincirde kullanılmamış, yalnızca bir deney olarak
+ölçülmüştür (bkz. 4.4).
+
 <!-- Şekil: ön işleme adımları (orijinal → median → beyaz dengesi) ve CLAHE'nin gölgeye etkisi; visualize.py ile üretilecek. -->
 
 ### 3.2 Renk Uzayları
@@ -367,6 +376,15 @@ lekelerin neredeyse tamamı korunur. Muzun kendi rengine göreli bir eşik ve ye
 leke oranını 0,92'den 0,19–0,58'e düşürmüştür. Leke pikselleri 8-komşulukla bağlı bileşenlere
 ayrılır ve 3 pikselden küçük bileşenler gürültü olarak atılır.
 
+**Bilinen kısıt: gölgeli kenar şeridi.** Doygunluk koşulları gölgenin çoğunu eler, ama bazı
+muzlarda gölgede kalan ince kenar şeridi hâlâ leke sayılır. Örneğin eğitim görüntülerinden
+`Green_212`'de leke oranı 0,20, `Green_150`'de 0,13, `Semi_ripe_178`'de 0,07'dir; leke sayılan
+piksellerin büyük kısmı gölgeli kenardadır. Bu
+hata ham ve yarı olgun muzlarda leke oranını yapay olarak yükseltir ve `semi_ripe`–`ripe`
+ayrımını etkileyebilir. Etkinin sınırlı olduğu düşünülmektedir: bu değerler temel modelin aşırı
+olgun eşiğinin (0,44, bkz. 4.1) çok altındadır. Sorun bilinçli olarak çözülmeden bırakılmıştır;
+hata analizinde (bölüm 5) bu tür örnekler ayrıca belirtilir.
+
 Kahverengi lekenin ton aralığının üst sınırı başta 30 idi ve sonradan 25'e indirilmiştir. Bu
 karar ve ölçümleri yalnızca eğitim görüntüleriyle yapılmıştır. `semi_ripe` sınıfındaki 33
 `.jpeg` görüntü (21'i eğitimde) ayrı ve daha loş bir çekim oturumundan gelir. Bu görüntülerde sarı kabuğun
@@ -410,8 +428,10 @@ piksellere ayrı bir gri düzey verilir. Bu düzeyin satır ve sütunu matristen
 iki pikseli de muz üzerinde olan çiftler kullanılır. Yönden bağımsızlık için her mesafede dört
 yönün ortalaması alınır. Sonuçta 5 özellik × 2 mesafe = 10 öznitelik elde edilir. İki mesafenin
 farklı ölçekteki desenleri (ince benekler ve daha geniş lekeler) yakalaması beklenmişti. Ancak
-veride aynı özelliğin iki mesafedeki değerleri neredeyse aynıdır (|r| > 0,97). Bu nedenle
-mesafelerden birinin gereksiz olup olmadığı öznitelik seçimi adımında değerlendirilecektir.
+veride aynı özelliğin iki mesafedeki değerleri neredeyse aynıdır (|r| > 0,97). Mesafelerden
+biri büyük olasılıkla gereksizdir, ama ayrı bir öznitelik seçimi yapılmamış ve iki mesafe de
+tutulmuştur. Ablation'da (4.4) doku grubunun bütününün katkısı zaten küçüktür. Bu yüzden
+fazlalığın sonucu belirgin biçimde etkilemesi beklenmez.
 
 **LBP doku öznitelikleri.** Yerel ikili örüntüde (LBP) her piksel, R = 1 yarıçaplı çember
 üzerindeki P = 8 komşusuyla karşılaştırılır. Komşu merkezden parlak veya ona eşitse 1, değilse
@@ -495,6 +515,34 @@ gerekçelere (ör. gölgenin tonu ve doygunluğu korurken yalnızca parlaklığ�
 dayanır. Olası bir sızıntıyı kontrol etmek için eşik ölçümleri yeni eğitim kısmıyla
 tekrarlanmış ve aynı eşikler elde edilmiştir. Yalnızca eğitim verisinden hesaplanan histogram
 aralıkları yeniden hesaplanmış; üç kanalda 1 birimlik kayma olmuştur.
+
+**Modeller ve hiperparametre ızgaraları.** Dört model kullanılır: SVM (RBF çekirdekli), kNN,
+Random Forest (300 ağaç) ve Logistic Regression. Her biri bir `Pipeline` içinde
+`StandardScaler`'dan sonra gelir; ölçekleme her katta yalnızca o katın eğitim bölümünden
+öğrenilir. Hiperparametreler küçük bir ızgarada aranır ve birleşik out-of-fold F1-macro ile
+seçilir (bkz. 3.7); seçilen ayar bütün eğitim kısmıyla yeniden eğitilir.
+
+| Model | Hiperparametre | Değerler | Düzenlileştirme güçlenir |
+|---|---|---|---|
+| SVM | C | 0,1; 1; 10; 100; 1000 | C küçüldükçe |
+| SVM | γ | scale; 0,0001; 0,001; 0,01 | γ küçüldükçe (daha düzgün sınır) |
+| kNN | komşu sayısı | 3; 5; 9; 15; 25 | komşu arttıkça |
+| kNN | ağırlık | eşit; uzaklıkla | — |
+| RF | max_depth | sınırsız; 10 | derinlik azaldıkça |
+| RF | max_features | √p; 0,3p | — |
+| RF | min_samples_leaf | 1; 3; 5; 10 | yaprak büyüdükçe |
+| LogReg | α = 1/C | 0,01; 0,1; 1; 10; 100; 1000 | α büyüdükçe |
+
+Izgaralar küçük tutulmuştur, çünkü 651 görüntüde geniş bir ızgara çapraz doğrulama skorunu
+iyimser yapar: çok sayıda ayar arasından en iyisini seçmek, şansla iyi çıkan ayarı da seçebilir
+(seçim yanlılığı). İlk ızgarada sınır değerler sık seçiliyordu (ör. SVM'de γ = 0,001 ve
+C = 100, Logistic Regression'da C = 0,01). Bu, düzenlileştirmenin ızgaranın dışında kalan bir
+değerde daha iyi olabileceğini gösterir. Bu yüzden her hiperparametre sınır yönünde bir-iki
+adım genişletilmiştir (yukarıdaki tablo). Genişletmenin etkisi eğitim kısmında ölçülmüştür. 9
+öznitelik setinin 6'sında en iyi skor değişmemiş, üçünde 0,01'den az artmıştır. En büyük
+artış, dar ızgarada sıkışan SVM'dedir (Lab + sabit öznitelikler: 0,823'ten 0,894'e). Yeni ızgara
+eskisini kapsadığı için skor düşemez; küçük artışların bir kısmı seçim yanlılığından gelir.
+Renk uzaylarının sıralaması değişmemiştir.
 
 **Kural tabanlı temel model (baseline).** Makine öğrenmesi kullanmadan ne kadar başarı elde
 edilebildiğini göstermek için, ödevin zorunlu özniteliklerinden üçüyle bir karar listesi
@@ -591,6 +639,25 @@ en iyi modelleri arasındaki fark, test setindeki tahminler üzerinde McNemar te
 [12]. Test seti 167 görüntü olduğu için birkaç görüntülük farklar anlamlı çıkmayabilir. Bu da
 bir sonuç olarak raporlanır.
 
+**Test protokolü (test görülmeden sabitlendi).** Bütün kararlar eğitim kısmında verildikten
+sonra, test seti bir kez kullanılır. Neyin teste gireceği ve nasıl seçileceği önceden
+yazılmıştır (proje kaydı, history [53]):
+
+- **Modeller:** her öznitelik seti × model, eğitim kısmının tamamıyla ve çapraz doğrulamada
+  seçilmiş ayarlarla bir kez eğitilir. Yorum, her setin eğitim CV'sinde en iyi olan modeline
+  dayanır; diğer modellerin test skorları da tabloda verilir.
+- **Ana model:** eğitim CV'sinde en yüksek birleşik F1-macro'yu veren set ve model (bütün
+  öznitelikler, Random Forest, 0,943). Tek görüntü tahmini (`predict.py`) bu modeli kullanır.
+- **Skorlar:** accuracy ve F1-macro; tüm test (167) ve mavi zemin hariç (156). Karışıklık
+  matrisleri ve yanlış sınıflanan örnekler ana model ve temel model için verilir.
+- **McNemar testleri** (iki yönlü, kesin binom; tüm test üzerinde; dört karşılaştırma için Holm
+  düzeltmesi): Lab'ın en iyisi – RGB'nin en iyisi, Lab'ın en iyisi – HSV'nin en iyisi, HSV'nin en
+  iyisi – RGB'nin en iyisi (E1–E3) ve ana model – temel model.
+- **Aydınlatma:** test görüntülerinin parlaklığı k ∈ {0,6; 0,8; 1,2; 1,4} ile değiştirilir
+  (maske değişmiş görüntüden). E1–E3'ün en iyi modelleri, Lab + sabit RF, ana model ve temel model
+  ölçülür; Lab + sabit RF ve temel model ayrıca parlaklık normalizasyonlu tablolarla.
+- Test sonucu ne çıkarsa çıksın öznitelikler, eşikler, ızgaralar ve model seçimi değiştirilmez.
+
 **Ön gözlemler (notebook 01).** Sınıflandırıcı eğitmeden, yalnızca train görüntülerinde kanal
 ortalamalarının sınıfları nasıl ayırdığına bakılmıştır. Ölçüler Fisher oranı (sınıf
 ortalamalarının varyansı / sınıf içi varyansların ortalaması) ve komşu iki sınıfı tek eşikle
@@ -623,23 +690,27 @@ kullanılmamıştır; bütün yöntemler en sonda birlikte, bir kez değerlendir
 | Model | F1-macro (ana gruplama) | F1-macro (kaba gruplama) | Seçilen hiperparametreler |
 |---|---|---|---|
 | Kural tabanlı temel model | **0,936** (± 0,025) | 0,939 (± 0,029) | 3 eşik |
-| Random Forest | **0,936** (± 0,037) | 0,929 (± 0,041) | 300 ağaç, max_features 0,3, min_samples_leaf 3 |
+| Random Forest | **0,943** (± 0,036) | 0,945 (± 0,042) | 300 ağaç, max_features 0,3, min_samples_leaf 10 |
 | kNN | 0,895 (± 0,028) | 0,894 (± 0,027) | 9 komşu, uzaklık ağırlıklı |
-| Logistic Regression | 0,841 (± 0,098) | 0,855 (± 0,085) | C = 0,01 |
-| SVM (RBF) | 0,825 (± 0,142) | 0,825 (± 0,141) | C = 1, γ = 0,001 |
+| Logistic Regression | 0,853 (± 0,078) | 0,856 (± 0,081) | α = 1000 (C = 0,001) |
+| SVM (RBF) | 0,826 (± 0,138) | 0,831 (± 0,132) | C = 10, γ = 0,0001 |
 
 *Bütün öznitelikler (199). Birleşik out-of-fold F1-macro; parantez içinde F1'in katlar arası
 standart sapması. Kaba gruplamada art arda üç gün seti tek gruptur.*
 
 199 öznitelikle eğitilen ML modellerinin hiçbiri, üç fiziksel öznitelik kullanan temel modeli
-geçememektedir. En iyi ML modeli olan Random Forest temel modelle aynı düzeydedir; SVM ve
-Logistic Regression belirgin biçimde geride ve kararsızdır (katlar arası standart sapma
-0,10–0,14). Bu sonuç, yalnızca kopya gruplamasıyla ölçülen ilk skorlarla (ML modellerinde
+belirgin biçimde geçememektedir. En iyi ML modeli olan Random Forest temel modelin 0,007
+üstündedir. Bu fark katlar arası standart sapmanın (0,036) çok altındadır, yani iki model aynı
+düzeydedir. SVM ve Logistic Regression belirgin biçimde geride ve kararsızdır (katlar arası
+standart sapma 0,08–0,14). Logistic Regression ızgaradaki en güçlü düzenlileştirmeyi (α = 1000),
+SVM en düzgün çekirdeği (γ = 0,0001) seçmiştir (bkz. 3.6). Olası yorum: bu yüksek boyutlu
+modeller ancak çok basit bir karar sınırıyla genelleşebilmektedir. Bu sonuç, yalnızca kopya
+gruplamasıyla ölçülen ilk skorlarla (ML modellerinde
 0,96–0,97, temel modelde 0,89) tam bir tezat oluşturur. Açıklaması şudur: eğitimde görülmemiş bir
 çekim ortamı (zemin, ışık, kamera) doğrulama kısmına düştüğünde, mutlak renk istatistiklerine ve
 histogramlara dayanan yüksek boyutlu modeller ortama özgü ipuçlarını ezberlemiş olduklarından
 genelleşemez. Leke oranı, yeşil piksel oranı ve ortalama ton ise ortam değişse de anlamını korur.
-İki gruplamanın sonuçları arasındaki fark en fazla 0,014'tür; aynı muzun art arda günlerinin ayrı
+İki gruplamanın sonuçları arasındaki fark en fazla 0,005'tir; aynı muzun art arda günlerinin ayrı
 gruplarda kalması sonucu değiştirmemektedir. Katların oluşumundaki küçük farklar (ör. grup
 numaralarının sırası) sonucu ±0,005 kadar oynatır; bu düzeydeki farklar anlamlı sayılmamalıdır.
 
@@ -670,36 +741,37 @@ seti kullanılmamıştır.
 
 | Deney | Öznitelikler | Boyut | SVM | kNN | RF | LogReg | En iyi |
 |---|---|---|---|---|---|---|---|
-| E1 | RGB | 57 | 0,756 | 0,722 | 0,767 | 0,736 | 0,767 |
-| E2 | HSV | 57 | 0,846 | 0,850 | 0,815 | 0,900 | 0,900 |
-| E3 | Lab | 57 | 0,831 | **0,933** | 0,923 | 0,921 | **0,933** |
-| E4 | HSV + Lab | 114 | 0,817 | 0,894 | 0,842 | 0,919 | 0,919 |
+| E1 | RGB | 57 | 0,773 | 0,722 | 0,776 | 0,736 | 0,776 |
+| E2 | HSV | 57 | 0,846 | 0,850 | 0,817 | 0,900 | 0,900 |
+| E3 | Lab | 57 | 0,850 | **0,933** | 0,923 | 0,921 | **0,933** |
+| E4 | HSV + Lab | 114 | 0,824 | 0,896 | 0,879 | 0,919 | 0,919 |
 | E5 | RGB + sabit | 85 | 0,822 | 0,786 | 0,887 | 0,747 | 0,887 |
-| E5 | HSV + sabit | 85 | 0,863 | 0,858 | 0,833 | 0,838 | 0,863 |
-| E5 | Lab + sabit | 85 | 0,823 | 0,916 | **0,941** | 0,908 | **0,941** |
-| — | yalnız sabit | 28 | 0,750 | 0,743 | 0,799 | 0,754 | 0,799 |
-| — | hepsi | 199 | 0,825 | 0,895 | 0,936 | 0,841 | 0,936 |
+| E5 | HSV + sabit | 85 | 0,863 | 0,861 | 0,842 | 0,839 | 0,863 |
+| E5 | Lab + sabit | 85 | 0,894 | 0,916 | **0,941** | 0,908 | **0,941** |
+| — | yalnız sabit | 28 | 0,766 | 0,743 | 0,800 | 0,770 | 0,800 |
+| — | hepsi | 199 | 0,826 | 0,895 | **0,943** | 0,853 | **0,943** |
 | — | temel model | 3 | | | | | 0,936 |
 
 *Sabit öznitelikler: leke, renk oranı, GLCM, LBP ve şekil (28). Katlar arası standart sapma
 grafikte hata çubuğu olarak gösterilmiştir (`results/figures/color_space_bar.png`).*
 
 **Renk uzayı sıralaması.** Aynı öznitelik şablonu ve aynı boyutta (57) renk uzayları belirgin
-biçimde ayrışır: en iyi modellere göre Lab (0,933) > HSV (0,900) > RGB (0,767). Lab, dört modelin
-üçünde HSV'den, dördünde de RGB'den iyidir. Fark RGB'de en büyüktür; RGB'de bütün modeller
-0,72–0,77 aralığında kalır. Bu sıralama hipotezle (HSV/Lab > RGB) uyumludur. HSV ile Lab'ı
+biçimde ayrışır: en iyi modellere göre Lab (0,933) > HSV (0,900) > RGB (0,776). Lab, dört modelin
+dördünde de HSV'den ve RGB'den iyidir. Fark RGB'de en büyüktür; RGB'de bütün modeller
+0,72–0,78 aralığında kalır. Bu sıralama hipotezle (HSV/Lab > RGB) uyumludur. HSV ile Lab'ı
 birleştirmek (E4) Lab'ın tek başına verdiğinden fazlasını vermez; boyut iki katına çıkar ama ek
 bilgi gelmez. Renk uzayından bağımsız sabit öznitelikler eklendiğinde (E5) Lab yine en iyisidir:
 Lab + sabit en iyi sonucu verir (Random Forest 0,941) ve temel modelle aynı düzeye ulaşır. Ancak
 sıralamanın geri kalanı değişir: RGB + sabit (0,887), HSV + sabit'ten (0,863) iyidir. Sabit
 öznitelikler RGB'nin en büyük eksiğini (ton ve leke bilgisi) kapatır, HSV'ye ise az şey ekler,
 çünkü HSV'nin ton kanalı bu bilginin bir kısmını zaten taşır. Yani uzaylar arası fark, tek başına
-renk öznitelikleri kullanıldığında en belirgindir.
+renk öznitelikleri kullanıldığında en belirgindir. Bütün öznitelikler (199) birlikte
+kullanıldığında Random Forest 0,943 alır; bu, Lab + sabit setinden (0,941) ayırt edilemez.
 
 **Tek kanal analizi.** Her kanalın 19 özniteliği (ortalama, standart sapma, medyan ve 16 binlik
-histogram) tek başına kullanıldığında en ayırıcı kanal H'dir (kNN 0,876). Onu L (0,769), R (0,767)
-ve V (0,762) izler. En zayıf kanallar B (0,351) ve S'dir (0,457). Eğitim kümesinde Fisher oranına
-göre en ayırıcı görünen a\* (bkz. 3.7), dört sınıfı tek başına ayırmakta orta düzeydedir (0,694):
+histogram) tek başına kullanıldığında en ayırıcı kanal H'dir (kNN 0,883). Onu L (0,781), R (0,767)
+ve V (0,762) izler. En zayıf kanallar B (0,351) ve S'dir (0,459). Eğitim kümesinde Fisher oranına
+göre en ayırıcı görünen a\* (bkz. 3.7), dört sınıfı tek başına ayırmakta orta düzeydedir (0,729):
 a\* ham–yarı olgun–olgun geçişini iyi ayırır, ama olgun–aşırı olgun sınırında neredeyse
 bilgisizdir. Lab'ın birlikte başarısı, L'nin parlaklık bilgisi ile a\* ve b\*'nin renk bilgisinin
 birbirini tamamlamasından gelir. Bu da ön gözlemlerdeki "uzaylar arası fark tek kanaldan değil,
@@ -715,12 +787,12 @@ Test seti kullanılmamıştır.
 
 | Öznitelik seti | Model | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
 |---|---|---|---|---|---|---|
-| RGB (E1) | RF | 0,133 | 0,322 | 0,767 | 0,549 | 0,421 |
+| RGB (E1) | RF | 0,132 | 0,317 | 0,776 | 0,553 | 0,410 |
 | HSV (E2) | LogReg | 0,330 | 0,600 | 0,900 | 0,791 | 0,586 |
 | Lab (E3) | kNN | 0,434 | 0,764 | 0,933 | 0,852 | 0,679 |
 | Lab (E3) | RF | 0,532 | 0,894 | 0,923 | 0,844 | 0,745 |
 | Lab + sabit (E5) | RF | 0,569 | **0,901** | 0,941 | 0,866 | 0,765 |
-| hepsi | RF | 0,545 | 0,894 | 0,936 | 0,857 | 0,765 |
+| hepsi | RF | 0,554 | 0,900 | **0,943** | 0,901 | 0,794 |
 | temel model | — | **0,796** | 0,893 | 0,936 | **0,918** | **0,798** |
 
 *F1-macro, birleşik out-of-fold. Her uzayın en iyi modelleri gösterilmiştir; bütün modeller
@@ -735,17 +807,18 @@ etkilenmektedir. Nedeni, şablonun her uzaydan parlaklık kanalını da (V, L) v
 histogramlarını içermesidir: H ve S parlaklıktan bağımsız olsa da V'nin ortalaması ve
 histogramı k ile birlikte kayar. Ayrıca a\* ve b\* de Lab'da parlaklıkla ölçeklenir (bkz. 3.2).
 Bu açıklama 4.4'teki parlaklık kanalı deneyiyle doğrulanmıştır: V çıkarılınca HSV'nin
-k = 0,6'daki F1'i 0,369'dan 0,749'a çıkar.
+k = 0,6'daki F1'i 0,363'ten 0,753'e çıkar.
 
 En dayanıklı yöntem temel modeldir (k = 0,6'da 0,796, k = 1,4'te 0,798). Kullandığı ton (H) ve
 yeşil oranı parlaklıktan büyük ölçüde bağımsızdır. Leke oranı ise mutlak parlaklık eşikleri
-(V < 120, V < 60) içerdiği için temel modeldeki düşüşün olası kaynağıdır; bu, ayrıca
-ölçülmemiştir. Koyulaşma (k < 1), parlaklaşmadan (k > 1) daha zararlıdır. Olası açıklamalar:
+(V < 120, V < 60) içerdiği için temel modeldeki düşüşün olası kaynağıdır. 4.4'teki parlaklık
+normalizasyonu deneyi bunu destekler: eşikler göreli olunca temel modelin k = 0,6'daki F1'i
+0,796'dan 0,907'ye çıkar. Koyulaşma (k < 1), parlaklaşmadan (k > 1) daha zararlıdır. Olası açıklamalar:
 koyulaşan sağlıklı kabuk mutlak eşiklerin altına iner ve leke ya da siyahlaşmış bölge gibi
 görünür; parlaklaşmada ise piksellerin bir kısmı 255'e kırpılır (k = 1,4'te muz piksellerinin
 %13'ünde, bkz. 3.7).
 
-Maskenin değişen görüntüden mi yoksa orijinalden mi alındığı sonucu en fazla 0,06 değiştirir.
+Maskenin değişen görüntüden mi yoksa orijinalden mi alındığı sonucu en fazla 0,05 değiştirir.
 Yani düşüş segmentasyondan değil, özniteliklerin kendisinden gelir.
 
 <!-- Şekil: results/figures/color_space_robustness.png -->
@@ -762,42 +835,43 @@ uzayında iki tasarım koşulmuştur:
   bilgisinin diğer gruplarca karşılanamayan kısmını gösterir.
 
 Modeller, ızgaralar, katlar ve ölçüt 4.2 ile aynıdır (yalnız train, birleşik out-of-fold
-F1-macro; test seti kullanılmamıştır). F1'in katlar arası standart sapması 0,06–0,12
-arasındadır. Bütün setler aynı katlarla ölçüldüğü için farklar eşleştirilmiş olsa da 0,02'nin
+F1-macro; test seti kullanılmamıştır). F1'in katlar arası standart sapması çoğunlukla
+0,02–0,13 arasındadır. Bütün setler aynı katlarla ölçüldüğü için farklar eşleştirilmiş olsa da 0,02'nin
 altındaki farklar gürültü düzeyinde kabul edilmiştir.
 
 **Ekleyerek (orijinal parlaklık).**
 
 | Uzay | Model | renk | + leke | + renk oranı | + doku | + şekil |
 |---|---|---|---|---|---|---|
-| RGB | RF | 0,767 | 0,863 | 0,872 | **0,892** | 0,887 |
-| RGB | 4 model ort. | 0,745 | 0,777 | 0,780 | 0,811 | 0,810 |
-| HSV | LogReg | **0,900** | 0,897 | 0,900 | 0,857 | 0,838 |
-| HSV | 4 model ort. | 0,853 | 0,854 | 0,862 | 0,857 | 0,848 |
-| Lab | RF | 0,923 | 0,931 | 0,934 | 0,935 | **0,941** |
-| Lab | 4 model ort. | 0,902 | 0,902 | 0,903 | 0,902 | 0,897 |
+| RGB | RF | 0,776 | 0,878 | 0,877 | **0,898** | 0,887 |
+| RGB | 4 model ort. | 0,752 | 0,785 | 0,788 | 0,813 | 0,810 |
+| HSV | LogReg | **0,900** | 0,897 | 0,900 | 0,857 | 0,839 |
+| HSV | 4 model ort. | 0,853 | 0,859 | 0,864 | 0,860 | 0,851 |
+| Lab | RF | 0,923 | 0,931 | 0,936 | 0,935 | **0,941** |
+| Lab | 4 model ort. | 0,907 | 0,909 | 0,910 | 0,914 | 0,915 |
 
 *Temel model: 0,936. Bütün modeller `results/metrics/ablation.csv` ve
 `results/figures/ablation_cumulative.png`.*
 
 Sabit grupların katkısı renk uzayına bağlıdır. RGB'de belirgindir: RF'de yalnız leke grubu
-F1'i 0,767'den 0,863'e çıkarır, doku kNN ve SVM'de 0,05–0,07 ekler. HSV'de ortalama değişmez;
-LogReg'de doku eklenince F1 0,04 düşer. Lab'da hiçbir grup ortalamayı değiştirmez; RF'deki
-0,018'lik artış gürültü sınırındadır. Olası açıklama (ayrıca ölçülmedi): leke ve renk oranı
+F1'i 0,776'dan 0,878'e çıkarır, doku kNN ve SVM'de 0,04–0,05 ekler. HSV'de ortalama değişmez;
+LogReg'de doku eklenince F1 0,04 düşer. Lab'da ortalama 0,008 artar, yani değişmez; RF'deki
+0,018'lik artış gürültü sınırındadır. Tek istisna SVM'dir (0,850 → 0,894), ama SVM Lab'da en
+zayıf modeldir ve artıştan sonra da diğer modellerin altında kalır. Olası açıklama (ayrıca ölçülmedi): leke ve renk oranı
 öznitelikleri HSV ton ve parlaklık eşiklerinden türetilir. RGB şablonunda ton bilgisi yoktur,
 bu gruplar o eksiği kapatır. HSV'de ton zaten şablondadır. Lab'da ise a\*, b\* ve L
 histogramları kahverengi, koyu ve yeşil bölgeleri doğrudan taşır.
 
-**Birini çıkararak (orijinal parlaklık).** Uzay ve modellerin çoğunda |ΔF1| ≤ 0,02'dir (12
-grup × model ölçümünün hepsinde ≤ 0,026). İki belirgin istisna vardır: RGB'de doku çıkarılınca SVM ve kNN 0,06 kaybeder; HSV'de LogReg, leke ya da
-doku çıkarılınca 0,05 kazanır. Lab'da hiçbir grubun çıkarılması 0,02'den fazla kayıp
-yaratmaz; yani Lab renk öznitelikleri varken hiçbir sabit grup tek başına vazgeçilmez değildir
+**Birini çıkararak (orijinal parlaklık).** 48 ölçümün (3 uzay × 4 grup × 4 model) 41'inde
+|ΔF1| ≤ 0,02'dir. Belirgin istisnalar: RGB'de doku çıkarılınca SVM ve kNN 0,06 kaybeder; HSV'de
+LogReg, leke ya da doku çıkarılınca 0,05 kazanır; HSV'de RF, leke çıkarılınca 0,03 kaybeder.
+Lab'da hiçbir grubun çıkarılması 0,02'den fazla değişiklik yaratmaz (en fazla 0,017); yani Lab renk öznitelikleri varken hiçbir sabit grup tek başına vazgeçilmez değildir
 (`results/figures/ablation_leave_one_out.png`).
 
 **Öznitelik önemi.** Renk + bütün gruplarla eğitilmiş RF'nin safsızlık öneminde renk
 öznitelikleri toplamda baskındır (0,62–0,80). Ama renk grubunda 57 öznitelik vardır. Öznitelik
-başına ortalamada leke (0,03–0,07) ve renk oranı (0,03–0,06), renk özniteliklerinin (0,011–0,014)
-2–6 katıdır. Doku yalnız RGB'de dikkate değer bir pay alır (toplam 0,12). Şeklin payı her uzayda
+başına ortalamada leke (0,03–0,08) ve renk oranı (0,03–0,06), renk özniteliklerinin (0,011–0,014)
+2–7 katıdır. Doku yalnız RGB'de dikkate değer bir pay alır (toplam 0,12). Şeklin payı her uzayda
 0,004'ün altındadır. Safsızlık önemi ilişkili ve çok değerli özniteliklerde yanlı olduğundan
 bu sonuç yalnız destekleyici gösterge olarak verilmiştir
 (`results/figures/feature_importance.png`).
@@ -805,26 +879,26 @@ bu sonuç yalnız destekleyici gösterge olarak verilmiştir
 **Aydınlatma.** 4.3'teki ölçüm her ekleme adımı için tekrarlanmıştır. Tablo dört modelin
 ortalamasını verir. Adım başına en iyi model alınsaydı model değişimi grubun etkisine
 karışırdı: örneğin Lab'da yalnız renkle en iyi model kNN'dir (k = 0,6'da 0,434), oysa RF yalnız
-renkle de 0,530 alır.
+renkle de 0,532 alır.
 
 | Uzay | k | renk | + leke | + renk oranı | + doku | + şekil |
 |---|---|---|---|---|---|---|
-| RGB | 0,6 | 0,182 | 0,247 | 0,254 | 0,283 | 0,282 |
-| RGB | 1,4 | 0,437 | 0,474 | 0,495 | 0,495 | 0,505 |
-| HSV | 0,6 | 0,369 | 0,430 | 0,464 | 0,458 | 0,508 |
-| HSV | 1,4 | 0,606 | 0,606 | 0,625 | 0,622 | 0,648 |
-| Lab | 0,6 | 0,492 | 0,527 | **0,563** | 0,553 | 0,540 |
-| Lab | 1,4 | 0,692 | 0,692 | 0,700 | 0,681 | 0,696 |
+| RGB | 0,6 | 0,179 | 0,243 | 0,253 | 0,281 | 0,282 |
+| RGB | 1,4 | 0,439 | 0,479 | 0,493 | 0,492 | 0,505 |
+| HSV | 0,6 | 0,363 | 0,455 | 0,487 | 0,478 | 0,529 |
+| HSV | 1,4 | 0,607 | 0,612 | 0,621 | 0,624 | 0,651 |
+| Lab | 0,6 | 0,513 | 0,531 | 0,570 | **0,582** | 0,569 |
+| Lab | 1,4 | 0,697 | 0,706 | 0,717 | 0,704 | 0,721 |
 
 *F1-macro, dört modelin ortalaması; maske değişmiş görüntüden. Temel model: k = 0,6'da 0,796,
 k = 1,4'te 0,798. Bütün modeller ve katsayılar `results/metrics/ablation_robustness.csv`.*
 
 Orijinal parlaklıkta katkısı görünmeyen gruplar koyulaşmada fark yaratır. k = 0,6'da leke ve
-renk oranı birlikte F1'i her uzayda artırır (RGB +0,07, HSV +0,10, Lab +0,07). Bu artış dört
-modelin hepsinde aynı yöndedir. Doku ve şeklin etkisi ise modelden modele işaret değiştirir.
-HSV'deki son adımdaki artış (+0,05) çoğunlukla tek modelden (LogReg, 0,446 → 0,600) gelir.
-Parlaklaşmada (k = 1,4) etkiler daha küçüktür. Buna rağmen en iyi set bile temel modelin çok
-altında kalır (Lab k = 0,6'da 0,563'e karşı 0,796). Modelde baskın olan renk öznitelikleri
+renk oranı birlikte F1'i her uzayda artırır (RGB +0,07, HSV +0,12, Lab +0,06). Bu artış 12 uzay ×
+model ölçümünün 11'inde aynı yöndedir; tek istisna Lab'da SVM'dir (−0,03). Doku ve şeklin etkisi
+ise modelden modele işaret değiştirir. HSV'deki son adımdaki artış (+0,05) çoğunlukla tek
+modelden (LogReg, 0,446 → 0,625) gelir. Parlaklaşmada (k = 1,4) etkiler daha küçüktür. Buna
+rağmen en iyi set bile temel modelin çok altında kalır (Lab k = 0,6'da 0,582'ye karşı 0,796). Modelde baskın olan renk öznitelikleri
 (önemin %62–80'i) parlaklıkla birlikte kayar; sabit gruplar bu kaymayı ancak kısmen
 dengeleyebilir. Bu açıklama aşağıdaki parlaklık kanalı deneyiyle sınanmıştır.
 
@@ -834,30 +908,79 @@ Lab'dan L'nin 19 özniteliği çıkarılmıştır (öznitelik çıkarma değişm
 
 | Öznitelik seti | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
 |---|---|---|---|---|---|
-| HSV | 0,369 | 0,636 | 0,853 | 0,775 | 0,606 |
-| HSV − V | 0,749 | 0,768 | 0,773 | 0,747 | 0,676 |
-| HSV − V + sabit | 0,699 | 0,760 | 0,784 | 0,759 | 0,714 |
-| Lab | 0,492 | 0,783 | 0,902 | 0,824 | 0,692 |
-| Lab − L | 0,671 | 0,827 | 0,881 | 0,810 | 0,724 |
-| Lab − L + sabit | 0,667 | 0,850 | 0,889 | 0,830 | 0,748 |
+| HSV | 0,363 | 0,622 | 0,853 | 0,771 | 0,607 |
+| HSV − V | 0,753 | 0,768 | 0,774 | 0,747 | 0,675 |
+| HSV − V + sabit | 0,710 | 0,770 | 0,792 | 0,762 | 0,712 |
+| Lab | 0,513 | 0,809 | 0,907 | 0,827 | 0,697 |
+| Lab − L | 0,676 | 0,834 | 0,886 | 0,815 | 0,730 |
+| Lab − L + sabit | 0,681 | 0,850 | 0,891 | 0,828 | 0,752 |
 | temel model | 0,796 | 0,893 | 0,936 | 0,918 | 0,798 |
 
 *F1-macro, dört modelin ortalaması; maske değişmiş görüntüden. Model bazında değerler
 `results/metrics/ablation_luminance.csv`, figür `results/figures/ablation_luminance.png`.*
 
 Parlaklık kanalı, aydınlatma çöküşünün ana kaynağıdır. V çıkarılınca HSV'nin k = 0,6'daki F1'i iki
-katına çıkar (0,369 → 0,749) ve eğri neredeyse düzleşir (k = 0,6–1,2 arasında 0,75–0,77). Bu,
-dört modelin hepsinde görülür (en az +0,24). Bedeli orijinal parlaklıktaki kayıptır: HSV'de
-−0,08 (0,853 → 0,773). Olası nedeni (ayrıca ölçülmedi), V'nin siyahlaşmış muzları ayırmak gibi
+katına çıkar (0,363 → 0,753) ve eğri neredeyse düzleşir (k = 0,6–1,2 arasında 0,75–0,77). Bu,
+dört modelin hepsinde görülür (en az +0,28). Bedeli orijinal parlaklıktaki kayıptır: HSV'de
+−0,08 (0,853 → 0,774). Olası nedeni (ayrıca ölçülmedi), V'nin siyahlaşmış muzları ayırmak gibi
 gerçek bir bilgi de taşımasıdır. Lab'da
-kazanç daha küçük (0,492 → 0,671), bedel de küçüktür (−0,02). Kalan düşüşün olası nedeni a\* ve
+kazanç daha küçük (0,513 → 0,676), bedel de küçüktür (−0,02). Kalan düşüşün olası nedeni a\* ve
 b\*'nin de parlaklıkla ölçeklenmesidir (bkz. 3.2). Parlaklaşmada (k = 1,4) kazanç sınırlıdır;
 olası nedeni piksellerin 255'e kırpılmasıyla H ve S'nin de bozulmasıdır. Dört modelin ortalamasında
-hiçbir set, hiçbir parlaklıkta temel modele ulaşmaz. Model bazında tek istisna HSV − V ile
-LogReg'dir: k = 0,6'da temel modeli geçer (0,824'e karşı 0,796), ama orijinal parlaklıkta geride kalır (0,833'e karşı 0,936).
+hiçbir set, hiçbir parlaklıkta temel modele ulaşmaz. Model bazında temel modeli 0,02'den fazla
+geçen tek durum HSV − V ile LogReg'dir: k = 0,6'da temel modelin üstündedir (0,824'e karşı
+0,796), ama orijinal parlaklıkta geride kalır (0,833'e karşı 0,936). Birkaç başka durumda (ör.
+Lab − L + sabit, RF, k = 0,8'de 0,908'e karşı 0,893) fark 0,02'nin altındadır.
+
+**Zemine göre parlaklık normalizasyonu.** Parlaklık kanalını atmak yerine parlaklığı göreli
+yapmak da denenmiştir: ön işlemede zemin sabit bir parlaklığa getirilir (bkz. 3.1). Maske,
+leke, renk oranı ve bütün renk öznitelikleri normalize edilmiş görüntüden çıkar. Eşiklerin
+hiçbiri yeniden ayarlanmamıştır; hedef eğitim medyanı olduğu için tipik bir görüntü az
+değişir. Setler, modeller, katlar ve aydınlatma testi yukarıdakilerle aynıdır.
+
+| Öznitelik seti | Tablo | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
+|---|---|---|---|---|---|---|
+| RGB | mevcut | 0,179 | 0,427 | 0,752 | 0,609 | 0,439 |
+| RGB | normalize | 0,678 | 0,679 | 0,682 | 0,711 | 0,661 |
+| HSV | mevcut | 0,363 | 0,622 | 0,853 | 0,771 | 0,607 |
+| HSV | normalize | 0,812 | 0,817 | 0,813 | 0,821 | 0,807 |
+| Lab | mevcut | 0,513 | 0,809 | **0,907** | 0,827 | 0,697 |
+| Lab | normalize | **0,892** | **0,895** | 0,894 | 0,875 | 0,815 |
+| Lab + sabit, RF | mevcut | 0,569 | 0,901 | **0,941** | 0,866 | 0,765 |
+| Lab + sabit, RF | normalize | **0,925** | **0,926** | 0,926 | 0,864 | 0,766 |
+| temel model | mevcut | 0,796 | 0,893 | **0,936** | **0,918** | 0,798 |
+| temel model | normalize | **0,907** | **0,913** | 0,911 | 0,889 | 0,786 |
+
+*F1-macro; model adı verilmeyen satırlar dört modelin ortalaması. Maske değişmiş görüntüden.
+Bütün setler ve modeller `results/metrics/ablation_exposure.csv`, figür
+`results/figures/ablation_exposure.png`.*
+
+Normalizasyon koyulaşmaya karşı çöküşü ortadan kaldırır: k = 0,6–1,0 arasında eğriler
+neredeyse düzdür. Temel model de k = 0,6'da 0,796'dan 0,907'ye çıkar, çünkü leke tanımındaki
+mutlak parlaklık eşikleri (V < 120, V < 60) göreli hâle gelir. Parlaklaşmada kazanç daha
+küçüktür. k = 1,4'te görüntülerin %87'sinde zemin 255'e kırpılır, referans kaybolur ve
+katsayı ışık değişimini ancak kısmen geri alabilir. Lab + sabit RF'de ve temel modelde
+k ≥ 1,2'de normalizasyonun kazancı kalmaz. Renk uzaylarının sırası normalizasyonla değişmez
+(Lab > HSV > RGB); en büyük kazanç RGB'dedir, çünkü RGB'de parlaklık her kanala karışmıştır.
+
+Bedeli orijinal parlaklıktaki kayıptır. Kayıp küçüktür (en iyi modelde 0,941'den 0,926'ya,
+temel modelde 0,936'dan 0,911'e), ama tutarlıdır: k = 1'de 7 set × 4 modelin 27'sinde ve temel
+modelde normalize edilmiş tablo daha düşüktür. Olası bir neden (kanıt sayılmaz) çekim
+yanlılığıdır. Zeminin medyan parlaklığı tek başına kullanıldığında gruplu çapraz doğrulamada
+F1-macro 0,36'dır (dört sınıfta şans 0,25); `ripe` çekimlerinde zemin daha parlaktır (medyan
+209, diğer sınıflarda 193–195). Mutlak parlaklık bu ipucunu modele taşır, normalizasyon ise
+siler. Diğer olası neden, zemin tahminindeki hatanın (gölge, kâğıdın kıvrımı) her görüntüye
+yeni bir parlaklık hatası eklemesidir. İki neden ayrıca ayrıştırılmamıştır.
+
+Bu deneyin bir sınırı da vardır. Yapay test görüntünün tamamını tek bir katsayıyla çarpar;
+normalizasyon da tam olarak bu çarpımı geri alır. Bu yüzden koyulaşmadaki kazanç kısmen
+deneyin tasarımından gelir. Gölge gibi bölgesel ışık değişimlerinde ya da zemini beyaz kâğıt
+olmayan görüntülerde etkisi daha küçük olur. Bu nedenlerle ana zincir normalizasyonsuz
+bırakılmış, normalizasyon dayanıklılığı artırmanın bir yolu olarak raporlanmıştır.
 
 <!-- Şekil: results/figures/ablation_cumulative.png, ablation_leave_one_out.png,
-     ablation_robustness.png, feature_importance.png, ablation_luminance.png -->
+     ablation_robustness.png, feature_importance.png, ablation_luminance.png,
+     ablation_exposure.png -->
 ### 4.5 Tartışma
 ## 5. Hata Analizi
 ## 6. Sonuç ve Gelecek Çalışmalar

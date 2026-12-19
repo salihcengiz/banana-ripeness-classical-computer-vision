@@ -54,7 +54,7 @@ def test_oof_predict_uses_x_eval_for_validation_rows() -> None:
 def test_search_picks_best_params_and_refits_on_all_rows() -> None:
     X, y, groups = _data()
     model = Pipeline([("s", StandardScaler()), ("clf", LogisticRegression())])
-    result = search(model, {"clf__C": [1e-6, 1.0]}, X, y, groups)
-    assert result.params == {"clf__C": 1.0}                             # çok güçlü düzenlileştirme kötü
+    result = search(model, {"clf__alpha": [1e6, 1.0]}, X, y, groups)
+    assert result.params == {"clf__alpha": 1.0}                         # çok güçlü düzenlileştirme kötü
     assert len(result.tried) == 2 and result.scores["cv_f1_macro"] > 0.9
     assert result.estimator.named_steps["s"].n_samples_seen_ == len(y)

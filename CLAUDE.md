@@ -90,15 +90,17 @@ banana-ripeness-classical-computer-vision/
 │   └── features/
 │       ├── features.csv      # Her satır = bir görüntü: META_COLUMNS (path, label, group_id, group_s2, split), TÜM öznitelikler
 │       │                     #   Sütun önekleri: rgb_*, hsv_*, lab_*, spot_*, glcm_*, lbp_*, shape_*
-│       └── features_brightness_<k>[_origmask].csv  # Parlaklığı k ile çarpılmış görüntülerin öznitelikleri
-│                             #   (dayanıklılık testi; _origmask: maske orijinal görüntüden)
+│       ├── features_brightness_<k>[_origmask].csv  # Parlaklığı k ile çarpılmış görüntülerin öznitelikleri
+│       │                     #   (dayanıklılık testi; _origmask: maske orijinal görüntüden)
+│       └── features_expnorm[_brightness_<k>].csv   # Zemine göre parlaklık normalizasyonuyla (deney)
 │
 ├── src/                      # Tüm kaynak kod
 │   ├── __init__.py
 │   ├── config.py             # Sabitler: sınıflar, görüntü boyutu, eşik değerleri, yollar, random seed
 │   ├── io_utils.py           # Görüntü okuma/yazma, veri setini listeleme (CLASS_MAP, EXCLUDED_FILES),
 │   │                         #   gruplar (dup_group, çekim grupları group_id / group_s2), ayrım (make_split, load_split)
-│   ├── preprocess.py         # AŞAMA 1: resize, denoise (median/gaussian), beyaz dengesi, CLAHE
+│   ├── preprocess.py         # AŞAMA 1: resize, denoise (median/gaussian), beyaz dengesi, CLAHE,
+│   │                         #   zemine göre parlaklık normalizasyonu (deney, kapalı)
 │   ├── segment.py            # AŞAMA 2: muzu arka plandan ayırma → ikili maske
 │   │                         #   HSV'de (S Otsu + hue aralığı) VEYA düşük V,
 │   │                         #   morfoloji, en büyük kontur, delik doldurma
@@ -186,6 +188,7 @@ data/raw/<klasör>/*.jpg
 2. Gürültü azaltma: Median blur (k=3; 256 px'te daha büyük kernel küçük lekeleri siler) — tuz-biber gürültüsünde kenarları korur.
 3. Beyaz dengesi: **Zemin referanslı** gray-world — farklı ışık koşullarındaki renk kaymasını azaltır. Kazanç yalnızca doygunluğu düşük zemin piksellerinden (`S < WB_BG_S_MAX`, beyaz kâğıt) hesaplanır. Tüm görüntüden hesaplanan klasik gray-world, muzun sarı/yeşil rengi yüzünden zemini maviye boyuyordu ve bu etki sınıfa göre değişiyordu (history.txt [16]).
 4. Kontrast: Lab L kanalına CLAHE — kodda var ama **kapalı** (`USE_CLAHE = False`). Gölgeleri koyulaştırıp `V < DARK_V_MAX` koşuluyla maskeye sokuyordu (gölgesi sızan `Ripe` görüntü 2 → 13); segmentasyona katkısı görülmedi (history.txt [18]).
+5. Zemine göre parlaklık normalizasyonu (`normalize_exposure`, beyaz dengesinden sonra): zeminin medyan V'si `EXPOSURE_TARGET_V`'ye (196, train medyanı) getirilir. **Yalnız deney, ana zincirde kapalı** (`USE_EXPOSURE_NORM = False`): karanlıktaki çöküşü gideriyor ama normal ışıkta skoru küçük ve tutarlı biçimde düşürüyor (en iyi model 0,941 → 0,926; history [50]). `extract_features --exposure-norm` ile ayrı tablolar üretilir.
 
 ### Aşama 2 — Segmentasyon (`segment.py`)
 1. HSV'ye dönüştür; renkli muz piksellerinin doygunluğu (S) arka plandan yüksektir → S kanalına **Otsu** eşikleme, hue aralığı (yeşil–sarı–kahverengi) ile birlikte (VE). Otsu eşiğinin tabanı `SEG_S_MIN` (20): Otsu her zaman iki grup varsaydığı için muz olmayan düz zeminde kâğıdı muz sayıyordu. Hue aralığı mavi zeminli kareleri (`Green_176`–`186`) de dışarıda tutar.
@@ -237,6 +240,11 @@ Kahverengi leke tanımı (HSV, OpenCV ölçeği): H ∈ [5, 25), düşük–orta
 
 Leke oranı `overripe`'ı net ayırır; `semi_ripe`–`ripe` ayrımında ton daha bilgilendirici görünüyor. Leke oranı ilk ölçümlerde olgunlukla düzenli artmıyordu (`semi_ripe` > `ripe`): gölge ([23]) ve loş `.jpeg` grubunun sarı kabuğu ([25]) leke sayılıyordu. İki düzeltmeden sonra sıra ham < yarı olgun < olgun < aşırı olgun. Sınırlar bu sıraya bakılarak seçilmedi ([32]).
 
+> **Bilinen kısıtlar (bilinçli olarak çözülmedi, history [52]):**
+> - **Gölgeli kenar şeridi leke sayılıyor** ([33]): bazı ham/yarı olgun muzlarda leke oranı yapay yükseliyor (train örnekleri: `Green_212` 0,20, `Green_150` 0,13, `Semi_ripe_178` 0,07). Baseline'ın aşırı olgun eşiğinin (0,44) çok altında. Raporda 3.4'te kısıt, bölüm 5'te hata analizi.
+> - **GLCM'nin iki mesafesi (1 ve 3) neredeyse aynı** ([21], |r| > 0,97): fazlalık; öznitelik seçimi yapılmadı, ikisi de tutuldu. Doku grubunun katkısı zaten küçük (ablation [46]).
+> - İkisi de test görülmeden bırakıldı; testten sonra da değiştirilmez.
+
 Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş maske durumunu ele al).
 
 ### Aşama 4 — Sınıflandırma (`train.py`)
@@ -244,7 +252,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
 3. `StandardScaler` + `Pipeline`, **çekim gruplarına göre** train/test ayrımı (~%80/%20; test her sınıfta bütün S2 gruplarından, en az 2 grup, ±2 görüntü, seed ile) ve **3-fold** `StratifiedGroupKFold` (train'de `overripe` yalnız 3 bölüm), GridSearchCV. Grup = `group_id` (S1); `--groups group_s2` ile S2 duyarlılık analizi. Aynı muz veya aynı çekim ortamı train ve test'e dağılırsa başarı yapay olarak yükselir (history [38]). Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
-5. **Ablation (`ablation.py`):** sabit öznitelikler alt gruplara bölünür (`config.ABLATION_GROUPS`: leke, renk oranı, doku, şekil) ve üç renk uzayının her birinde iki tasarım koşulur: **ekleyerek** (renk → + leke → + renk oranı → + doku → + şekil) ve **birini çıkararak** (renk + bütün gruplardan biri eksik; ΔF1 = F1(tümü) − F1(tümü − grup), ekleme sırasından bağımsız). Her set için aydınlatma dayanıklılığı da ölçülür. Ayrıca **parlaklık kanalı deneyi** (`config.LUMINANCE_EXPERIMENTS`): HSV'den V, Lab'dan L çıkarılınca aydınlatma dayanıklılığı (history [48]). Ölçüt ve CV, Aşama 5 ile aynıdır (yalnız train).
+5. **Ablation (`ablation.py`):** sabit öznitelikler alt gruplara bölünür (`config.ABLATION_GROUPS`: leke, renk oranı, doku, şekil) ve üç renk uzayının her birinde iki tasarım koşulur: **ekleyerek** (renk → + leke → + renk oranı → + doku → + şekil) ve **birini çıkararak** (renk + bütün gruplardan biri eksik; ΔF1 = F1(tümü) − F1(tümü − grup), ekleme sırasından bağımsız). Her set için aydınlatma dayanıklılığı da ölçülür. Ayrıca **parlaklık kanalı deneyi** (`config.LUMINANCE_EXPERIMENTS`): HSV'den V, Lab'dan L çıkarılınca aydınlatma dayanıklılığı (history [48]); **zemine göre parlaklık normalizasyonu deneyi** (`--exposure-only`, `config.EXPOSURE_EXPERIMENTS`): aynı setler mevcut ve normalize edilmiş tablolarla (history [50]). Ölçüt ve CV, Aşama 5 ile aynıdır (yalnız train).
 
 ### Aşama 5 — Renk Uzayı Karşılaştırma Deneyi (`compare_color_spaces.py`) — ANA DERİNLİK DENEYİ
 
@@ -310,6 +318,9 @@ python -m src.compare_color_spaces --features data/features/features.csv --out r
 # Ablation + öznitelik önemi (yalnız train CV; parlaklık tabloları gerekir, --skip-robustness ile atlanır)
 python -m src.ablation --features data/features/features.csv --out results/
 #   --luminance-only: yalnız parlaklık kanalı deneyi (V/L çıkarılınca aydınlatma)
+#   --exposure-only: yalnız zemine göre parlaklık normalizasyonu deneyi; önce tablolar:
+#     python -m src.extract_features --exposure-norm
+#     python -m src.extract_features --exposure-norm --brightness 0.6   # 0.8, 1.2, 1.4 için de
 
 # Değerlendirme ve figürler
 python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
@@ -371,7 +382,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [x] `features.py` + `extract_features.py` → `features.csv`
 6. [x] Kural tabanlı baseline (`baseline.py`; test skoru en sonda, modellerle birlikte)
-7. [ ] `train.py` + `evaluate.py` → model karşılaştırması (`train.py` yazıldı; sonuçları yeni gruplamayla yeniden alınacak, `evaluate.py` bekliyor)
+7. [ ] `train.py` + `evaluate.py` → model karşılaştırması (`train.py` yazıldı, yeni ızgarayla çalıştırıldı; `evaluate.py` bekliyor — teste girecekler history [53] DONDURMA listesinde, değiştirilmez)
 8. [x] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi (train CV; test skoru en sonda `evaluate.py` ile)
 9. [x] Ablation + öznitelik önemi (`ablation.py`; 3 renk uzayı, ekleyerek / birini çıkararak + aydınlatma, train CV)
 10. [ ] `visualize.py` ile rapor figürleri

@@ -52,6 +52,9 @@ for k in 0.6 0.8 1.2 1.4; do                 # aydınlatma testi için parlaklı
 done
 python -m src.compare_color_spaces --features data/features/features.csv --out results/
 python -m src.ablation --features data/features/features.csv --out results/
+python -m src.extract_features --exposure-norm  # deney: zemine göre parlaklık normalizasyonu
+for k in 0.6 0.8 1.2 1.4; do python -m src.extract_features --exposure-norm --brightness $k; done
+python -m src.ablation --exposure-only
 python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
 python -m src.predict --image path/to/banana.jpg
 pytest tests/

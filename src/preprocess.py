@@ -4,7 +4,9 @@ Adımlar (parametreler ``config.py``):
 1. Uzun kenarı ``RESIZE_LONG_SIDE`` olacak şekilde küçültme (en-boy korunur, büyütme yok).
 2. Median blur — tuz-biber gürültüsünü kenarları koruyarak azaltır.
 3. Zemin referanslı gray-world beyaz dengesi — ışık kaynağından gelen renk kaymasını azaltır.
-4. Lab L kanalına CLAHE — renk bilgisini bozmadan kontrastı dengeler. Varsayılan olarak
+4. (Deney, varsayılan kapalı) Zemine göre parlaklık normalizasyonu — zeminin parlaklığını
+   sabit bir değere getirir, ışık şiddetindeki farkı azaltır (``USE_EXPOSURE_NORM``).
+5. Lab L kanalına CLAHE — renk bilgisini bozmadan kontrastı dengeler. Varsayılan olarak
    kapalı (``USE_CLAHE = False``): gölgeleri koyulaştırıp maskeye sokuyordu.
 
 Her adım ayrı, saf bir fonksiyondur: BGR uint8 görüntü alır, yenisini döndürür, girdiyi
@@ -82,6 +84,34 @@ def gray_world(image: np.ndarray,
     return np.clip(np.rint(balanced), 0, 255).astype(np.uint8)
 
 
+def normalize_exposure(image: np.ndarray,
+                       target_v: int = config.EXPOSURE_TARGET_V,
+                       s_max: int = config.WB_BG_S_MAX,
+                       min_ratio: float = config.WB_BG_MIN_RATIO) -> np.ndarray:
+    """Zemine göre parlaklık normalizasyonu: zeminin medyan V'si ``target_v`` olacak şekilde ölçekler.
+
+    Beyaz dengesinin parlaklık karşılığıdır. Gray-world kazançları kanal ortalamalarının
+    oranıdır, bu yüzden ışığın rengini düzeltir ama şiddetini düzeltmez. Burada aynı referans
+    (doygunluğu düşük zemin pikselleri, ``S < s_max``) parlaklık için kullanılır: üç kanal aynı
+    katsayıyla çarpılır, ton ve doygunluk değişmez. Işık şiddeti k ile değişirse zeminin V'si
+    de k ile değişir ve katsayı bunu geri alır (zemin 255'e kırpılmadıkça). Ortalama yerine
+    medyan: zemindeki gölge ve maskeye girmeyen birkaç düşük doygunluklu muz pikseli
+    referansı az etkiler.
+
+    Zemin piksellerinin oranı ``min_ratio``'dan azsa ya da zeminin medyan V'si 0 ise görüntü
+    değiştirilmeden döndürülür.
+    """
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    background = hsv[..., 1] < s_max
+    if background.mean() < min_ratio:
+        return image.copy()
+    reference = float(np.median(hsv[..., 2][background]))
+    if reference <= 0:
+        return image.copy()
+    scaled = image.astype(np.float32) * np.float32(target_v / reference)
+    return np.clip(np.rint(scaled), 0, 255).astype(np.uint8)
+
+
 def clahe_lightness(image: np.ndarray,
                     clip_limit: float = config.CLAHE_CLIP_LIMIT,
                     tile_grid: tuple[int, int] = config.CLAHE_TILE_GRID) -> np.ndarray:
@@ -98,25 +128,32 @@ def clahe_lightness(image: np.ndarray,
     return cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
 
-def preprocess_steps(image: np.ndarray) -> dict[str, np.ndarray]:
+def preprocess_steps(image: np.ndarray,
+                     exposure_norm: bool | None = None) -> dict[str, np.ndarray]:
     """Ön işleme adımlarını sırayla uygular ve her adımın çıktısını döndürür.
 
-    Anahtarlar sırasıyla: ``original``, ``resized``, ``median``, ``gray_world``, ``clahe``.
-    ``config.USE_GRAY_WORLD`` / ``config.USE_CLAHE`` kapalıysa ilgili adım atlanır ve
-    anahtarı olmaz. Son değer, ön işlenmiş görüntüdür.
+    Anahtarlar sırasıyla: ``original``, ``resized``, ``median``, ``gray_world``, ``exposure``,
+    ``clahe``. ``config.USE_GRAY_WORLD`` / ``config.USE_CLAHE`` kapalıysa ilgili adım atlanır
+    ve anahtarı olmaz. ``exposure`` (zemine göre parlaklık normalizasyonu) ``exposure_norm``
+    ile seçilir; ``None`` ise ``config.USE_EXPOSURE_NORM`` (varsayılan kapalı). Son değer, ön
+    işlenmiş görüntüdür.
     """
     _check_bgr(image)
+    if exposure_norm is None:
+        exposure_norm = config.USE_EXPOSURE_NORM
     steps = {"original": image.copy()}
     steps["resized"] = resize_long_side(image)
     steps["median"] = median_denoise(steps["resized"])
     current = steps["median"]
     if config.USE_GRAY_WORLD:
         current = steps["gray_world"] = gray_world(current)
+    if exposure_norm:
+        current = steps["exposure"] = normalize_exposure(current)
     if config.USE_CLAHE:
         current = steps["clahe"] = clahe_lightness(current)
     return steps
 
 
-def preprocess(image: np.ndarray) -> np.ndarray:
+def preprocess(image: np.ndarray, exposure_norm: bool | None = None) -> np.ndarray:
     """Görüntüye tüm ön işleme zincirini uygular (bkz. ``preprocess_steps``)."""
-    return list(preprocess_steps(image).values())[-1]
+    return list(preprocess_steps(image, exposure_norm).values())[-1]

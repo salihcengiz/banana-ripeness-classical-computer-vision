@@ -33,7 +33,7 @@ def _train(per_class: int = 24, seed: int = 0) -> pd.DataFrame:
 
 @pytest.fixture
 def small_grids(monkeypatch: pytest.MonkeyPatch) -> dict:
-    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__C": [1.0]},
+    monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__alpha": [1.0]},
                                                       "knn": {"clf__n_neighbors": [3]}})
     return {k: v for k, v in make_models().items() if k in ("logreg", "knn")}
 
