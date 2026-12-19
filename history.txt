@@ -33,20 +33,19 @@ Hazır olanlar:
     ([51])
   - Bütün train CV sonuçları yeni ızgarayla; rapor 4.1-4.4 güncel; teste girecekler
     donduruldu, rapor 3.7 "Test protokolü" ([53])
+  - Son test (bir kez): src/evaluate.py, results/test/ ([55]); test F1 ana model 0,750,
+    baseline 0,736 (train CV 0,943 / 0,936)
 
 Henüz yazılmayanlar:
-  - src/ altındaki diğer modüller (evaluate, predict, visualize); içlerinde yalnızca
-    açıklama var.
+  - src/predict.py, src/visualize.py; içlerinde yalnızca açıklama var.
 
 Devam eden iş:
-  - evaluate.py ve son test (Salih Cengiz, feature/evaluate, [54]); test yalnız bu işte
-    çalıştırılır
+  - Yok
 
 Sıradaki iş (sıra [49]'da):
-  - evaluate.py ve son test (bir kez): teste girecekler [53] DONDURMA listesinde, değişmez
-  - Testten sonra: predict.py, visualize.py ve figürler, rapor 4.5 / 5 / 6
-  - Paralel yapılabilir (sonucu değiştirmez): kısıtlara kalan sızıntı ([42], testin %18'i),
-    pipeline figürleri, predict.py iskeleti
+  - Test yapıldı ([55]); sonuçlar değişmez. Rapor test sonuçlarıyla tamamlandı ([56]).
+    Kalanlar: predict.py, visualize.py ve rapor figürleri (şekil yer tutucuları), IEEE
+    taslağının (report/ieee_report*.tex) Sonuçlar / Sonuç bölümleri ve eski ızgara tablosu
   - Yapılmayacak (bilinen kısıt, [52]): gölgeli kenarın leke sayılması ([33]), GLCM'nin iki
     mesafesi ([21])
 
@@ -1111,3 +1110,115 @@ KAYITLAR
           scikit-learn 1.10.0, scikit-image 0.26.0, opencv-python 5.1.0.95, matplotlib 3.11.2,
           seaborn 0.13.2, joblib 1.6.0, tqdm 4.70.1, pytest 9.2.0. evaluate.py bunları ve git
           commit numarasını results/test/run_info.json'a da yazar.
+
+[55] 2026-12-19 - Son test yapıldı (bir kez): train CV ~0,94, test ~0,74
+  Yapan : Salih Cengiz, dal: feature/evaluate ([54])
+  Kod   : - src/evaluate.py: train'de arama (compare_feature_sets), donma kontrolü
+            (check_frozen: train CV seçimi config.TEST_BEST_MODELS / TEST_MAIN_MODEL ile aynı
+            değilse test kullanılmadan durur), test skorları (tüm / mavi hariç), karışıklık
+            matrisi, sınıf raporu, yanlış örnek figürleri, kesin McNemar + Holm, test
+            görüntülerinde aydınlatma (mevcut ve normalize). results/test/ varsa --force olmadan
+            çalışmaz. run_info.json: commit, kirli mi, sürümler, src/*.py md5, features.csv md5.
+          - config: TEST_DIR ve [53] DONDURMA listesi (TEST_BEST_MODELS, TEST_MAIN_MODEL,
+            TEST_MCNEMAR_PAIRS, TEST_ROBUSTNESS_EXPERIMENTS, TEST_EXPOSURE_EXPERIMENTS).
+          - tests/test_evaluate.py (9 test, yalnız sentetik veri): McNemar ve Holm bilinen
+            değerler, mavi hariç skor, donma kontrolü, gerçek listenin tutarlılığı, test
+            etiketleri karıştırılınca seçim değişmiyor (yalnız train), hizasız tablo reddi,
+            uçtan uca çıktılar ve ikinci çalıştırmanın reddi. Toplam 149 test geçiyor.
+  Çalıştırma: 2026-12-19 19:11 UTC, tek sefer, 143 sn. Donma kontrolü geçti; kayıtlı ana model
+          (models/all/best_model.joblib) ile ayarlar aynı. Çalışma alanı kirliydi (evaluate.py
+          commit edilmemişti; commit 968f1eb üzerinde). Bunun için src/*.py md5'leri kaydedildi;
+          çalıştırmadan sonra dosyalarla karşılaştırıldı: aynı. features.csv md5 de aynı.
+  Sonuç (F1-macro; train CV / tüm test (167) / mavi zemin hariç (156)):
+            baseline         0,936 / 0,736 / 0,736   accuracy 0,754
+            all RF (ana)     0,943 / 0,750 / 0,750   accuracy 0,754
+            E5-rgb RF        0,887 / 0,747 / 0,739
+            E5-hsv SVM       0,863 / 0,740 / 0,740
+            E5-lab RF        0,941 / 0,728 / 0,728
+            E2 HSV LogReg    0,900 / 0,721 / 0,720
+            E4 HSV+Lab LogReg 0,919 / 0,717 / 0,717
+            E1 RGB RF        0,776 / 0,709 / 0,705
+            E3 Lab kNN       0,933 / 0,684 / 0,684
+            fixed RF         0,800 / 0,679 / 0,679
+          Mavi zemin farkı en fazla 0,008: model zemin değişikliğine dayanıklı.
+          McNemar (Holm): E3-E1 p 0,227 (0,680); E3-E2 p 0,146 (0,584); E2-E1 p 1,0; ana model -
+          baseline p 1,0 (6 / 6 ayrışan örnek). Hiçbir fark anlamlı değil.
+          Ana model karışıklık (satır = gerçek): unripe 43/43; semi_ripe 33 (8 ripe, 1 overripe);
+          ripe 31 (11 semi_ripe); overripe 19 (16 semi_ripe, 5 ripe). Baseline'da overripe 14/40
+          (20 semi_ripe, 6 ripe). Yani 40 overripe test görüntüsünün 16-20'si semi_ripe sanıldı;
+          train CV'de bu sınıf neredeyse hatasızdı (baseline 163'te 162).
+  Hata analizi (açıklayıcı, sonradan; hiçbir şey değiştirilmedi): Hataların çoğu overripe'ta.
+          Test overripe'ın 29/40'ı tek çekim bölümünden (Overripe_126-154, group_id 2): sarı
+          kabuk üzerinde büyük siyah lekeler; train'dekilerden belirgin biçimde sarı ve az
+          kararmış. Leke oranı 0,14-0,76 (29'un 24'ü baseline eşiği 0,436'nın altında), ton
+          17-30 (25'i semi_ripe eşiği 23,8'in üstünde). Train overripe'ın 3 bölümü çoğunlukla
+          tamamen kararmış (leke medyanı 0,76-0,93, ton medyanı 18,8). Model "lekeli ama sarı"
+          overripe muzu hiç görmemiş; leke eşiği ve ton bu bölümü semi_ripe / ripe'a itiyor. Bu bölüm çıkarılınca F1 ana
+          model 0,843, baseline 0,873; bölümün overripe recall'u 0,35 / 0,17, diğer overripe
+          0,82 / 0,82 (yalnız yorum için, sonuç değil). Neden train CV görmedi: train overripe
+          yalnız 3 bölüm ve üçü de kararmış muz; CV katlarında "lekeli ama sarı" overripe yok.
+          Sorun aydınlatma değil, sınıf içi çeşitlilik: (1) görüntülerde muzlar gözle açıkça sarı
+          ve siyah lekeli (results/test/misclassified_main.png); (2) zemine göre parlaklık
+          normalizasyonu düzeltmiyor (E5-lab RF 0,728 -> 0,741, baseline 0,736 -> 0,723); (3) mavi
+          zemin hariç skor değişmiyor.
+          Diğer hatalar: Ripe_1-13 (gün seti, yeşil saplı açık sarı) ve Ripe_157-158 semi_ripe
+          (ana model 11, baseline 6); Semi_ripe_146-147, 182-188 (küçük sarı muzlar) ripe (8'er)
+          — komşu sınıf sınırı. Gölgeli kenar ([33]) testte unripe hatası yaratmadı (unripe
+          43/43).
+  Aydınlatma (test, F1, k = 0,6 / 0,8 / 1,0 / 1,2 / 1,4):
+            E1 RGB RF        0,124 0,423 0,709 0,592 0,457
+            E2 HSV LogReg    0,384 0,712 0,721 0,678 0,574
+            E3 Lab kNN       0,497 0,792 0,684 0,613 0,559
+            E5-lab RF        0,592 0,799 0,728 0,693 0,657
+            all RF           0,532 0,750 0,750 0,708 0,609
+            baseline         0,582 0,789 0,736 0,694 0,612
+            E5-lab RF norm.  0,751 0,730 0,741 0,737 0,666
+            baseline norm.   0,718 0,723 0,723 0,723 0,650
+          Sıra karanlıkta RGB < HSV < Lab train'deki gibi. k = 0,8'de bazı modeller k = 1'den iyi:
+          olası neden (ölçülmedi) karartmanın grup 2'deki lekeleri V < 120 eşiğinin altına itip
+          leke oranını artırması. Normalizasyonla eğri yine düz.
+  Yorum : Train CV test başarısını ~0,19 fazla tahmin etti. Asıl neden sınıf içi çeşitlilik:
+          train'de görülmemiş bir overripe çekim bölümü. Renk uzayı sırası testte değişti (HSV
+          0,721 > RGB 0,709 > Lab 0,684) ama farklar anlamlı değil; train CV'deki Lab üstünlüğü
+          testte doğrulanmadı. Ana model ile baseline aynı düzeyde (0,750 / 0,736, p = 1).
+  Kural : Sonuçlar olduğu gibi raporlanır; hiçbir öznitelik, eşik, ızgara veya model değişmez
+          ([53] madde 6). Bundan sonrası yalnız inceleme. Çıktılar results/test/ (git'e eklenir).
+  Belgeler: Rapor 4.5 "Test Seti" (yeni: tablo, karışıklık matrisleri, McNemar, test
+          aydınlatması; eski 4.5 Tartışma -> 4.6) ve 5 "Hata Analizi" (yukarıdaki inceleme).
+
+[56] 2026-12-19 - Rapor test sonuçlarıyla tamamlandı (Tartışma, Sonuç, Giriş özeti)
+  Yapan : Salih Cengiz, dal: feature/evaluate (Salih: ayrı dal gerekmez)
+  Değişen: Hiçbir sonuç veya kod değişmedi; yalnız rapor metni ([55]'e dayanır).
+    - 4.1-4.3: "test seti kullanılmamıştır / en sonda değerlendirilecektir" cümleleri
+      düzeltildi; her bölüme kısa "Testte" paragrafı (4.1: modeller testte 0,725-0,750
+      aralığına toplanıyor, hepsi baseline düzeyinde; 4.2: renk uzayı sırası testte
+      korunmuyor, aynı uzayın modelleri arasındaki fark uzaylar arasındakinden büyük; 4.3:
+      karanlıkta RGB < HSV < Lab testte de, baseline testte Lab+sabit RF ile aynı düzeyde).
+    - 4.6 Tartışma: renk uzayı hipotezi (aydınlatma dayanıklılığında destekleniyor, normal
+      ışıkta yalnız train CV'de), basit fiziksel öznitelikler ve yüksek boyutlu modeller,
+      doğrulama tasarımının sınırı (gruplu CV görülmemiş alt türü yakalayamaz), parlaklık
+      normalizasyonu.
+    - 6 Sonuç ve Gelecek Çalışmalar: 5 ana sonuç; gelecek: veri çeşitliliği (lekeli ama sarı
+      overripe), bölüm bazında dışarıda bırakma, göreli leke tanımı, sıralı sınıflandırma,
+      gerçek ışık değişimiyle sınama.
+    - 1 Giriş: özet bulgular paragrafı. README: "Sonuçlar" tablosu.
+  Not   : Testte k = 1,4'te HSV (0,574) Lab'ı (0,559) geçiyor; "RGB < HSV < Lab" yalnız
+          koyulaşma için yazıldı.
+  Bütün md'lerin taraması (sayılar sonuç dosyalarıyla karşılaştırıldı):
+    - Rapor 2: "çekim gruplarıyla 0,79-0,91" (eski kat ortalaması) -> 0,83-0,94 (birleşik OOF,
+      yeni ızgara), baseline 0,89 -> 0,94; Kısıtlar'a sınıf içi çeşitlilik (train overripe 3
+      bölüm, testte görülmemiş görünüm).
+    - Rapor 3.2 histogram aralığı tablosu ESKİYDİ ([41]'de atlanmış): V 1-240 -> 0-239, L 2-209
+      -> 3-210, a 98-145 -> 97-144 (config.HIST_RANGES ile aynı).
+    - Rapor 3.4 şekil: "ablation'da ölçülecek" -> sonuç (katkı yok, RF payı < 0,004).
+    - Rapor 3.7: aydınlatma testi train CV'de (doğrulama katı) yapıldı, test en sonda bir kez;
+      "protokole uyuldu, donma kontrolü geçti"; Holm kaynağı eklendi ([13] Holm 1979).
+    - Sağlandı, değişmedi: 4.1 baseline eşikleri ve CV karışıklık matrisi
+      (results/metrics/baseline_*), 4.2-4.4 tabloları ([53]), 4.5 test tabloları
+      (results/test/).
+    - CLAUDE.md: 1.1 skorlar (train CV 0,83-0,94 / test 0,73-0,75) ve "testte sınıf içi
+      çeşitlilik" maddesi, %18 sızıntı; Aşama 4: GridSearchCV -> cross_val.search; Aşama 5:
+      istatistik (Wilcoxon yerine test McNemar + Holm), gerçek çıktı dosyaları, sonuç satırı;
+      ağaç: results/metrics açıklaması, results/test/; §8 madde 6, 8, 10, 11.
+    - README proje yapısı (sessions.csv, results/test/), data/README (expnorm tabloları),
+      dataset_report.md (güncel ve test skorları; "Sonuç (şimdilik)" -> karar verildi).

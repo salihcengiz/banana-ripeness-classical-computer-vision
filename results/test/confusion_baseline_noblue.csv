@@ -1,0 +1,5 @@
+,unripe,semi_ripe,ripe,overripe
+unripe,32,0,0,0
+semi_ripe,0,33,8,1
+ripe,0,6,36,0
+overripe,0,20,6,14

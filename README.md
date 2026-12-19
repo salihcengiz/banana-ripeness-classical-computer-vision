@@ -38,8 +38,9 @@ pip install -r requirements.txt
 
 ## Kullanım
 
-> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`), renk uzayı karşılaştırması (`src.compare_color_spaces`), ablation ve öznitelik önemi (`src.ablation`) ve testler. Diğer modüller henüz iskelet
-> hâlindedir; komutları hedeflenen arayüzü gösterir.
+> Şu an çalışanlar: veri okuma (`src.io_utils`), ön işleme (`src.preprocess`), segmentasyon (`src.segment`), öznitelik çıkarma (`src.features`, `src.extract_features`), kural tabanlı baseline (`src.baseline`), ML eğitimi (`src.train`), renk uzayı karşılaştırması (`src.compare_color_spaces`), ablation ve öznitelik önemi (`src.ablation`), son test (`src.evaluate`, bir kez yapıldı) ve
+> testler. `src.predict` ve `src.visualize` henüz iskelet hâlindedir; komutları hedeflenen
+> arayüzü gösterir.
 
 ```bash
 python -m src.io_utils          # veri seti özeti, data/processed/dataset_index.csv
@@ -55,7 +56,7 @@ python -m src.ablation --features data/features/features.csv --out results/
 python -m src.extract_features --exposure-norm  # deney: zemine göre parlaklık normalizasyonu
 for k in 0.6 0.8 1.2 1.4; do python -m src.extract_features --exposure-norm --brightness $k; done
 python -m src.ablation --exposure-only
-python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
+python -m src.evaluate                       # son test: bir kez yapıldı, results/test/ (history [55])
 python -m src.predict --image path/to/banana.jpg
 pytest tests/
 ```
@@ -64,11 +65,29 @@ pytest tests/
 
 - `src/` — pipeline kodu (ön işleme → segmentasyon → öznitelik → sınıflandırma)
 - `data/` — veri seti, öznitelik CSV'leri (git'e eklenmez)
-- `splits/split.csv` — sabit train/test ayrımı (gruplu, stratified; herkes aynı test setini kullanır)
+- `splits/sessions.csv`, `splits/split.csv` — elle işaretlenmiş çekim bölümleri ve sabit
+  train/test ayrımı (651 / 167; çekim grupları bölünmez, her sınıfta ~%20 test; herkes aynı test
+  setini kullanır)
 - `notebooks/` — keşif ve parametre ayarlama
-- `results/` — figürler, örnek maskeler, metrikler
+- `results/` — figürler, örnek maskeler, train CV metrikleri; `results/test/` son testin
+  çıktıları (bir kez çalıştırıldı, git'te)
 - `report/` — akademik rapor
 
 ## Sonuçlar
 
-_Deneyler tamamlandığında eklenecek._
+Ayrım ve çapraz doğrulama çekim gruplarına göre yapılır (aynı muz / aynı çekim ortamı train ile
+test'e bölünmez). Test seti bir kez, önceden dondurulmuş protokolle kullanıldı (`results/test/`).
+Ayrıntılar: `report/report.md` bölüm 4–6.
+
+| Yöntem | F1-macro (train CV) | F1-macro (test, 167) | F1-macro (test, mavi zemin hariç) |
+|---|---|---|---|
+| Random Forest, bütün öznitelikler (ana model) | 0,943 | 0,750 | 0,750 |
+| Kural tabanlı temel model (3 eşik) | 0,936 | 0,736 | 0,736 |
+| Lab + sabit öznitelikler, RF | 0,941 | 0,728 | 0,728 |
+| HSV (LogReg) / RGB (RF) / Lab (kNN) | 0,900 / 0,776 / 0,933 | 0,721 / 0,709 / 0,684 | 0,720 / 0,705 / 0,684 |
+
+- Test ile train CV arasındaki fark, çoğunlukla testteki görülmemiş bir `overripe` çekim
+  bölümünden gelir (sarı kabuk üzerinde büyük lekeler; train'deki aşırı olgun muzlar ise
+  kararmış).
+- Testte hiçbir fark istatistiksel olarak anlamlı değil (McNemar, Holm).
+- Görüntü karartıldığında dayanıklılık sırası RGB < HSV < Lab (train ve test).

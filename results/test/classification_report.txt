@@ -1,0 +1,47 @@
+Ana model (all/rf) — tüm test (167 görüntü)
+              precision    recall  f1-score   support
+
+      unripe      1.000     1.000     1.000        43
+   semi_ripe      0.550     0.786     0.647        42
+        ripe      0.705     0.738     0.721        42
+    overripe      0.950     0.475     0.633        40
+
+    accuracy                          0.754       167
+   macro avg      0.801     0.750     0.750       167
+weighted avg      0.801     0.754     0.753       167
+
+Ana model (all/rf) — mavi zemin hariç (156 görüntü)
+              precision    recall  f1-score   support
+
+      unripe      1.000     1.000     1.000        32
+   semi_ripe      0.550     0.786     0.647        42
+        ripe      0.705     0.738     0.721        42
+    overripe      0.950     0.475     0.633        40
+
+    accuracy                          0.737       156
+   macro avg      0.801     0.750     0.750       156
+weighted avg      0.786     0.737     0.736       156
+
+Kural tabanlı temel model — tüm test (167 görüntü)
+              precision    recall  f1-score   support
+
+      unripe      1.000     1.000     1.000        43
+   semi_ripe      0.559     0.786     0.653        42
+        ripe      0.720     0.857     0.783        42
+    overripe      0.933     0.350     0.509        40
+
+    accuracy                          0.754       167
+   macro avg      0.803     0.748     0.736       167
+weighted avg      0.803     0.754     0.741       167
+
+Kural tabanlı temel model — mavi zemin hariç (156 görüntü)
+              precision    recall  f1-score   support
+
+      unripe      1.000     1.000     1.000        32
+   semi_ripe      0.559     0.786     0.653        42
+        ripe      0.720     0.857     0.783        42
+    overripe      0.933     0.350     0.509        40
+
+    accuracy                          0.737       156
+   macro avg      0.803     0.748     0.736       156
+weighted avg      0.789     0.737     0.722       156

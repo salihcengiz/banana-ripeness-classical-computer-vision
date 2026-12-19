@@ -35,8 +35,20 @@ ayrımı ve sınıflandırıcılar sabit tutulur, yalnızca renk uzayı değişt
 temsilin olgunluğu daha iyi ayırdığı ve hangisinin ışık değişimine daha dayanıklı olduğu
 ölçülür (3.7).
 
+**Özet bulgular.** Veri setinde aynı muzun ve aynı çekim ortamının kareleri eğitim ve teste
+dağıldığında skorlar şişmektedir. Bu yüzden ayrım çekim gruplarına göre yapılmıştır (bölüm 2).
+Bu ayrımla, eğitim kısmındaki çapraz doğrulamada en iyi yöntemler F1-macro yaklaşık 0,94
+almıştır. Ayrı test setinde ise bütün öznitelikleri kullanan Random Forest 0,750, üç eşikli
+kural tabanlı temel model 0,736 almıştır; fark anlamlı değildir. Düşüşün ana nedeni, testteki
+aşırı olgun muzların çoğunun eğitimde hiç görülmeyen bir görünümde olmasıdır: kabuk tamamen
+kararmamış, sarı zemin üzerinde büyük lekeler vardır. Renk uzayı deneyinde görüntü
+karartıldığında dayanıklılık sırası RGB < HSV < Lab'dır. Bu sıra hem eğitimde hem testte görülür
+ve renk ile parlaklığın ayrılmasının beklenen etkisidir. Normal ışıkta eğitim CV'sinde görülen
+Lab üstünlüğü ise testte doğrulanmamıştır.
+
 Raporun 2. bölümü veri setini ve kısıtlarını, 3. bölümü yöntemin her adımını gerekçesiyle
-anlatır. 4. bölümde deney sonuçları, 5. bölümde hata analizi sunulur.
+anlatır. 4. bölümde deney sonuçları ve tartışma, 5. bölümde hata analizi, 6. bölümde sonuç ve
+gelecek çalışmalar sunulur.
 
 ## 2. Veri Seti
 
@@ -89,7 +101,8 @@ birleştirildiği daha kaba bir gruplama (37 grup) kullanılmıştır. İşaretl
 
 Bu gruplamanın etkisi büyüktür. Eğitim kısmında çapraz doğrulamayla ölçülen F1-macro, yalnızca
 piksel düzeyindeki kopyalar gruplandığında ML modellerinde 0,96–0,97 iken, çekim grupları
-kullanıldığında 0,79–0,91'e düşer. Ezber yapamayan üç eşikli temel model ise etkilenmez. Yani ilk
+kullanıldığında 0,83–0,94'e düşer (bkz. 4.1). Ezber yapamayan üç eşikli temel model ise
+etkilenmez (0,89 → 0,94). Yani ilk
 skorların büyük kısmı, modelin aynı muzu ve aynı çekim ortamını tanımasından geliyordu.
 Alternatif veri setleri de incelenmiş, hiçbiri bu sorunu çözmediği için bu veri setiyle devam
 edilmiştir (bkz. `report/dataset_report.md`).
@@ -113,8 +126,11 @@ verilmiştir. Sonuç olarak test skoru, aynı muzun başka bir karesini görmü�
 büyüklüğü modele göre değişebilir: ezber yapamayan üç eşikli temel modelin bu sızıntıdan daha
 az yararlanması beklenir (ayrıca ölçülmemiştir).
 
-Gruplar büyük olduğundan bazı sınıflarda bağımsız grup
-sayısı azdır; skorların belirsizliği bu yüzden büyüktür. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
+Gruplar büyük olduğundan bazı sınıflarda bağımsız grup sayısı azdır; skorların belirsizliği bu
+yüzden büyüktür. Eğitim kısmında `overripe` sınıfı yalnızca üç çekim bölümünden oluşur. Test
+değerlendirmesi bunun önemli bir sonucunu göstermiştir: aynı etiket, farklı çekim bölümlerinde
+olgunlaşmanın farklı görünümlerini kapsar ve eğitimde temsil edilmeyen bir görünüm testte
+başarıyı belirgin biçimde düşürür (bkz. 4.5 ve bölüm 5). Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
 zemini açık mavi kâğıt olan 11 görüntünün tamamı `unripe` sınıfındadır. Bu
 yanlılığın etkisini azaltmak için öznitelikler yalnızca muz maskesinin içinden çıkarılır ve muzun
 görüntüdeki alanı öznitelik olarak kullanılmaz (muzun görüntüdeki medyan alanı `unripe` ve
@@ -230,9 +246,9 @@ b\* sarı kabukta en yüksektir, kabuk kahverengileşip karardıkça düşer.
 |---|---|---|---|
 | RGB | R, G, B | 0–255 | 0–239, 0–207, 0–95 |
 | HSV | H | 0–179 | 5–84 |
-| HSV | S, V | 0–255 | 16–255, 1–240 |
-| Lab | L | 0–255 (L\* × 255/100) | 2–209 |
-| Lab | a, b | 0–255 (128 = nötr) | 98–145, 127–206 |
+| HSV | S, V | 0–255 | 16–255, 0–239 |
+| Lab | L | 0–255 (L\* × 255/100) | 3–210 |
+| Lab | a, b | 0–255 (128 = nötr) | 97–144, 127–206 |
 
 Son sütun, train muz piksellerinin %1–%99 yüzdeliklerine göre seçilen ve 16 bine hizalanan
 aralıklardır. a ve b kanallarının dar olması, muz renklerinin Lab'da nötr noktaya yakın küçük
@@ -469,7 +485,9 @@ Train görüntülerinin 53'ünde muz kadrajdan taşar ve maske görüntünün ke
 Bunların 50'si `unripe` veya `semi_ripe` sınıfındadır. Bu görüntülerde şekil öznitelikleri
 muzun kesik halini ölçer; bu, sınıfa bağlı ikinci bir çekim yanlılığıdır.
 Şekil öznitelikleri olgunluk yerine muzun sapını veya çekim biçimini öğrenebilir. Bu gruptan
-gelen katkı ablation deneyinde ayrıca ölçülür (bkz. 4.4).
+gelen katkı ablation deneyinde ayrıca ölçülmüştür (bkz. 4.4): şekil grubu hiçbir uzayda ve
+hiçbir modelde başarıyı artırmaz, Random Forest'taki payı da 0,004'ün altındadır. Yani modeller
+bu yanlılıktan yararlanmamaktadır; grup değiştirilmeden bırakılmıştır.
 
 ### 3.5 Öznitelik Vektörü
 
@@ -602,9 +620,9 @@ etkiler?
   modelle tahmin edilir ve skor bütün katların tahminleri üzerinden tek seferde hesaplanır
   (birleşik out-of-fold skor); yanında katlar arası standart sapma verilir. Katların boyutları
   ve sınıf dağılımları çok farklı olduğundan (ör. bir katta 13 `ripe` görüntü), kat
-  ortalaması küçük katlardaki birkaç hataya fazla ağırlık verir. Test seti her
-  konfigürasyonda yalnızca bir kez, seçilen modelle kullanılır ve iki biçimde raporlanır: tüm
-  test ve mavi zemin hariç (bkz. 3.6).
+  ortalaması küçük katlardaki birkaç hataya fazla ağırlık verir. Test seti bütün
+  konfigürasyonlar için tek bir değerlendirmede kullanılır ve iki biçimde raporlanır: tüm test
+  ve mavi zemin hariç (bkz. 3.6 ve aşağıdaki test protokolü).
 
 **Konfigürasyonlar.**
 
@@ -623,8 +641,11 @@ oranları, doku ve şekil) her uzayda aynıdır. Leke ve renk oranları HSV eşi
 tanımlandığı için (3.4) E5, HSV'den gelen bilgiyi her uzaya taşır. Bu yüzden E5'te uzaylar
 arasındaki farkın E1–E3'tekinden küçük çıkması beklenebilir.
 
-**Aydınlatma dayanıklılığı testi.** Modeller orijinal eğitim görüntüleriyle eğitilir. Ardından
-test görüntülerinin parlaklığı yapay olarak değiştirilir ve başarı yeniden ölçülür:
+**Aydınlatma dayanıklılığı testi.** Modeller orijinal görüntülerle eğitilir. Ardından tahmin
+edilen görüntülerin parlaklığı yapay olarak değiştirilir ve başarı yeniden ölçülür. Geliştirme
+sırasında bu, eğitim kısmında çapraz doğrulamayla yapılır: her katta model orijinal görüntülerle
+eğitilir, doğrulama katının parlaklığı değiştirilir (4.3). Test seti kilitli kaldığı için bütün
+yorumlar bu ölçüme dayanır. En sonda aynı ölçüm test görüntülerinde bir kez tekrarlanır (4.5).
 
 - **Değişim:** okunan görüntünün üç kanalı k ∈ {0,6; 0,8; 1,2; 1,4} katsayısıyla çarpılır ve
   0–255'e kırpılır. Bu, renk değişmeden ışık şiddetinin değişmesine karşılık gelir ve HSV'de
@@ -657,7 +678,7 @@ bir sonuç olarak raporlanır.
 
 **Test protokolü (test görülmeden sabitlendi).** Bütün kararlar eğitim kısmında verildikten
 sonra, test seti bir kez kullanılır. Neyin teste gireceği ve nasıl seçileceği önceden
-yazılmıştır (proje kaydı, history [53]):
+yazılmıştır (proje kaydı `history.txt`, kayıt 53):
 
 - **Modeller:** her öznitelik seti × model, eğitim kısmının tamamıyla ve çapraz doğrulamada
   seçilmiş ayarlarla bir kez eğitilir. Yorum, her setin eğitim CV'sinde en iyi olan modeline
@@ -666,13 +687,18 @@ yazılmıştır (proje kaydı, history [53]):
   öznitelikler, Random Forest, 0,943). Tek görüntü tahmini (`predict.py`) bu modeli kullanır.
 - **Skorlar:** accuracy ve F1-macro; tüm test (167) ve mavi zemin hariç (156). Karışıklık
   matrisleri ve yanlış sınıflanan örnekler ana model ve temel model için verilir.
-- **McNemar testleri** (iki yönlü, kesin binom; tüm test üzerinde; dört karşılaştırma için Holm
-  düzeltmesi): Lab'ın en iyisi – RGB'nin en iyisi, Lab'ın en iyisi – HSV'nin en iyisi, HSV'nin en
+- **McNemar testleri** (iki yönlü, kesin binom [12]; tüm test üzerinde; dört karşılaştırma için
+  Holm düzeltmesi [13]): Lab'ın en iyisi – RGB'nin en iyisi, Lab'ın en iyisi – HSV'nin en iyisi, HSV'nin en
   iyisi – RGB'nin en iyisi (E1–E3) ve ana model – temel model.
 - **Aydınlatma:** test görüntülerinin parlaklığı k ∈ {0,6; 0,8; 1,2; 1,4} ile değiştirilir
   (maske değişmiş görüntüden). E1–E3'ün en iyi modelleri, Lab + sabit RF, ana model ve temel model
   ölçülür; Lab + sabit RF ve temel model ayrıca parlaklık normalizasyonlu tablolarla.
 - Test sonucu ne çıkarsa çıksın öznitelikler, eşikler, ızgaralar ve model seçimi değiştirilmez.
+
+Protokole uyulmuştur. Değerlendirme betiği (`src/evaluate.py`), hiperparametreleri eğitim
+kısmında yeniden aradıktan sonra seçilen modellerin bu listeyle aynı olup olmadığını denetler;
+farklıysa teste dokunmadan durur. Kontrol geçmiş, test bir kez değerlendirilmiştir (sonuçlar
+4.5'te).
 
 **Ön gözlemler (notebook 01).** Sınıflandırıcı eğitmeden, yalnızca train görüntülerinde kanal
 ortalamalarının sınıfları nasıl ayırdığına bakılmıştır. Ölçüler Fisher oranı (sınıf
@@ -700,8 +726,8 @@ ayırmanın AUC'sidir. Bu gözlemler deneyin hipotezleridir:
 
 Bütün sonuçlar eğitim kısmında (651 görüntü), çekim gruplarına göre 3 katlı çapraz
 doğrulamayla elde edilmiştir: her model 3 kez, eğitim kısmının üçte ikisiyle eğitilip kalan üçte
-birde sınanır; son model bütün eğitim kısmıyla bir kez daha eğitilir. Test seti henüz
-kullanılmamıştır; bütün yöntemler en sonda birlikte, bir kez değerlendirilecektir.
+birde sınanır; son model bütün eğitim kısmıyla bir kez daha eğitilir. Bütün seçimler bu
+sonuçlarla yapılmış, test seti en sonda bir kez kullanılmıştır (sonuçlar 4.5'te).
 
 | Model | F1-macro (ana gruplama) | F1-macro (kaba gruplama) | Seçilen hiperparametreler |
 |---|---|---|---|
@@ -748,12 +774,18 @@ eşikleri kendisini görmeden seçilmiş bir modelle tahmin edilmiştir).*
 Hataların neredeyse tamamı komşu sınıflar arasındadır: `unripe` → `semi_ripe` (17),
 `semi_ripe` ↔ `ripe` (16). `overripe` sınıfı neredeyse hatasız ayrılır.
 
+**Testte.** Bütün öznitelikleri kullanan modellerin test F1-macro'su: Random Forest 0,750,
+Logistic Regression 0,734, SVM 0,733, kNN 0,725; temel model 0,736. Eğitim CV'sinde 0,83 ile 0,94
+arasına yayılan modeller testte 0,03'lük bir aralığa toplanır ve hepsi temel modelle aynı
+düzeydedir (ana model ile temel model arasında McNemar p = 1). Testte `overripe` sınıfı, eğitim
+CV'sinin aksine, en çok hatanın yapıldığı sınıftır (bkz. 4.5 ve bölüm 5).
+
 <!-- Şekil: results/figures/baseline_confusion_cv.png -->
 ### 4.2 Renk Uzayı Karşılaştırması
 
 Bütün sonuçlar eğitim kısmında, 3 katlı gruplu çapraz doğrulamayla ve birleşik out-of-fold
 F1-macro ile elde edilmiştir. Her öznitelik setinde dört model aynı ızgarayla aranmıştır. Test
-seti kullanılmamıştır.
+sonuçları bölümün sonunda ve 4.5'tedir.
 
 | Deney | Öznitelikler | Boyut | SVM | kNN | RF | LogReg | En iyi |
 |---|---|---|---|---|---|---|---|
@@ -793,13 +825,20 @@ bilgisizdir. Lab'ın birlikte başarısı, L'nin parlaklık bilgisi ile a\* ve b
 birbirini tamamlamasından gelir. Bu da ön gözlemlerdeki "uzaylar arası fark tek kanaldan değil,
 kanalların birlikte taşıdığı bilgiden gelebilir" beklentisini destekler.
 
+**Testte.** Her setin eğitim CV'sinde seçilen modeliyle test F1-macro: RGB 0,709, HSV 0,721, Lab
+0,684; RGB + sabit 0,747, HSV + sabit 0,740, Lab + sabit 0,728. Eğitim CV'sindeki sıra (Lab > HSV >
+RGB) testte korunmaz ve uzaylar arasındaki farklar birkaç görüntüye iner. McNemar testlerinin
+hiçbiri anlamlı değildir (bkz. 4.5). Testte aynı uzayın farklı modelleri arasındaki fark
+(örneğin Lab'da 0,684–0,753), uzaylar arasındaki farktan büyüktür. Yani testte renk uzayının
+etkisi, model seçiminin ve görülmemiş çekim bölümünün etkisinin altında kalmıştır.
+
 <!-- Şekiller: results/figures/color_space_bar.png, results/figures/color_space_channels.png -->
 
 ### 4.3 Aydınlatma Dayanıklılığı
 
 Model her katta orijinal görüntülerle eğitilmiş, doğrulama katı ise parlaklığı k ile çarpılmış
 görüntülerden tahmin edilmiştir (k = 0,6 / 0,8 / 1,2 / 1,4; görüntü bütün zincirden geçirilir).
-Test seti kullanılmamıştır.
+Aynı ölçümün test görüntülerindeki sonucu bölümün sonunda ve 4.5'tedir.
 
 | Öznitelik seti | Model | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
 |---|---|---|---|---|---|---|
@@ -836,6 +875,13 @@ görünür; parlaklaşmada ise piksellerin bir kısmı 255'e kırpılır (k = 1,
 
 Maskenin değişen görüntüden mi yoksa orijinalden mi alındığı sonucu en fazla 0,05 değiştirir.
 Yani düşüş segmentasyondan değil, özniteliklerin kendisinden gelir.
+
+**Testte.** Test görüntülerinin parlaklığı aynı biçimde değiştirildiğinde sıra korunur: k = 0,6'da
+RGB 0,124, HSV 0,384, Lab 0,497 (her uzayın seçilen modeli). Renk ve parlaklığın ayrı tutulduğu
+uzayların daha dayanıklı olduğu sonucu testte de geçerlidir. Eğitim CV'sinde açık ara en
+dayanıklı olan temel model, testte Lab + sabit RF ile aynı düzeydedir (k = 0,6'da 0,582'ye karşı
+0,592; k = 1,4'te 0,612'ye karşı 0,657). Zemine göre parlaklık
+normalizasyonu eğriyi testte de düzleştirir (bkz. 4.4 ve 4.5).
 
 <!-- Şekil: results/figures/color_space_robustness.png -->
 ### 4.4 Ablation
@@ -997,9 +1043,238 @@ bırakılmış, normalizasyon dayanıklılığı artırmanın bir yolu olarak ra
 <!-- Şekil: results/figures/ablation_cumulative.png, ablation_leave_one_out.png,
      ablation_robustness.png, feature_importance.png, ablation_luminance.png,
      ablation_exposure.png -->
-### 4.5 Tartışma
+### 4.5 Test Seti (Tek Değerlendirme)
+
+Test seti, 3.7'deki protokolle ve bütün kararlar verildikten sonra bir kez kullanılmıştır.
+Hiperparametreler yeniden yalnızca eğitim kısmında aranmış; her deneyin seçilen modeli ve ana
+model, önceden dondurulmuş listeyle aynı çıkmıştır. Test sonucu görüldükten sonra hiçbir
+öznitelik, eşik, ızgara veya model değiştirilmemiştir; bundan sonrası yalnızca incelemedir.
+
+| Deney | Model | F1 (eğitim CV) | F1 (tüm test, 167) | F1 (mavi hariç, 156) | Accuracy (test) |
+|---|---|---|---|---|---|
+| hepsi (ana model) | RF | 0,943 | **0,750** | **0,750** | 0,754 |
+| E5 RGB + sabit | RF | 0,887 | 0,747 | 0,739 | 0,754 |
+| E5 HSV + sabit | SVM | 0,863 | 0,740 | 0,740 | 0,743 |
+| temel model | — | 0,936 | 0,736 | 0,736 | 0,754 |
+| E5 Lab + sabit | RF | 0,941 | 0,728 | 0,728 | 0,737 |
+| E2 HSV | LogReg | 0,900 | 0,721 | 0,720 | 0,731 |
+| E4 HSV + Lab | LogReg | 0,919 | 0,717 | 0,717 | 0,725 |
+| E1 RGB | RF | 0,776 | 0,709 | 0,705 | 0,725 |
+| E3 Lab | kNN | 0,933 | 0,684 | 0,684 | 0,695 |
+| yalnız sabit | RF | 0,800 | 0,679 | 0,679 | 0,689 |
+
+*Her deneyin eğitim CV'sinde seçilen modeli. Bütün modeller `results/test/test_scores.csv`.*
+
+**Eğitim ile test arasındaki fark.** Eğitim kısmındaki çapraz doğrulama yaklaşık 0,94 veren
+yöntemler testte yaklaşık 0,74'e düşmüştür. Fark bütün yöntemlerde benzerdir, temel modelde de
+vardır (0,936 → 0,736). Bu yüzden nedeni tek bir modelin aşırı uyumu değil, test setinin eğitim
+kısmından farklı olmasıdır (bkz. bölüm 5). Mavi zeminli 11 kare çıkarıldığında skor en fazla
+0,008 değişir; zemin değişikliği bir sorun yaratmamıştır.
+
+**Karışıklık matrisleri.** Satırlar gerçek, sütunlar tahmin edilen sınıftır.
+
+| Ana model (RF) | `unripe` | `semi_ripe` | `ripe` | `overripe` |
+|---|---|---|---|---|
+| `unripe` | **43** | 0 | 0 | 0 |
+| `semi_ripe` | 0 | **33** | 8 | 1 |
+| `ripe` | 0 | 11 | **31** | 0 |
+| `overripe` | 0 | 16 | 5 | **19** |
+
+| Temel model | `unripe` | `semi_ripe` | `ripe` | `overripe` |
+|---|---|---|---|---|
+| `unripe` | **43** | 0 | 0 | 0 |
+| `semi_ripe` | 0 | **33** | 8 | 1 |
+| `ripe` | 0 | 6 | **36** | 0 |
+| `overripe` | 0 | 20 | 6 | **14** |
+
+Hataların neredeyse hepsi `overripe` sınıfındadır: 40 test görüntüsünün ana modelde 16'sı,
+temel modelde 20'si `semi_ripe` olarak tahmin edilmiştir. `overripe`'ın duyarlılığı (recall)
+ana modelde 0,48, temel modelde 0,35'tir; oysa eğitim CV'sinde bu sınıf neredeyse hatasızdı
+(temel modelde 163'te 162). `unripe` iki modelde de hatasızdır. Kalan hatalar komşu sınıflar
+arasındadır (`semi_ripe` ↔ `ripe`).
+
+**McNemar testleri** (tüm test, iki yönlü kesin binom, Holm düzeltmesi):
+
+| Karşılaştırma | F1 | Yalnız birincinin doğru olduğu | Yalnız ikincinin doğru olduğu | p | p (Holm) |
+|---|---|---|---|---|---|
+| Lab (E3) – RGB (E1) | 0,684 – 0,709 | 3 | 8 | 0,227 | 0,680 |
+| Lab (E3) – HSV (E2) | 0,684 – 0,721 | 3 | 9 | 0,146 | 0,584 |
+| HSV (E2) – RGB (E1) | 0,721 – 0,709 | 8 | 7 | 1,000 | 1,000 |
+| ana model – temel model | 0,750 – 0,736 | 6 | 6 | 1,000 | 1,000 |
+
+Hiçbir fark anlamlı değildir. Testte renk uzaylarının sırası eğitim CV'sinden farklıdır (HSV >
+RGB > Lab), ama farklar birkaç görüntüdür. Eğitim CV'sindeki Lab üstünlüğü testte
+doğrulanmamıştır. Ana model ile üç eşikli temel model testte de aynı düzeydedir.
+
+**Test görüntülerinde aydınlatma.** Modeller orijinal eğitim görüntüleriyle eğitilmiş, test
+görüntülerinin parlaklığı k ile değiştirilmiştir (maske değişmiş görüntüden).
+
+| Model | k = 0,6 | 0,8 | 1,0 | 1,2 | 1,4 |
+|---|---|---|---|---|---|
+| RGB (E1) RF | 0,124 | 0,423 | 0,709 | 0,592 | 0,457 |
+| HSV (E2) LogReg | 0,384 | 0,712 | 0,721 | 0,678 | 0,574 |
+| Lab (E3) kNN | 0,497 | 0,792 | 0,684 | 0,613 | 0,559 |
+| Lab + sabit RF | 0,592 | 0,799 | 0,728 | 0,693 | 0,657 |
+| ana model (hepsi, RF) | 0,532 | 0,750 | 0,750 | 0,708 | 0,609 |
+| temel model | 0,582 | 0,789 | 0,736 | 0,694 | 0,612 |
+| Lab + sabit RF, normalize | **0,751** | 0,730 | 0,741 | **0,737** | **0,666** |
+| temel model, normalize | 0,718 | 0,723 | 0,723 | 0,723 | 0,650 |
+
+*F1-macro, tüm test. `results/test/test_robustness.csv`, `results/test/test_robustness.png`.*
+
+Koyulaşmadaki sıra eğitim CV'sindeki gibidir: RGB en kırılgan, Lab en dayanıklıdır. Zemine göre
+parlaklık normalizasyonu testte de eğrileri düzleştirir (k = 0,6–1,2 arasında 0,73–0,75). Bazı
+modellerde k = 0,8, k = 1'den daha iyi sonuç verir. Olası nedeni (ölçülmemiştir), karartmanın
+bölüm 5'te anlatılan lekeli `overripe` muzlarında daha çok pikseli leke eşiğinin (V < 120) altına
+itmesi ve leke oranını artırmasıdır.
+
+<!-- Şekiller: results/test/confusion_main.png, confusion_baseline.png, misclassified_main.png,
+     misclassified_baseline.png, test_robustness.png -->
+
+### 4.6 Tartışma
+
+**Renk uzayı hipotezi.** Çalışmanın hipotezi, HSV ve Lab'dan çıkarılan özniteliklerin RGB'den
+daha iyi sınıflandırdığıydı. Sonuç iki parçaya ayrılır.
+
+- *Aydınlatma dayanıklılığı:* hipotez hem eğitim CV'sinde hem testte desteklenir. Görüntü
+  karartıldığında sıra her iki yerde de RGB < HSV < Lab'dır (parlaklaşmada, k = 1,4'te, testte
+  HSV ile Lab yer değiştirir: 0,574 / 0,559). Bu sıra renk uzayı teorisiyle tutarlıdır. Işık şiddeti ölçeklendiğinde RGB'nin üç kanalı birlikte kayar. HSV'de H ve S
+  değişmez; Lab'da a\* ve b\* kısmen değişir (bkz. 3.2). Parlaklık kanalı deneyi (4.4) bunu
+  doğrudan gösterir: çöküşün ana kaynağı V ve L kanallarıdır. V çıkarılınca HSV neredeyse
+  ışıktan bağımsız olur. L çıkarılınca Lab'da düşüş kalır, çünkü a\* ve b\* de parlaklıkla
+  ölçeklenir.
+- *Normal ışıkta başarı:* hipotez yalnız eğitim CV'sinde desteklenir (Lab 0,933 > HSV 0,900 > RGB
+  0,776). Testte sıra değişir (HSV 0,721 > RGB 0,709 > Lab 0,684) ve hiçbir fark anlamlı değildir.
+  Testteki asıl hata kaynağı görülmemiş bir `overripe` çekim bölümüdür (bölüm 5). Bu bölümün
+  muzlarını hiçbir renk temsili doğru sınıflandıramamıştır. Bu yüzden testte renk uzayının
+  etkisi, bu bölümün etkisinin altında kalmıştır. Eğitim CV'sindeki Lab üstünlüğünün yeni bir
+  olgunluk görünümüne genelleşip genelleşmediği bu veriyle söylenemez.
+
+Kontrollü ışıkta çekilmiş bir veri setinde RGB'nin de iyi sonuç verebileceği beklenmişti. Normal
+ışıkta RGB eğitim CV'sinde açıkça geride kalmıştır, testte ise diğer uzaylarla aynı düzeydedir.
+RGB'nin en büyük eksiği ton bilgisidir. HSV eşikleriyle tanımlanan leke ve renk oranı
+öznitelikleri eklenince bu eksik büyük ölçüde kapanır (4.4).
+
+**Basit fiziksel öznitelikler ve yüksek boyutlu modeller.** Üç öznitelik ve üç eşik kullanan
+temel model; leke oranı, yeşil piksel oranı ve ortalama ton ile 199 öznitelikli modellerle hem
+eğitim CV'sinde hem testte aynı düzeydedir. Eğitim CV'sinde aydınlatmaya en dayanıklı yöntem de
+odur. Yüksek boyutlu modellerden SVM ve Logistic Regression, eğitim CV'sinde ızgaradaki en güçlü
+düzenlileştirmeyi seçmiş ve yine de geride kalmıştır (0,826 ve 0,853). Testte bütün modeller
+birbirine yaklaşmıştır (0,725–0,750). Olası yorum: bu veri setinde olgunluk bilgisinin büyük
+kısmı birkaç fiziksel ölçüde toplanmıştır ve ek öznitelikler daha çok çekim ortamına özgü
+ipuçları taşır. Bu yorum ayrıca sınanmamıştır.
+
+**Doğrulama tasarımının sınırı.** Çekim gruplarına göre yapılan ayrım, yalnızca piksel düzeyindeki
+kopyalara göre yapılan ayrımın şişirdiği skorları (0,96–0,97) düzeltmiştir (bölüm 2). Ama eğitim
+CV'si testi yine yaklaşık 0,19 fazla tahmin etmiştir. Gruplu doğrulama, aynı muzun ve aynı çekim
+ortamının sızıntısını önler; eğitimde hiç temsil edilmeyen bir alt türü ise ortaya çıkaramaz.
+Eğitimde `overripe` sınıfı yalnızca üç çekim bölümünden oluşur ve üçü de kararmış muzlardan
+oluşur. Doğrulama, ancak eğitimdeki grupların çeşitliliği kadar güvenilirdir. Test görüntülerinin
+%18'inin eğitimde aynı muzdan bir karesi olmasına rağmen skor düşük çıkmıştır. Bu, kalan
+sızıntının etkisinin görülmemiş çekim bölümünün etkisinden küçük olduğunu düşündürür.
+
+**Parlaklık normalizasyonu.** Zemine göre parlaklık normalizasyonu, yapay ışık değişimine karşı
+eğitim CV'sinde de testte de eğriyi düzleştirmiştir. Bedeli, normal ışıkta küçük ama tutarlı bir
+kayıptır. Testte normal ışıkta Lab + sabit RF'yi biraz iyileştirmiş (0,728 → 0,741), temel modeli
+biraz kötüleştirmiştir (0,736 → 0,723). Asıl test hatasını, yani görülmemiş `overripe` bölümünü
+düzeltmemiştir; bu hata ışıktan değil, muzların görünüşünden kaynaklanır.
+
 ## 5. Hata Analizi
+
+Bu bölümdeki incelemeler test sonucu görüldükten sonra yapılmıştır. Yalnızca hataları açıklamak
+içindir; hiçbir şey değiştirilmemiş, buradaki sayılar sonuç olarak sunulmamıştır.
+
+**Asıl neden: görülmemiş bir `overripe` çekim bölümü.** Testteki 40 `overripe` görüntünün 29'u
+(%72) tek bir çekim bölümünden gelir (`Overripe_126`–`154`). Bu bölümdeki muzların kabuğu hâlâ
+sarıdır ve üzerinde büyük siyah lekeler vardır. Eğitimdeki üç `overripe` bölümünün muzları ise
+çoğunlukla tamamen kararmıştır. Öznitelikler bu farkı açıkça gösterir:
+
+| | Leke oranı | Ortalama ton (H) |
+|---|---|---|
+| Eğitim `overripe` (3 bölüm, bölüm medyanları) | 0,76–0,93 | 18,8 (sınıf medyanı) |
+| Test, `Overripe_126`–`154` | 0,14–0,76 (29'un 24'ü < 0,436) | 17–30 (29'un 25'i > 23,8) |
+
+Bu muzlar eğitimdekilerden belirgin biçimde daha sarı ve daha az kararmıştır. 29 görüntünün
+24'ünde leke oranı temel modelin `overripe` eşiğinin (0,436) altında, 25'inde ortalama ton
+`semi_ripe` eşiğinin (23,8) üstündedir. Bu yüzden temel model onları `semi_ripe` sayar; ML modelleri de
+benzer biçimde yanılır. Bu bölümde `overripe` duyarlılığı ana modelde 0,35, temel modelde
+0,17'dir; diğer test `overripe` görüntülerinde ise iki modelde de 0,82'dir. Bu bölüm
+çıkarıldığında F1-macro ana modelde 0,843, temel modelde 0,873 olur.
+
+Model "lekeli ama hâlâ sarı" aşırı olgun muzu eğitimde hiç görmemiştir. Sorun bir sınıf içi
+çeşitlilik sorunudur: veri setinde aynı etiket, farklı çekim bölümlerinde olgunlaşmanın farklı
+aşamalarını kapsar.
+
+**Neden eğitim CV'si bunu göremedi?** Eğitimde `overripe` sınıfı yalnızca üç çekim bölümünden
+oluşur ve üçü de kararmış muzlardan oluşur. Çekim gruplarına göre yapılan çapraz doğrulama bir
+bölümü dışarıda bıraksa da, dışarıda kalan bölüm diğer ikisine benzer. Bu yüzden CV "lekeli ama
+sarı" `overripe` muzla hiç karşılaşmamış ve başarıyı yaklaşık 0,19 fazla tahmin etmiştir. Gruplu
+doğrulama aynı muzun ve aynı çekim ortamının sızıntısını önler. Ama eğitimde temsil edilmeyen bir
+alt türü ortaya çıkaramaz.
+
+**Sorun aydınlatma değildir.** Üç gözlem bunu destekler. (1) Görüntülerde bu muzlar gözle
+açıkça sarı ve siyah lekelidir (`results/test/misclassified_main.png`). (2) Zemine göre parlaklık
+normalizasyonu test skorunu düzeltmez: Lab + sabit RF 0,728'den 0,741'e, temel model 0,736'dan
+0,723'e değişir. (3) Mavi zeminli kareler çıkarılınca skor değişmez. k = 0,8'deki küçük artış
+(bkz. 4.5) ışık değişiminin sorunu çözdüğü anlamına gelmez; olası nedeni leke eşiğinin bu
+muzlarda sınırda olmasıdır.
+
+**Diğer hatalar.** Kalan hataların çoğu komşu sınıflar arasındadır:
+
+- `Ripe_1`–`13` (bir gün seti) ve `Ripe_157`–`158`: açık sarı, yeşil saplı muzlar. Ana model
+  bunların 11'ini `semi_ripe` sayar, temel model 6'sını.
+- `Semi_ripe_146`–`147` ve `Semi_ripe_182`–`188`: küçük, düz sarı muzlar. İki model de bu
+  sınıftan 8'er görüntüyü `ripe` sayar (görüntülerin çoğu aynı). `Semi_ripe_148` ise lekeleri yüzünden iki modelde de `overripe`'tır.
+
+Bu sınıfların sınırı etiketlemede de özneldir (bkz. 2). Gölgeli kenar şeridinin leke sayılması
+(bkz. 3.4) testte `unripe` hatasına yol açmamıştır: `unripe` sınıfı iki modelde de hatasızdır.
+
+**Kalan sızıntının olası etkisi.** Test görüntülerinin %18'inin eğitimde aynı muzdan bir karesi
+vardır (bkz. 2). Bu, test skorunu iyimser yapabilecek bir etkidir. Buna rağmen skor düşüktür; bu
+da asıl belirleyicinin görülmemiş çekim bölümü olduğunu düşündürür.
+
 ## 6. Sonuç ve Gelecek Çalışmalar
+
+Bu çalışmada muz fotoğraflarını dört olgunluk sınıfına ayıran, görüntü işleme aşamasında
+yalnızca klasik yöntemler kullanan bir sistem geliştirilmiştir. Muz HSV'de eşikleme ve
+morfolojiyle arka plandan ayrılır. Maske içinden renk, leke, doku ve şekil öznitelikleri
+çıkarılır. Sınıflandırma kural tabanlı bir temel modelle ve dört ML modeliyle yapılır.
+
+Başlıca sonuçlar:
+
+1. **Sızıntı.** Veri setinde aynı muzun ve aynı çekim ortamının kareleri eğitim ve teste
+   dağılıyordu. Bu, ML modellerinin skorunu 0,96–0,97'ye şişiriyordu. Çekim gruplarına göre ayrım
+   bu sızıntıyı büyük ölçüde kapatmıştır.
+2. **Test başarısı.** Ana model (bütün öznitelikler, Random Forest) testte F1-macro 0,750, üç
+   eşikli temel model 0,736 almıştır; fark anlamlı değildir. Eğitim CV'si yaklaşık 0,94'tü.
+3. **Düşüşün nedeni.** Hataların çoğu `overripe` sınıfındadır. Testteki `overripe` görüntülerinin
+   %72'si, eğitimde temsil edilmeyen bir çekim bölümünden gelir: sarı kabuk üzerinde büyük siyah
+   lekeler. Eğitimdeki `overripe` muzları ise çoğunlukla tamamen kararmıştır. Sorun aydınlatma
+   değil, sınıf içi çeşitliliktir.
+4. **Renk uzayı.** Görüntü karartıldığında dayanıklılık sırası hem eğitimde hem testte RGB < HSV
+   < Lab'dır; bu, renk ile parlaklığın ayrılmasının beklenen etkisidir. Normal ışıkta Lab eğitim
+   CV'sinde en iyisidir, ama bu üstünlük testte doğrulanmamıştır.
+5. **Parlaklık kanalı.** Işık değişimindeki çöküşün ana kaynağı V ve L kanallarıdır. Parlaklığı
+   zemine göre normalize etmek, yapay ve tekdüze ışık değişiminde çöküşü ortadan kaldırır, ama
+   normal ışıkta küçük bir kayba yol açar.
+
+**Gelecek çalışmalar.**
+
+- **Veri çeşitliliği:** Her sınıf için daha çok ve daha çeşitli çekim bölümü gerekir. Özellikle
+  `overripe` sınıfında lekeli ama sarı muzlar ile tamamen kararmış muzların ikisi de eğitimde
+  bulunmalıdır. Muz kimliği verilen bir veri seti, sızıntısız ayrımı da kolaylaştırır.
+- **Doğrulama:** Her çekim bölümünü sırayla dışarıda bırakan doğrulama ve sınıf başına bölüm
+  sayısının raporlanması, eğitim CV'sinin iyimserliğini daha erken gösterebilir.
+- **Öznitelikler:** Leke oranı tek bir eşikle değil, lekenin rengine ve kabuğun geri kalanına göre
+  göreli tanımlanabilir. Gölgeli kenarın leke sayılması (3.4) ve GLCM'nin iki mesafesinin fazlalığı
+  çözülmeden bırakılmıştır.
+- **Sınıfların sırası:** Olgunluk sınıfları sıralıdır. Sıralı sınıflandırma ya da olgunluğun
+  sürekli bir ölçek olarak tahmini, komşu sınıflar arasındaki öznel sınırların etkisini
+  azaltabilir.
+- **Aydınlatma:** Zemine göre parlaklık normalizasyonu yalnızca yapay ve tekdüze ışık
+  değişimiyle sınanmıştır. Gölge gibi bölgesel değişimlerde ve farklı ışık kaynaklarında, gerçek
+  çekimlerle sınanmalıdır.
+
 ## 7. Kaynaklar
 
 [1] M. H. Ferdaus vd., "BananaImageBD: A Comprehensive Image Dataset of Common Banana Varieties with
@@ -1039,3 +1314,6 @@ Part 2-1: Colour management — Default RGB colour space — sRGB.
 
 [12] T. G. Dietterich, "Approximate statistical tests for comparing supervised classification
 learning algorithms," Neural Computation, vol. 10, no. 7, pp. 1895–1923, 1998.
+
+[13] S. Holm, "A simple sequentially rejective multiple test procedure," Scandinavian Journal
+of Statistics, vol. 6, no. 2, pp. 65–70, 1979.
