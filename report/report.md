@@ -96,8 +96,24 @@ edilmiştir (bkz. `report/dataset_report.md`).
 
 **Kısıtlar.** Her muz dört yönden ve olgunlaşma süresince her gün görüntülenmiştir [2]. Aynı muzun
 farklı günlerdeki gün setleri farklı gruplarda kalabilir; daha kaba gruplamayla yapılan duyarlılık
-analizi bu etkinin küçük olduğunu göstermiştir (F1 farkı en fazla 0,015). Aynı muz farklı
-günlerde farklı sınıflarda da bulunabilir. Gruplar büyük olduğundan bazı sınıflarda bağımsız grup
+analizi bu etkinin küçük olduğunu göstermiştir (F1 farkı en fazla 0,005). Aynı muz farklı
+günlerde farklı sınıflarda da bulunabilir.
+
+Bu kalan sızıntının büyüklüğü ayrıca tahmin edilmiştir. Ekip üyelerinden biri görüntüleri gözle
+inceleyerek aynı olan ya da aynı olması mümkün muzların bir listesini hazırlamıştır (108 grup,
+342 görüntü; ayrıca 209 olası çift). Kullanılan ayrımda bu grupların 13'ü eğitim ve test arasında
+bölünmektedir. Test görüntülerinin 30'unun (%18) eğitimde aynı muzdan bir karesi vardır; olası
+çiftler de sayılırsa 41'inin (%25). Gözle bakılan örneklerin çoğu gerçekten aynı muzdur; bazıları
+farklı günlerde farklı sınıflardadır (ör. `Green_43` → `Semi_ripe_70` → `Ripe_2`). Bu liste
+gruplamaya eklenmemiştir. Bağlar zincirlendiği için 64 grup 24'e iner ve düzenli bölümlerin
+tamamı tek bir grup olur (`unripe` sınıfının %72'si). Bu durumda eğitimde bazı sınıflar yalnızca
+iki gruptan oluşur ve çapraz doğrulama anlamını yitirir. Bu karar test sonuçları görülmeden
+verilmiştir. Sonuç olarak test skoru, aynı muzun başka bir karesini görmüş modeller için
+ölçülmüştür ve görülmemiş muzlardaki başarıyı bir miktar iyimser gösterebilir. Etkinin
+büyüklüğü modele göre değişebilir: ezber yapamayan üç eşikli temel modelin bu sızıntıdan daha
+az yararlanması beklenir (ayrıca ölçülmemiştir).
+
+Gruplar büyük olduğundan bazı sınıflarda bağımsız grup
 sayısı azdır; skorların belirsizliği bu yüzden büyüktür. Ayrıca zemin, aydınlatma ve kamera mesafesi sınıflar arasında farklılık gösterir; örneğin
 zemini açık mavi kâğıt olan 11 görüntünün tamamı `unripe` sınıfındadır. Bu
 yanlılığın etkisini azaltmak için öznitelikler yalnızca muz maskesinin içinden çıkarılır ve muzun

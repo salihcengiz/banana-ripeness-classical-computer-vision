@@ -39,7 +39,8 @@ Henüz yazılmayanlar:
     açıklama var.
 
 Devam eden iş:
-  - Yok
+  - evaluate.py ve son test (Salih Cengiz, feature/evaluate, [54]); test yalnız bu işte
+    çalıştırılır
 
 Sıradaki iş (sıra [49]'da):
   - evaluate.py ve son test (bir kez): teste girecekler [53] DONDURMA listesinde, değişmez
@@ -1095,3 +1096,18 @@ KAYITLAR
        ve baseline (bu kez normalize train ile eğitilmiş).
     6. Değişmeyecekler: öznitelikler, eşikler, ızgaralar, model seçimi, ayrım. Test sonucu kötü
        çıksa da olduğu gibi raporlanır. Bilinçli olarak yapılmayanlar: [52].
+
+[54] 2026-12-19 - evaluate.py ve son test (bir kez) başladı; kalan sızıntı kısıtı; ortam sürümleri
+  Üstlenen: Salih Cengiz, dal: feature/evaluate. Buse'ye haber verildi: test kilitli, testi
+          yalnız bu iş çalıştırır, başka hiçbir yerde test skoru hesaplanmaz.
+  Kapsam: [53] DONDURMA listesi. Önce evaluate.py sentetik veriyle test edilir (birim testleri);
+          gerçek test seti bir kez kullanılır.
+  Kalan sızıntı (test görülmeden yazıldı): [42]'deki aynı-muz listesine göre test
+          görüntülerinin 30'u (%18; olası çiftlerle 41, %25) train'de aynı muzdan bir kareye
+          sahip. Rapor 2 "Kısıtlar"a eklendi; test skoru bu yüzden biraz iyimser olabilir. Aynı
+          paragrafta S1-S2 farkı yeni ızgarayla 0,015 -> 0,005 olarak güncellendi.
+  Ortam (testin çalıştırıldığı sürümler; requirements.txt sürüm sabitlemiyor):
+          macOS 27.2.1 arm64, Python 3.13.15, numpy 2.5.5, scipy 1.18.1, pandas 3.1.2,
+          scikit-learn 1.10.0, scikit-image 0.26.0, opencv-python 5.1.0.95, matplotlib 3.11.2,
+          seaborn 0.13.2, joblib 1.6.0, tqdm 4.70.1, pytest 9.2.0. evaluate.py bunları ve git
+          commit numarasını results/test/run_info.json'a da yazar.
