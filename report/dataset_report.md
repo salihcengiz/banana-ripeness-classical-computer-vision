@@ -17,8 +17,13 @@ modellerinin başarısı yapay olarak yüksek çıkıyordu:
 | Piksel düzeyinde yakın kopya (eski `group_id`, şimdi `dup_group`) | 0,89 | 0,97 | 0,96 | 0,97 |
 | Gün setleri + çekim bölümleri (S1) | 0,92 | 0,79 | 0,91 | 0,82 |
 
-*F1-macro, train içinde gruplu çapraz doğrulama (ilk satır eski ayrım, 5 kat; S1 satırı
-yeni ayrım, 3 kat). Ayrıntı: history.txt [37], [38], [41].*
+*F1-macro, train içinde gruplu çapraz doğrulama, katların ortalaması (ilk satır eski ayrım, 5
+kat; S1 satırı yeni ayrım, 3 kat). O zamanki ölçümlerdir; ayrıntı: history.txt [37], [38], [41].*
+
+Projenin son ölçütüyle (birleşik out-of-fold F1-macro, genişletilmiş ızgara; history [53]) S1
+ayrımında train CV: baseline 0,936, SVM 0,826, Random Forest 0,943, LogReg 0,853. Aynı modellerin
+tek test değerlendirmesi: 0,736 / 0,733 / 0,750 / 0,734 (history [55]). Testteki düşüşün nedeni
+sızıntı değil, eğitimde görülmemiş bir `overripe` çekim bölümüdür (`report/report.md` bölüm 5).
 
 Amaç, muz kimliği bilinen ya da sızıntısız ayrımı hazır olan bir veri seti bulmaktı.
 
@@ -115,10 +120,11 @@ karşılamıyorlar.
 | Kopya / artırma | 1 çelişkili kopya çifti (çıkarıldı) | %65 kopya | test/val artırılmış | artırılmış kopyalar ayrı verilmiş |
 | Sızıntısız ayrım | S1 gruplamasıyla kuruldu (gözle doğrulanmış) | kimlikler güvenilmez | mümkün değil | hazır ayrım yok, sızıntı yüksek |
 
-## Sonuç (şimdilik)
+## Sonuç
 
 İncelenen alternatiflerin hiçbiri kullanılabilir değil. Ya mevcut veri setinin sızıntı sorununu
 taşıyorlar (BananaID) ya da daha ağır bir sorunları var: etiket yok, kopya oranı yüksek, test
-seti artırılmış ya da zemin klasik segmentasyona uygun değil. Yeni veri setleri incelendikçe bu belge güncellenecek.
-Uygun bir veri seti çıkmazsa BananaImageBD ile ve sızıntıyı kapatan S1 gruplamasıyla devam
-edilmesi önerilir.
+seti artırılmış ya da zemin klasik segmentasyona uygun değil.
+
+Karar: BananaImageBD ile ve sızıntıyı kapatan S1 gruplamasıyla devam edildi (history [39],
+[41]). Proje bu veri setiyle tamamlandı; başka veri seti incelenmedi.

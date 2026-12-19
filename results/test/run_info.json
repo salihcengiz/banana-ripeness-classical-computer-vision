@@ -1,0 +1,42 @@
+{
+  "time_utc": "2026-12-19T19:11:25+00:00",
+  "git_commit": "968f1ebbb1d124b7241375316fc7257eb96b4952",
+  "git_dirty": true,
+  "python": "3.13.15",
+  "platform": "Darwin 27.2.0 arm64",
+  "packages": {
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "scikit-image": "0.26.0",
+    "opencv-python": "5.1.0.95",
+    "matplotlib": "3.11.2",
+    "seaborn": "0.13.2",
+    "joblib": "1.6.0"
+  },
+  "code_md5": {
+    "__init__.py": "aa6f0cf17d77f58000a61ef4e9df2f34",
+    "ablation.py": "d0c55ddbb334deef13a381fcf04b66c4",
+    "baseline.py": "808a123cf131c5f0c72025f02a5b9150",
+    "color_spaces.py": "140672b033490833bf7b26a1a8068999",
+    "compare_color_spaces.py": "e8cb9e302588b82e3b721065c1a90264",
+    "config.py": "e4aec584372c3dc8f142d628ddc9737a",
+    "cross_val.py": "eb546a22023c038730811245cd01b4d6",
+    "evaluate.py": "896844757ec652465f31c6dd66196e8e",
+    "extract_features.py": "e0241a3226cff2383bc42ab53e13e586",
+    "features.py": "66999aef7f9ecb0525c4eb7bd37e1ee2",
+    "io_utils.py": "1fd8bb289bc2269c3e37a4d122ef4a77",
+    "predict.py": "dedb0c8fe7092bea2f26568e0a5f9e64",
+    "preprocess.py": "a9cf3443330b8ddc67aab3113fbc7fef",
+    "segment.py": "e53ec257f836ff0b82774536804201f9",
+    "train.py": "2a46e3a26c56349873316d7b2f2ad4a2",
+    "visualize.py": "04aeeef7d7d2964f72f0b7081e0128dc"
+  },
+  "features_csv": "/Users/cengiz/Desktop/projects/banana-ripeness-classical-computer-vision/data/features/features.csv",
+  "features_md5": "01cc1669a649488037f95e156a6cad96",
+  "n_train": 651,
+  "n_test": 167,
+  "n_test_blue": 11,
+  "protocol": "history [53] DONDURMA"
+}

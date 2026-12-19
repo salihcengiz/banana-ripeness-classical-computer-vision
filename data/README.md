@@ -28,4 +28,6 @@ eşlemesi `src/config.py` içindeki `CLASS_MAP`'tedir.
 - `processed/` — `dataset_index.csv` (kullanılan görüntüler, etiket, yakın kopya grubu `dup_group`,
   çekim grupları `group_id` / `group_s2`) ve opsiyonel
   ön işleme/maske önbelleği.
-- `features/` — `features.csv` ve parlaklık testi kopyaları (`features_brightness_*.csv`).
+- `features/` — `features.csv`, parlaklık testi kopyaları (`features_brightness_*.csv`) ve zemine
+  göre parlaklık normalizasyonu deneyinin tabloları (`features_expnorm*.csv`). Hepsi
+  `python -m src.extract_features` ile yeniden üretilir (komutlar: `README.md`).

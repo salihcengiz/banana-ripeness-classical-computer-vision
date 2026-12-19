@@ -34,8 +34,9 @@ Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 - Her karede açık renkli, düz zemin üzerinde tek muz vardır. Bazı karelerde belirgin gölge bulunur.
 - **Çelişkili etiket:** `Semi_ripe_81.jpg` ve `Ripe_6.jpg` bayt bayt aynıdır. Doğru etiket bilinmediği için ikisi de çıkarılır (`config.EXCLUDED_FILES`).
 - **Yakın kopyalar:** Aynı muzun neredeyse aynı kareleri vardır (ör. `Overripe_184`/`185`). `Ripe` sınıfında lekeleri rötuşlanmış gibi görünen çiftler de vardır (ör. `Ripe_140`/`196`). Küçültülmüş görüntülerde RMSE < 10 ile 23 grup (48 görüntü) bulunur; bunlar `group_id` ile hep aynı tarafta tutulur.
-- **Bu yöntemin yakalayamadığı:** Makaleye göre her muz dört yönden ve olgunlaşma boyunca her gün çekilmiştir. Yani aynı muzun kareleri farklı gruplarda, hatta farklı sınıflarda bulunabilir. Muz kimliği verilmediği için bu tam önlenemez; test skoru iyimser olabilir ve raporda kısıt olarak yazılır.
-- **⚠️ Çekim yapısı ve sızıntı (history.txt [38], [40]):** Dosya sırasıyla tek tek incelendiğinde veri seti iki tür bölümden oluşuyor: aynı muzun aynı gün 4–6 yönden çekildiği *gün setleri* (`set`, ~%30) ve aynı zemin/ışıkta birkaç muzun dönüşümlü çekildiği *çekim bölümleri* (`run`, ~%70). Piksel düzeyindeki kopya gruplaması (`dup_group`) bunları yakalamıyordu; ML modellerinin CV skoru ~0,97 çıkıyordu. Bölümler `splits/sessions.csv`'de elle işaretlendi; **ayrım ve CV bu gruplarla yapılır**: `group_id` (S1: her set ve her run bir grup; yakın kopyayla bağlı gruplar birleştirilir, ör. `Ripe` 84–92 + 100–152 + 182–198 rötuşlu kopyalar yüzünden tek grup) ve `group_s2` (S2: art arda 3 set birleşik, duyarlılık analizi). Bu gruplarla ML 0,79–0,91, baseline 0,92 (3 kat). Alternatif veri setleri de incelendi, hiçbiri uygun değil (`report/dataset_report.md`).
+- **Bu yöntemin yakalayamadığı:** Makaleye göre her muz dört yönden ve olgunlaşma boyunca her gün çekilmiştir. Yani aynı muzun kareleri farklı gruplarda, hatta farklı sınıflarda bulunabilir. Muz kimliği verilmediği için bu tam önlenemez; test skoru iyimser olabilir ve raporda kısıt olarak yazılır (ekip üyesinin gözle hazırladığı aynı-muz listesine göre test görüntülerinin %18'inin train'de aynı muzdan bir karesi var; history [42], [54]).
+- **⚠️ Çekim yapısı ve sızıntı (history.txt [38], [40]):** Dosya sırasıyla tek tek incelendiğinde veri seti iki tür bölümden oluşuyor: aynı muzun aynı gün 4–6 yönden çekildiği *gün setleri* (`set`, ~%30) ve aynı zemin/ışıkta birkaç muzun dönüşümlü çekildiği *çekim bölümleri* (`run`, ~%70). Piksel düzeyindeki kopya gruplaması (`dup_group`) bunları yakalamıyordu; ML modellerinin CV skoru ~0,97 çıkıyordu. Bölümler `splits/sessions.csv`'de elle işaretlendi; **ayrım ve CV bu gruplarla yapılır**: `group_id` (S1: her set ve her run bir grup; yakın kopyayla bağlı gruplar birleştirilir, ör. `Ripe` 84–92 + 100–152 + 182–198 rötuşlu kopyalar yüzünden tek grup) ve `group_s2` (S2: art arda 3 set birleşik, duyarlılık analizi). Bu gruplarla train CV (3 kat, birleşik out-of-fold F1-macro) ML 0,83–0,94, baseline 0,94 (history [53]); tek test değerlendirmesinde ML 0,73–0,75, baseline 0,74 (history [55]). Alternatif veri setleri de incelendi, hiçbiri uygun değil (`report/dataset_report.md`).
+- **⚠️ Testte görülen sınıf içi çeşitlilik (history [55]):** Test `overripe` görüntülerinin 29/40'ı tek bir çekim bölümünden (`Overripe_126`–`154`): sarı kabuk üzerinde büyük siyah lekeler. Train'deki üç `overripe` bölümü ise çoğunlukla tamamen kararmış muzlar. Test hatalarının çoğu buradan; train CV bunu göremedi (train ~0,94 → test ~0,74). Test sonuçları dondurulmuştur, bu bulgu yalnız raporlanır.
 - **Etiketleme:** Etiketler uzman gözetiminde gözle verilmiştir, ölçüme dayalı bir ölçüt yoktur; komşu sınıfların sınırı özneldir.
 - **Çekim yanlılığı:** Zemin, ışık ve kamera mesafesi sınıflara göre değişir (muzun görüntüdeki medyan alanı `unripe`/`semi_ripe`'ta ~%14, `ripe`/`overripe`'ta ~%8–9; açık mavi zeminli 11 karenin, `Green_176`–`186`, hepsi `unripe`). Bu yüzden arka plan pikselleri ve ham piksel alanı öznitelik **olamaz**.
 
@@ -125,8 +126,11 @@ banana-ripeness-classical-computer-vision/
 │   │                         #   aydınlatma dayanıklılığı + RF öznitelik önemi; hepsi train CV ile
 │   ├── compare_color_spaces.py  # AŞAMA 5: RGB vs HSV vs Lab deneyi (ana derinlik deneyi)
 │   │                         #   E1–E5, tek kanal, aydınlatma dayanıklılığı; hepsi train CV ile
-│   │                         #   (test seti en sonda evaluate.py ile), tablo +  üretir
-│   ├── evaluate.py           # Confusion matrix, classification report, yanlış sınıflanan örnekler
+│   │                         #   (test seti en sonda evaluate.py ile), tablo + figür üretir
+│   ├── evaluate.py           # SON TEST (bir kez yapıldı, history [55]): dondurulmuş protokol (config.TEST_*),
+│   │                         #   donma kontrolü, test skorları (tüm / mavi hariç), confusion matrix,
+│   │                         #   classification report, yanlış örnekler, McNemar + Holm, test aydınlatması
+│   │                         #   → results/test/ (git'te; --force olmadan yeniden çalışmaz)
 │   ├── predict.py            # Tek görüntü için uçtan uca tahmin (CLI)
 │   └── visualize.py          # Rapor için ara aşama figürleri (pipeline adım adım)
 │
@@ -145,8 +149,12 @@ banana-ripeness-classical-computer-vision/
 ├── results/                  # Üretilen çıktılar
 │   ├── figures/              # Pipeline görselleri, histogramlar, confusion matrix
 │   ├── masks/                # Örnek segmentasyon maskeleri (kalite kontrolü için)
-│   └── metrics/              # model_comparison.csv, classification_report.txt,
-│                             # color_space_comparison.csv, color_space_robustness.csv
+│   ├── metrics/              # Yalnız train CV: model_comparison_<set>.csv, baseline_*.csv,
+│   │                         # color_space_{comparison,channels,robustness}.csv, ablation*.csv,
+│   │                         # feature_importance.csv (git'e eklenmez, komutlarla yeniden üretilir)
+│   └── test/                 # SON TEST (bir kez, history [55]; git'te): test_scores.csv, mcnemar.csv,
+│                             # test_robustness.csv, confusion_*, classification_report.txt,
+│                             # misclassified_*.png, run_info.json
 │
 ├── report/                   # Akademik rapor
 │   ├── report.md             # (veya report.tex / .docx) — ana rapor
@@ -250,7 +258,7 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 ### Aşama 4 — Sınıflandırma (`train.py`)
 1. **Baseline:** Kural tabanlı sınıflandırıcı (ör. yeşil oranı, ortalama ton ve leke oranı eşikleri) — ML olmadan ne kadar gidilebildiğini gösterir.
 2. **ML modelleri:** SVM (RBF), kNN, Random Forest, Logistic Regression.
-3. `StandardScaler` + `Pipeline`, **çekim gruplarına göre** train/test ayrımı (~%80/%20; test her sınıfta bütün S2 gruplarından, en az 2 grup, ±2 görüntü, seed ile) ve **3-fold** `StratifiedGroupKFold` (train'de `overripe` yalnız 3 bölüm), GridSearchCV. Grup = `group_id` (S1); `--groups group_s2` ile S2 duyarlılık analizi. Aynı muz veya aynı çekim ortamı train ve test'e dağılırsa başarı yapay olarak yükselir (history [38]). Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
+3. `StandardScaler` + `Pipeline`, **çekim gruplarına göre** train/test ayrımı (~%80/%20; test her sınıfta bütün S2 gruplarından, en az 2 grup, ±2 görüntü, seed ile) ve **3-fold** `StratifiedGroupKFold` (train'de `overripe` yalnız 3 bölüm); hiperparametreler `cross_val.search` ile, birleşik out-of-fold F1-macro'ya göre ve `config.MODEL_PARAM_GRIDS` ızgarasında seçilir (sınır yönünde genişletilmiş, LogReg `alpha = 1/C`; history [51]). Grup = `group_id` (S1); `--groups group_s2` ile S2 duyarlılık analizi. Aynı muz veya aynı çekim ortamı train ve test'e dağılırsa başarı yapay olarak yükselir (history [38]). Tüm modeller ve eşik ayarları yalnızca train kısmında seçilir. Ayrım bir kez üretilip `splits/split.csv`'de sabitlenmiştir (git'te); kod onu `io_utils.load_split()` ile okur, yeniden hesaplamaz. Ön işleme, segmentasyon ve öznitelik eşikleri ayrımdan önce tüm veriyle (gözle, fiziksel gerekçeyle) seçildi; yalnız train ile tekrarlanan ölçümlerde aynı sonucu verdi (history [27]).
 4. Random Forest ile **öznitelik önem analizi** → hangi öznitelik grubunun işe yaradığı rapora girer.
 5. **Ablation (`ablation.py`):** sabit öznitelikler alt gruplara bölünür (`config.ABLATION_GROUPS`: leke, renk oranı, doku, şekil) ve üç renk uzayının her birinde iki tasarım koşulur: **ekleyerek** (renk → + leke → + renk oranı → + doku → + şekil) ve **birini çıkararak** (renk + bütün gruplardan biri eksik; ΔF1 = F1(tümü) − F1(tümü − grup), ekleme sırasından bağımsız). Her set için aydınlatma dayanıklılığı da ölçülür. Ayrıca **parlaklık kanalı deneyi** (`config.LUMINANCE_EXPERIMENTS`): HSV'den V, Lab'dan L çıkarılınca aydınlatma dayanıklılığı (history [48]); **zemine göre parlaklık normalizasyonu deneyi** (`--exposure-only`, `config.EXPOSURE_EXPERIMENTS`): aynı setler mevcut ve normalize edilmiş tablolarla (history [50]). Ölçüt ve CV, Aşama 5 ile aynıdır (yalnız train).
 
@@ -278,12 +286,15 @@ Vektör uzunluğu **her görüntü için sabit** olmalı; NaN çıkmamalı (boş
 1. **Aydınlatma dayanıklılığı testi:** Test görüntülerinin parlaklığı yapay olarak değiştirilir (V/L ölçekleme veya gamma: 0.6, 0.8, 1.2, 1.4). Model orijinal veride eğitilir, değiştirilmiş veride test edilir. Beklenti: RGB'de başarı daha fazla düşer, çünkü RGB'de renk ve parlaklık iç içedir; HSV'de H, Lab'da a*/b* parlaklıktan büyük ölçüde ayrıdır. (Notebook 01: ışık şiddeti ölçeklemesinde H ve S hiç değişmez; Lab'da yalnız ton açısı atan2(b*, a*) değişmez, a*/b* yaklaşık k^0,8 ile ölçeklenir — rapor 3.2.)
 2. **Tek kanal analizi:** Her kanal (R, G, B, H, S, V, L, a*, b*) tek başına kullanılarak hangi kanalın en ayırt edici olduğu gösterilir.
 3. **Sınıf ayrışma görselleştirmesi:** Her uzay için kanal ortalamalarının sınıflara göre kutu grafikleri (boxplot) ve 2B dağılım grafikleri (ör. H–S, a*–b*, R–G).
-4. **İstatistiksel karşılaştırma (opsiyonel):** CV skorları üzerinde eşleştirilmiş t-testi veya Wilcoxon testi; farkın anlamlı olup olmadığı.
+4. **İstatistiksel karşılaştırma:** 3 katlı CV yalnız 3 eşleştirilmiş skor verir, Wilcoxon p < 0,05'e ulaşamaz (rapor 3.7). Bu yüzden CV skorları betimsel verilir; anlamlılık test setinde kesin McNemar + Holm ile sınanır (`evaluate.py`, `config.TEST_MCNEMAR_PAIRS`).
 
 **Çıktılar:**
-- `results/metrics/color_space_comparison.csv` → satır = (uzay, model), sütunlar = CV ortalama, CV std, test accuracy, test F1-macro.
-- `results/metrics/color_space_robustness.csv` → parlaklık seviyesine göre başarı.
-- `results/figures/color_space_bar.png` (gruplu çubuk grafik, hata çubuklarıyla), `color_space_robustness.png` (çizgi grafik), `color_space_confusion_*.png`, `channel_boxplots_*.png`.
+- `results/metrics/color_space_comparison.csv` → satır = (deney, model), sütunlar = birleşik CV accuracy, F1-macro, F1'in katlar arası std'si, seçilen ayarlar (yalnız train).
+- `results/metrics/color_space_channels.csv` (tek kanal), `color_space_robustness.csv` (parlaklık seviyesine göre, iki maske seçeneği).
+- `results/figures/color_space_bar.png` (gruplu çubuk grafik, hata çubuklarıyla), `color_space_channels.png`, `color_space_robustness.png` (çizgi grafik), `channel_boxplots_*.png` (notebook 01).
+- Test sonuçları ayrı: `results/test/` (`evaluate.py`; `test_scores.csv`, `mcnemar.csv`, `test_robustness.csv`, karışıklık matrisleri).
+
+**Sonuç (history [53], [55]):** Train CV'de Lab 0,933 > HSV 0,900 > RGB 0,776 (en iyi modeller); testte HSV 0,721 > RGB 0,709 > Lab 0,684, hiçbir fark anlamlı değil (McNemar + Holm). Görüntü karartıldığında dayanıklılık sırası train'de ve testte RGB < HSV < Lab; çöküşün ana kaynağı V/L kanalı (history [48]).
 
 > **Claude için talimat:** Sonucu önceden varsayma. Beklenti (HSV/Lab > RGB) bir hipotezdir; veri tersini gösterirse olduğu gibi raporla ve nedenini tartış (ör. kontrollü ışıkta çekilmiş veri setinde RGB de iyi sonuç verebilir).
 
@@ -323,7 +334,8 @@ python -m src.ablation --features data/features/features.csv --out results/
 #     python -m src.extract_features --exposure-norm --brightness 0.6   # 0.8, 1.2, 1.4 için de
 
 # Değerlendirme ve figürler
-python -m src.evaluate --model models/all/best_model.joblib --features data/features/features.csv
+# Son test: YAPILDI (history [55]), sonuçlar results/test/. Yeniden ÇALIŞTIRMA (--force gerekir)
+# python -m src.evaluate
 python -m src.visualize --image data/raw/Ripe/Ripe_1.jpg --out results/figures/
 
 # Tek görüntü tahmini
@@ -365,7 +377,8 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
    - 4.2 **Renk uzayı karşılaştırması** — sonuç tablosu, gruplu çubuk grafik, kanal bazlı boxplot'lar, tek kanal analizi.
    - 4.3 **Aydınlatma dayanıklılığı** — parlaklık değişimine göre başarı grafiği.
    - 4.4 Ablation sonuçları.
-   - 4.5 **Tartışma** — hangi uzay neden daha iyi/kötü; renk–parlaklık ayrımının rolü; bulguların renk uzayı teorisiyle tutarlılığı.
+   - 4.5 **Test seti (tek değerlendirme)** — test skorları (tüm / mavi hariç), karışıklık matrisleri, McNemar, test aydınlatması (history [55]).
+   - 4.6 **Tartışma** — hangi uzay neden daha iyi/kötü; renk–parlaklık ayrımının rolü; bulguların renk uzayı teorisiyle tutarlılığı; train CV ile test arasındaki fark.
 5. **Hata Analizi** — Yanlış sınıflanan örnekler ve nedenleri (ışık, gölge, `semi_ripe`–`ripe` sınır belirsizliği).
 6. **Sonuç ve Gelecek Çalışmalar.**
 7. **Kaynaklar** — veri seti ve makalesi (Ferdaus vd., 2024), Otsu (1979), Haralick (1973) GLCM, Ojala (2002) LBP, Zuiderveld (1994) CLAHE vb.
@@ -381,12 +394,12 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
 3. [x] `notebooks/01` — renk uzayı keşfi
 4. [x] `preprocess.py` + `segment.py` → 20–30 görüntüde maskeleri gözle kontrol et
 5. [x] `features.py` + `extract_features.py` → `features.csv`
-6. [x] Kural tabanlı baseline (`baseline.py`; test skoru en sonda, modellerle birlikte)
-7. [ ] `train.py` + `evaluate.py` → model karşılaştırması (`train.py` yazıldı, yeni ızgarayla çalıştırıldı; `evaluate.py` bekliyor — teste girecekler history [53] DONDURMA listesinde, değiştirilmez)
-8. [x] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi (train CV; test skoru en sonda `evaluate.py` ile)
+6. [x] Kural tabanlı baseline (`baseline.py`; train CV 0,936, test 0,736 — history [55])
+7. [x] `train.py` + `evaluate.py` → model karşılaştırması; son test bir kez yapıldı (history [55]: test F1 ana model 0,750, baseline 0,736; train CV ~0,94). Sonuçlar değiştirilmez.
+8. [x] `compare_color_spaces.py` → RGB vs HSV vs Lab (E1–E5) + aydınlatma dayanıklılığı testi (train CV; test sonucu `evaluate.py` ile, history [55])
 9. [x] Ablation + öznitelik önemi (`ablation.py`; 3 renk uzayı, ekleyerek / birini çıkararak + aydınlatma, train CV)
-10. [ ] `visualize.py` ile rapor figürleri
-11. [ ] Rapor yazımı
+10. [ ] `visualize.py` ile rapor figürleri (raporda `<!-- Şekil: … -->` yer tutucuları bekliyor) ve `predict.py`
+11. [ ] Rapor yazımı — `report/report.md` metni tamam (history [56]); kalan: figürler (adım 10) ve IEEE taslağı (`report/ieee_report*.tex`: Sonuçlar / Sonuç boş, ızgara tablosu eski)
 
 ## 9. Sık Karşılaşılan Sorunlar
 

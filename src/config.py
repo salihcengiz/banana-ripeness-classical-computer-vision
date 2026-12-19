@@ -29,6 +29,7 @@ RESULTS_DIR: Path = ROOT_DIR / "results"
 FIGURES_DIR: Path = RESULTS_DIR / "figures"
 MASKS_DIR: Path = RESULTS_DIR / "masks"
 METRICS_DIR: Path = RESULTS_DIR / "metrics"
+TEST_DIR: Path = RESULTS_DIR / "test"            # son test çıktıları (evaluate.py, bir kez)
 # Sabit train/test ayrımı. data/ git'e girmediği için ayrı klasörde ve git'te tutulur: herkes aynı
 # test setini kullanır, scikit-learn sürümü değişse de ayrım değişmez (history [27]).
 SPLIT_CSV: Path = ROOT_DIR / "splits" / "split.csv"
@@ -296,3 +297,25 @@ LUMINANCE_EXPERIMENTS: dict[str, str] = {
 EXPOSURE_EXPERIMENTS: tuple[str, ...] = (
     "rgb", "hsv", "lab", "rgb+fixed", "hsv+fixed", "lab+fixed", "all",
 )
+
+# ---------------------------------------------------------------------------
+# Son test (evaluate.py) — history [53] DONDURMA; test görülmeden sabitlendi, DEĞİŞTİRİLMEZ
+# ---------------------------------------------------------------------------
+# Her deneyin (COLOR_SPACE_EXPERIMENTS) train CV'deki en iyi modeli. evaluate.py aramayı train'de
+# yeniden yapar; seçilen model bu listeyle uyuşmazsa test kullanılmadan durur (bir şey değişmiş).
+TEST_BEST_MODELS: dict[str, str] = {
+    "E1": "rf", "E2": "logreg", "E3": "knn", "E4": "logreg", "E5-rgb": "rf",
+    "E5-hsv": "svm", "E5-lab": "rf", "fixed": "rf", "all": "rf",
+}
+# Ana model: train CV'de en yüksek birleşik F1 (predict.py bunu kullanır)
+TEST_MAIN_MODEL: tuple[str, str] = ("all", "rf")
+# McNemar (iki yönlü, kesin binom, tüm test; Holm düzeltmesi). Deney adı = o deneyin en iyi
+# modeli; "main" = TEST_MAIN_MODEL, "baseline" = kural tabanlı model.
+TEST_MCNEMAR_PAIRS: tuple[tuple[str, str], ...] = (
+    ("E3", "E1"), ("E3", "E2"), ("E2", "E1"), ("main", "baseline"),
+)
+# Test görüntülerinde aydınlatma (BRIGHTNESS_FACTORS, maske değişmiş görüntüden): bu deneylerin
+# en iyi modelleri + baseline. Normalizasyonlu tablolarla ([50]): TEST_EXPOSURE_EXPERIMENTS'in en
+# iyi modelleri + baseline, normalize train ile yeniden aranıp eğitilir.
+TEST_ROBUSTNESS_EXPERIMENTS: tuple[str, ...] = ("E1", "E2", "E3", "E5-lab", "all")
+TEST_EXPOSURE_EXPERIMENTS: tuple[str, ...] = ("E5-lab",)
