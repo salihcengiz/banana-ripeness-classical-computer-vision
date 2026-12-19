@@ -32,4 +32,5 @@ results/figures/*
 results/masks/*
 results/metrics/*
 results/predictions/
+results/demo/
 !results/**/.gitkeep
