@@ -218,7 +218,7 @@ perceived by the eye. RGB is first linearised and converted to XYZ with a fixed
 $3\times3$ matrix, then
 \begin{gather}
 L^* = 116\, f(Y/Y_n) - 16, \\
-a^* = 500\,[f(X/X_n) - f(Y/Y_n)], \quad
+a^* = 500\,[f(X/X_n) - f(Y/Y_n)], \\
 b^* = 200\,[f(Y/Y_n) - f(Z/Z_n)]
 \end{gather}
 is computed, where $f(t) = t^{1/3}$ (linear for very small $t$) and
@@ -319,10 +319,10 @@ GLCM~\cite{haralick1973} is the probability $P(i,j)$ that two neighbouring
 pixels at distance $d$ in the gray image have gray levels $i$ and $j$. Five
 properties are computed from it (contrast, dissimilarity, homogeneity, energy,
 correlation); for example
-\begin{equation}
-\text{contrast} = \sum_{i,j} (i-j)^2 P(i,j), \qquad
+\begin{gather}
+\text{contrast} = \sum_{i,j} (i-j)^2 P(i,j), \\
 \text{homogeneity} = \sum_{i,j} \frac{P(i,j)}{1 + (i-j)^2}.
-\end{equation}
+\end{gather}
 The gray image is quantised to 32 levels; for $d = 1$ and 3 pixels the four
 directions are averaged, and only pixel pairs inside the mask are used.
 Uniform LBP histogram~\cite{ojala2002}: each pixel is compared with its $P = 8$

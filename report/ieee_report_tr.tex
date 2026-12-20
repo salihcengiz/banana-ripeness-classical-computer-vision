@@ -219,7 +219,7 @@ uzaklıklar, gözün algıladığı yaklaşık eşit renk farklarına karşılı
 önce doğrusallaştırılıp sabit bir $3\times3$ matrisle XYZ'ye çevrilir, sonra
 \begin{gather}
 L^* = 116\, f(Y/Y_n) - 16, \\
-a^* = 500\,[f(X/X_n) - f(Y/Y_n)], \quad
+a^* = 500\,[f(X/X_n) - f(Y/Y_n)], \\
 b^* = 200\,[f(Y/Y_n) - f(Z/Z_n)]
 \end{gather}
 hesaplanır; $f(t) = t^{1/3}$ (çok küçük $t$ için doğrusal), $(X_n, Y_n, Z_n)$
@@ -315,10 +315,10 @@ piksellerin tonu güvenilmezdir.
 görüntüde $d$ uzaklıktaki iki komşu pikselin $i$ ve $j$ gri seviyelerini birlikte
 alma olasılığı $P(i,j)$'dir. Bundan beş özellik hesaplanır (kontrast, farklılık,
 homojenlik, enerji, korelasyon); örneğin
-\begin{equation}
-\text{kontrast} = \sum_{i,j} (i-j)^2 P(i,j), \qquad
+\begin{gather}
+\text{kontrast} = \sum_{i,j} (i-j)^2 P(i,j), \\
 \text{homojenlik} = \sum_{i,j} \frac{P(i,j)}{1 + (i-j)^2}.
-\end{equation}
+\end{gather}
 Gri görüntü 32 seviyeye indirgenir; $d = 1$ ve 3 piksel için dört yönün
 ortalaması alınır ve yalnızca maske içindeki piksel çiftleri kullanılır. Uniform LBP
 histogramı~\cite{ojala2002}: her piksel, $R = 1$ yarıçaplı çember üzerindeki
