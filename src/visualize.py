@@ -109,20 +109,20 @@ def preprocessing_figure(wb_image: np.ndarray, wb_name: str, clahe_image: np.nda
     """Üst satır: orijinal → median → zemin referanslı beyaz dengesi (zemin renk farkıyla).
     Alt satır: CLAHE'siz ve CLAHE'li ön işleme; CLAHE'nin maskeye soktuğu gölge kırmızı."""
     steps = preprocess_steps(wb_image, exposure_norm=False)
-    top = [(_rgb(steps["original"]), f"orijinal\nzemin renk farkı {_background_spread(steps['median']):.1f}"),
+    top = [(_rgb(steps["original"]), f"original\nbackground colour cast {_background_spread(steps['median']):.1f}"),
            (_rgb(steps["median"]), "median 3×3"),
            (_rgb(steps["gray_world"]),
-            f"beyaz dengesi\nzemin renk farkı {_background_spread(steps['gray_world']):.1f}")]
+            f"white balance\nbackground colour cast {_background_spread(steps['gray_world']):.1f}")]
     plain = preprocess(clahe_image, exposure_norm=False)       # son zincir (CLAHE kapalı)
     with_clahe = clahe_lightness(plain)
     mask_plain = segment_steps(plain)["mask"]
     mask_clahe = segment_steps(with_clahe)["mask"]
     grow = (mask_clahe > 0).sum() / max((mask_plain > 0).sum(), 1) - 1
-    bottom = [(_rgb(_outline(plain, mask_plain)), "CLAHE'siz (son zincir) + maske"),
-              (_rgb(with_clahe), "CLAHE'li"),
+    bottom = [(_rgb(_outline(plain, mask_plain)), "without CLAHE (final) + mask"),
+              (_rgb(with_clahe), "with CLAHE"),
               (_rgb(_difference(with_clahe, mask_plain, mask_clahe)),
-               f"CLAHE'nin eklediği maske (kırmızı)\nalan +%{100 * grow:.0f}")]
-    _grid([top, bottom], f"Ön işleme — üst: {wb_name}, alt: {clahe_name} (train)", path, size=2.8)
+               f"mask added by CLAHE (red)\narea +{100 * grow:.0f}%")]
+    _grid([top, bottom], f"Preprocessing — top: {wb_name}, bottom: {clahe_name} (train)", path, size=2.8)
 
 
 def segmentation_figure(image: np.ndarray, name: str, dark_image: np.ndarray, dark_name: str,
@@ -131,19 +131,51 @@ def segmentation_figure(image: np.ndarray, name: str, dark_image: np.ndarray, da
     eklenmiş kural; koyu piksel koşulunun eklediği siyahlaşmış bölgeler kırmızı."""
     processed = preprocess(image, exposure_norm=False)
     s = segment_steps(processed)
-    top = [(_rgb(processed), "ön işlenmiş"), (s["s_otsu"], "S, Otsu"), (s["hue"], "ton aralığı"),
-           (s["color"], "renk = S VE ton"), (s["dark"], f"koyu: V < {config.DARK_V_MAX}"),
-           (s["closed"], "VEYA + açma + kapama"), (s["mask"], "en büyük bileşen\n+ delik doldurma")]
+    top = [(_rgb(processed), "preprocessed"), (s["s_otsu"], "S, Otsu"), (s["hue"], "hue range"),
+           (s["color"], "colour = S AND hue"), (s["dark"], f"dark: V < {config.DARK_V_MAX}"),
+           (s["closed"], "OR + opening + closing"), (s["mask"], "largest component\n+ hole filling")]
     processed_dark = preprocess(dark_image, exposure_norm=False)
     color_only = segment_steps(processed_dark, dark_v_max=None)["mask"]
     full = segment_steps(processed_dark)["mask"]
     grow = (full > 0).sum() / max((color_only > 0).sum(), 1) - 1
-    bottom = [(_rgb(processed_dark), "ön işlenmiş"),
-              (_rgb(_outline(processed_dark, color_only)), "yalnız renk kuralı"),
-              (_rgb(_outline(processed_dark, full)), "renk VEYA koyu (son kural)"),
+    bottom = [(_rgb(processed_dark), "preprocessed"),
+              (_rgb(_outline(processed_dark, color_only)), "colour rule only"),
+              (_rgb(_outline(processed_dark, full)), "colour OR dark (final rule)"),
               (_rgb(_difference(processed_dark, color_only, full)),
-               f"koyu koşulun eklediği (kırmızı)\nalan +%{100 * grow:.0f}")]
-    _grid([top, bottom], f"Segmentasyon — üst: {name}, alt: {dark_name} (train)", path, size=2.2)
+               f"added by dark condition (red)\narea +{100 * grow:.0f}%")]
+    _grid([top, bottom], f"Segmentation — top: {name}, bottom: {dark_name} (train)", path, size=2.2)
+
+
+def class_examples_figure(examples: dict[str, tuple[np.ndarray, str]], path: Path) -> None:
+    """Veri seti figürü: sınıf başına bir ham (işlenmemiş) train görüntüsü, olgunluk sırasıyla."""
+    row = [(_rgb(examples[label][0]), f"{label}\n{examples[label][1]}")
+           for label in config.CLASSES if label in examples]
+    _grid([row], "Class examples — training image with mean hue closest to the class median",
+          path, size=2.2)
+
+
+def pick_misclassified(predictions: pd.DataFrame, column: str = "main") -> list[pd.Series]:
+    """Hata türü başına (config.MISCLASSIFIED_EXAMPLE_TYPES) temsili test hataları: dosya
+    numarası sırasında eşit aralıklı seçilir (kural; gözle seçim yok). Yalnız kayıtlı tahminler
+    okunur, test yeniden çalıştırılmaz."""
+    rows = predictions.assign(number=predictions["path"].str.extract(r"_(\d+)\.")[0].astype(int))
+    picks = []
+    for true, predicted, n in config.MISCLASSIFIED_EXAMPLE_TYPES:
+        wrong = rows[(rows["label"] == true) & (rows[column] == predicted)].sort_values("number")
+        if wrong.empty:
+            continue
+        positions = np.unique(np.linspace(0, len(wrong) - 1, min(n, len(wrong))).round().astype(int))
+        picks += [wrong.iloc[i] for i in positions]
+    return picks
+
+
+def misclassified_examples_figure(picks: list[pd.Series], raw_dir: Path, path: Path,
+                                  cols: int = 4) -> None:
+    """Hata analizi figürü: seçilen test hataları, başlıkta dosya adı ve gerçek → tahmin."""
+    panels = [(_rgb(read_image(raw_dir / row["path"])),
+               f"{Path(row['path']).stem}\n{row['label']} → {row['main']}") for row in picks]
+    _grid([panels[i:i + cols] for i in range(0, len(panels), cols)],
+          "Misclassified test images (main model) — true → predicted", path, size=1.9)
 
 
 def spot_maps_figure(examples: dict[str, tuple[np.ndarray, str]], path: Path) -> None:
@@ -157,8 +189,8 @@ def spot_maps_figure(examples: dict[str, tuple[np.ndarray, str]], path: Path) ->
         mask = segment_steps(processed)["mask"]
         view, ratio = _spot_view(processed, mask)
         top.append((_rgb(_outline(processed, mask)), f"{label}\n{name}"))
-        bottom.append((_rgb(view), f"leke oranı {ratio:.2f}"))
-    _grid([top, bottom], "Kahverengi leke haritası — sınıf başına medyan leke oranlı train örneği",
+        bottom.append((_rgb(view), f"spot ratio {ratio:.2f}"))
+    _grid([top, bottom], "Brown spot maps — training image with the median spot ratio of each class",
           path, size=2.6)
 
 
@@ -190,6 +222,8 @@ def pick_examples(index: pd.DataFrame, raw_dir: Path, features: pd.DataFrame | N
     - ``dark``: koyu piksel koşulunun maskeyi en çok büyüttüğü ``overripe`` görüntü (3.3).
     - ``segment``: ``semi_ripe`` sınıfında maske alanı medyana en yakın görüntü (tipik örnek).
     - ``spot_<sınıf>``: leke oranı sınıf medyanına en yakın görüntü (``features`` verilirse).
+    - ``class_<sınıf>``: ortalama tonu (``hsv_h_mean``) sınıf medyanına en yakın görüntü
+      (veri seti figürü; sınıfın tipik rengini gösterir; ``features``'ta sütun varsa).
     """
     train = index[index["split"] == "train"]
     wb, clahe, dark, area = {}, {}, {}, {}
@@ -215,6 +249,9 @@ def pick_examples(index: pd.DataFrame, raw_dir: Path, features: pd.DataFrame | N
         for label, rows in table.groupby("label"):
             target = rows["spot_ratio"].median()
             picks[f"spot_{label}"] = rows.loc[(rows["spot_ratio"] - target).abs().idxmin(), "path"]
+            if "hsv_h_mean" in rows:
+                hue = rows["hsv_h_mean"]
+                picks[f"class_{label}"] = rows.loc[(hue - hue.median()).abs().idxmin(), "path"]
     return picks
 
 
@@ -229,6 +266,26 @@ def collect_report_figures(destination: Path = config.REPORT_FIGURES_DIR) -> lis
         else:
             missing.append(relative)
     return missing
+
+
+def test_figures(test_dir: Path, out: Path) -> list[Path]:
+    """Son test figürlerini kayıtlı tablolardan yeniden çizer (İngilizce metinle); test yeniden
+    çalıştırılmaz, results/test/ değişmez."""
+    from src.baseline import plot_confusion
+    from src.evaluate import confusion_title, plot_robustness
+    written = []
+    for column in ("main", "baseline"):
+        csv = test_dir / f"confusion_{column}.csv"
+        if csv.is_file():
+            matrix = pd.read_csv(csv, index_col=0).loc[list(config.CLASSES), list(config.CLASSES)]
+            path = out / f"confusion_{column}.png"
+            plot_confusion(matrix.to_numpy(), confusion_title(column, int(matrix.to_numpy().sum())), path)
+            written.append(path)
+    csv = test_dir / "test_robustness.csv"
+    if csv.is_file():
+        plot_robustness(pd.read_csv(csv), out / "test_robustness.png")
+        written.append(out / "test_robustness.png")
+    return written
 
 
 def report_figures(raw_dir: Path, features_csv: Path, out: Path = config.REPORT_FIGURES_DIR
@@ -246,6 +303,15 @@ def report_figures(raw_dir: Path, features_csv: Path, out: Path = config.REPORT_
     spots = {key.removeprefix("spot_"): (load(key), name(key)) for key in picks if key.startswith("spot_")}
     if spots:
         spot_maps_figure(spots, out / "spot_maps.png")
+    classes = {key.removeprefix("class_"): (load(key), name(key)) for key in picks
+               if key.startswith("class_")}
+    if classes:
+        class_examples_figure(classes, out / "dataset_examples.png")
+    predictions_csv = config.TEST_DIR / "test_predictions.csv"
+    if predictions_csv.is_file():
+        misclassified_examples_figure(pick_misclassified(pd.read_csv(predictions_csv)), raw_dir,
+                                      out / "misclassified_examples.png")
+    test_figures(config.TEST_DIR, out)
     missing = collect_report_figures(out)
     if missing:
         print("Bulunamayan sonuç figürleri (önce ilgili betikleri çalıştırın):", *missing, sep="\n  ")

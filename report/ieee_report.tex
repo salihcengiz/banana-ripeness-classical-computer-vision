@@ -2,7 +2,6 @@
 % Turkish version: ieee_report_tr.tex (same structure).
 % Numbers: train-CV results of the reference run (history.txt [53]) and the single
 % test evaluation (history.txt [55], results/test/). Figures: report/figures/.
-% Detailed measurements stay in report.md; this report is kept short and clear.
 % Compile: pdflatex ieee_report.tex (twice), or upload to Overleaf with figures/.
 \documentclass[conference]{IEEEtran}
 \usepackage[T1]{fontenc}
@@ -26,17 +25,18 @@ Gebze Technical University}
 \maketitle
 
 \begin{abstract}
-We classify banana photographs into four ripeness classes (unripe, semi-ripe,
-ripe, overripe) using classical image processing only: no neural network or
-other data-driven method is used before the image becomes a feature vector.
-The banana is segmented in HSV, and 199 hand-crafted colour, spot, texture and
-shape features are computed inside the mask. Because the dataset contains many
-images of the same banana and capture session, all splits group images by
-session. The best methods reach a cross-validated macro-F1 of about 0.94, but
-0.750 (random forest) and 0.736 (a three-threshold rule) on the test set. Most
-test errors come from overripe bananas whose appearance does not occur in the
-training data. Under darkening, robustness follows RGB $<$ HSV $<$ CIELAB; at
-normal brightness no colour space is significantly better on the test set.
+Banana photographs are classified into four ripeness classes (unripe,
+semi-ripe, ripe, overripe) using classical image processing only: no neural
+network or data-driven method is used before the image becomes a feature
+vector. The banana is segmented in HSV space, and 199 colour, spot, texture and
+shape features are extracted inside the mask. Because the dataset contains many
+frames of the same banana and the same capture setting, all splits are made by
+capture groups. The best methods reach a macro-F1 of about 0.94 in
+cross-validation; on the test set, random forest reaches 0.750 and a
+three-threshold rule 0.736. Most test errors come from overripe bananas whose
+appearance does not occur in the training data. Under darkening, robustness
+follows the order RGB $<$ HSV $<$ Lab; at normal brightness no colour space is
+significantly better on the test set.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -48,36 +48,56 @@ classification
 \section{Introduction}
 %=====================================================================
 
-The ripeness of a banana is visible mainly in its peel: green when unripe,
-yellow when ripe, with brown spots and darkening when overripe. Ripeness is
-usually graded by eye, which is subjective and slow. Earlier work showed that
-ripening stages can be recognised from measurements of peel colour, spots and
+The ripeness of a banana is read mainly from the colour of its peel. An unripe
+banana is green and turns yellow as it ripens. When overripe, brown spots
+appear on the peel and it gradually darkens. Ripeness guides storage, transport
+and sales decisions. It is mostly judged by eye, so it varies from person to
+person and is slow at large volumes. Earlier work has shown that ripeness can be
+determined by image analysis from measurements of peel colour, spots and
 texture~\cite{mendoza2004,mendoza2006}.
 
-We build a system that assigns a banana photograph to one of four classes. No
-deep learning or data-driven method (including K-means or GrabCut) is used
-before the feature vector; machine learning is applied only to the vector, so
-every step can be explained.
+In this work we build a system that assigns banana photographs to four ripeness
+classes (unripe, semi-ripe, ripe, overripe). The main constraint is that no deep
+learning or data-driven method is used in the image processing stage. This
+includes neural networks, feature extraction from pretrained models and
+clustering-based segmentation such as K-means or GrabCut. The image is turned
+into a fixed-length feature vector by classical image processing alone. Machine
+learning is used only on this vector, in the classification stage. As a result,
+every step can be explained and the measurement a classifier relies on can be
+traced.
 
-The main experiment asks how the colour space in which features are computed
-(RGB, HSV or CIELAB) affects accuracy and robustness to illumination. The mask,
-feature template, data split and classifiers are held fixed.
+The core features are the mean hue, the colour histogram and the brown spot
+ratio. Channel statistics, colour ratios, texture and shape features are added
+to them.
 
-Our contributions are: (i) a fully classical pipeline with interpretable
-features; (ii) a controlled comparison of RGB, HSV and CIELAB; (iii) a
-session-grouped evaluation that avoids leakage in the dataset; (iv) a single
-test evaluation with an error analysis.
+The main experiment measures how the colour space in which features are
+extracted (RGB, HSV or Lab) affects accuracy and robustness to illumination
+changes. The mask, feature template, data split and classifiers are held fixed.
+
+Contributions: (i) a fully classical pipeline with interpretable features; (ii) a
+controlled comparison of RGB, HSV and Lab; (iii) an evaluation based on capture
+groups that prevents leakage in the dataset; (iv) a single test evaluation and an
+error analysis.
 
 %=====================================================================
 \section{Dataset}\label{sec:dataset}
 %=====================================================================
 
-We use the original ripeness images of BananaImageBD (version~2,
-CC~BY~4.0)~\cite{bananaimagebd_data,bananaimagebd_paper}. Each image shows one
-banana on light paper, photographed with a phone camera and labelled visually
-under expert supervision. Images are 256$\times$256 JPEGs and there is no
-predefined split. Two identical images with different labels were removed,
-leaving 818 images (Table~\ref{tab:dataset}).
+We use the original images in the ripeness part of the BananaImageBD dataset
+(version~2, CC~BY~4.0)~\cite{bananaimagebd_data,bananaimagebd_paper}. Each image
+shows a single banana on light-coloured paper; the images were taken with a
+phone camera, and labels were assigned by eye under expert supervision. The
+images are 256$\times$256 JPEGs and no predefined split is provided. Two
+identical images found in different classes were removed, leaving 818 images
+(Table~\ref{tab:dataset}). Fig.~\ref{fig:examples} shows one example per class.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{dataset_examples.png}
+\caption{One training image per class (the one whose mean hue is closest to the
+class median): unripe, semi-ripe, ripe, overripe.}
+\label{fig:examples}
+\end{figure}
 
 \begin{table}[!t]
 \centering
@@ -98,130 +118,225 @@ Overripe  & overripe  & 203 & 203 & 163 & 40 \\
 \end{table}
 
 \subsection{Capture Structure and Leakage}
-The images come in two kinds of segments: \emph{day sets}, where one banana was
-photographed from several sides on one day, and \emph{capture runs}, where
-several bananas were photographed in turn on the same background and lighting.
-No banana identity is given, so we marked these segments by hand and used each
-as a group (64 groups).
+The same banana was photographed many times. If the images are split at random,
+one frame of a banana lands in training and a similar frame in the test set. The
+model then recognises the banana and the capture setting rather than ripeness,
+and the score rises artificially (leakage). At first only pixel-level
+near-duplicates were grouped. This was not enough, because frames of the same
+banana taken from different sides do not look alike at the pixel level.
 
-This grouping matters. When only near-duplicate images were grouped, the
-learned models reached a cross-validated macro-F1 of 0.96--0.97; with session
-groups they drop to 0.83--0.94. Most of the initial score came from recognising
-the same banana and capture setting.
+Inspecting the images in file order revealed two kinds of segments: \emph{day
+sets} (30\%), in which one banana was photographed from different sides on the
+same day, and \emph{shooting runs} (70\%), in which several bananas were
+photographed in turn on the same background and under the same light. Since no
+banana identity is given, these segments were marked by hand and two groupings
+were built:
+\begin{itemize}
+\item \textbf{S1 (main, 64 groups):} Each day set and each shooting run is one
+group. Segments with unclear boundaries and groups linked by near-duplicates
+were merged. Cross-validation uses these groups; a whole group always stays in
+the same fold.
+\item \textbf{S2 (coarse, 37 groups):} Because each banana was photographed
+every day while ripening~\cite{bananaimagebd_paper}, sets of the same banana on
+different days may fall into different S1 groups. In S2, three consecutive day
+sets count as one group. The test set was chosen in each class from whole S2
+groups, without splitting them; S2 is also used for a sensitivity analysis.
+\end{itemize}
+
+The effect of this grouping is large. Measured with the same protocol (818
+images, 5-fold grouped cross-validation, fixed hyperparameters), the learned
+models reach a macro-F1 of 0.97 when only near-duplicates are grouped, but drop
+to 0.83--0.91 with capture groups. The three-threshold rule, which cannot
+memorise, barely changes (0.90 $\rightarrow$ 0.89). Most of the initial score
+therefore came from recognising the same banana and the same capture setting.
+The F1 difference between S1 and S2 is at most 0.005; the effect of the same
+banana on different days is small.
 
 \subsection{Split and Limitations}
-The data were split once, about 80/20, without splitting any group (651/167).
-All model selection uses 3-fold grouped cross-validation on the training part
-(three folds because the overripe training data come from only three capture
-runs).
+The data were split once, about 80\%/20\%, without splitting any group
+(651/167). All model selection is done on the training part with 3-fold grouped
+cross-validation. The overripe training data come from only three shooting
+runs; with 5 folds some folds contain no image of this class and F1 drops
+artificially. With 3 folds every fold contains every class.
 
-Background, lighting and camera distance vary by class (e.g.\ all images on
-blue paper are unripe), so features are computed only inside the banana mask
-and banana area is not used. Labels are visual, so the semi-ripe/ripe boundary
-is subjective.
+Background, light and camera distance vary by class (e.g.\ all images on blue
+paper are unripe); therefore features are extracted only inside the banana mask
+and the banana area is not used. Because labels were assigned by eye, the
+boundary between semi-ripe and ripe is subjective.
 
 %=====================================================================
 \section{Methods}\label{sec:methods}
 %=====================================================================
 
-All steps before the feature vector are fixed rules. OpenCV 8-bit conventions
-are used ($H \in [0,179]$, $S, V \in [0,255]$).
+All steps before the feature vector are fixed rules: thresholds are not learned
+from data but chosen by eye and on physical grounds. OpenCV's 8-bit
+representation is used ($H \in [0,179]$, $S, V \in [0,255]$).
 
 \subsection{Preprocessing}
-Images are resized so that the long side is 256 pixels, and a 3$\times$3 median
-filter removes noise without blurring small spots. White balance uses the
-gray-world assumption, but the gains are computed only from the white paper
-(low-saturation background pixels). Computed over the whole image, gray-world
-was biased by the banana's colour and tinted the background blue. CLAHE was
-tested and dropped because it darkened shadows so that they entered the mask
-(Fig.~\ref{fig:preprocess}).
+Images are resized so that the long side is 256 pixels (the dataset already has
+this size; the step is for external images, and small images are not
+upscaled). A 3$\times$3 median filter removes noise without erasing small spots.
+Because the images were taken under different lighting, the banana's colour
+shifts with the light; since ripeness is measured by colour, white balance is
+applied. It is based on the gray-world assumption, but the gains are computed
+only from the white paper (low-saturation background pixels). When computed
+over the whole image, gray-world was affected by the banana's colour and tinted
+the background blue. CLAHE was tried and removed because it darkened shadows and
+pushed them into the mask (Fig.~\ref{fig:preprocess}).
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{pipeline_preprocess.png}
 \caption{Preprocessing. Top: original, median filter, background-referenced
-white balance. Bottom: with CLAHE a darkened shadow enters the mask (red).}
+white balance. Bottom: shadows darkened by CLAHE enter the mask (red).}
 \label{fig:preprocess}
 \end{figure}
 
 \subsection{Colour Spaces}
-\emph{RGB} mixes colour and brightness in all channels. \emph{HSV}~\cite{smith1978}
-separates brightness ($V$) from saturation ($S$) and hue ($H$); hue is circular
-and unreliable when $S$ or $V$ is low, as on blackened peel. \emph{CIELAB}~\cite{cie2004}
-is approximately perceptually uniform: $L^*$ is lightness, $a^*$ runs from
-green to red and $b^*$ from blue to yellow. OpenCV stores $L^*$ scaled to
-0--255 and $a^*, b^*$ shifted by 128.
+Ripening is mainly a change of hue (green $\rightarrow$ yellow $\rightarrow$
+brown). The three spaces represent this change differently.
 
-When the light intensity changes, all RGB channels change; in HSV only $V$
-changes; in CIELAB $L^*$ changes and $a^*, b^*$ change partly. HSV and CIELAB
-are therefore expected to be more robust to illumination.
+In \emph{RGB}, colour and brightness are mixed into all channels; the hue change
+is spread over three channels. \emph{HSV}~\cite{smith1978} separates brightness,
+saturation and hue. With $m = \min(R,G,B)$:
+\begin{gather}
+V = \max(R,G,B), \qquad S = \frac{V - m}{V}, \\
+H = 60^\circ \times
+\begin{cases}
+(G - B)/(V - m), & V = R\\
+2 + (B - R)/(V - m), & V = G\\
+4 + (R - G)/(V - m), & V = B
+\end{cases}
+\end{gather}
+Hue is circular ($0^\circ$ and $360^\circ$ are neighbours) and unreliable when
+$S$ or $V$ is low, for example on a blackened peel. OpenCV divides $H$ by 2 and
+multiplies $S$ and $V$ by 255.
+
+\emph{Lab} (CIELAB)~\cite{cie2004} is approximately perceptually uniform: equal
+distances in the space correspond to approximately equal colour differences as
+perceived by the eye. RGB is first linearised and converted to XYZ with a fixed
+$3\times3$ matrix, then
+\begin{gather}
+L^* = 116\, f(Y/Y_n) - 16, \\
+a^* = 500\,[f(X/X_n) - f(Y/Y_n)], \quad
+b^* = 200\,[f(Y/Y_n) - f(Z/Z_n)]
+\end{gather}
+is computed, where $f(t) = t^{1/3}$ (linear for very small $t$) and
+$(X_n, Y_n, Z_n)$ is the white point. $L^*$ is lightness, $a^*$ is the
+green--red axis and $b^*$ the blue--yellow axis; the hue change of ripening is
+concentrated in $H$ in HSV and in $a^*$ and $b^*$ in Lab. OpenCV scales $L^*$ to
+0--255 and shifts $a^*$ and $b^*$ by 128.
+
+When light intensity changes, all RGB channels change. Because $H$ and $S$ are
+computed from channel ratios, a common factor cancels out; in HSV only $V$
+changes. In Lab $L^*$ changes; because of linearisation and the cube root, $a^*$
+and $b^*$ also change partly, and only their ratio (the hue angle) stays
+constant. HSV and Lab are therefore expected to be more robust to illumination
+changes.
 
 \subsection{Segmentation}
-The banana is segmented in HSV, and the same mask is used in all experiments
-(Fig.~\ref{fig:segmentation}):
+Segmentation separates the banana from the background and produces a
+\emph{mask}: a binary image of the same size as the input, with banana pixels
+set to 1 and background pixels to 0. All features are extracted only inside the
+mask; since background and light vary by class, the background would give the
+model a misleading cue (Section~\ref{sec:dataset}).
+
+The banana is segmented in HSV: the banana is saturated in colour, whereas the
+background is pale white paper, so the $S$ channel separates the two. Each
+condition produces a separate binary image; they are combined in the order below
+(Fig.~\ref{fig:segmentation}, top row). The same mask is used in all
+experiments, so differences between colour spaces come only from the features.
 \begin{enumerate}
-  \item \emph{Colour rule:} Otsu's threshold~\cite{otsu1979} on $S$ AND hue in
-        the banana range.
-  \item \emph{Dark rule:} dark pixels ($V < 60$) are added, because blackened
-        peel has low saturation and would otherwise be lost.
-  \item \emph{Morphology:} opening and closing.
-  \item \emph{Final mask:} the largest connected component with holes filled,
-        so spots stay inside the mask.
+  \item \emph{Colour condition:} Otsu threshold~\cite{otsu1979} on $S$ AND the
+        banana's hue range. Otsu picks the threshold automatically for each
+        image; a lower bound ($S \ge 20$) keeps it from splitting the paper in
+        two on a plain background. The hue range ($H \in [5, 90]$) excludes blue
+        backgrounds.
+  \item \emph{Dark-pixel condition:} dark pixels ($V < 60$) are added to the
+        colour condition with OR, because a blackened peel has low saturation and
+        would otherwise drop out of the mask. A higher threshold also lets
+        shadows into the mask.
+  \item \emph{Morphology:} opening (3$\times$3) removes small noise and closing
+        (7$\times$7) fills gaps; closing is larger so that spots do not drop
+        out of the mask.
+  \item \emph{Final mask:} the largest connected component with its holes
+        filled, so that spots stay inside the mask.
 \end{enumerate}
 
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.9\textwidth]{pipeline_segmentation.png}
 \caption{Segmentation. Top: the steps of the mask. Bottom: on a blackened
-overripe banana the colour rule alone finds only a small part; with the dark
-rule the mask covers the whole banana (red).}
+overripe banana the colour condition alone finds only a small part of the
+banana; adding the dark-pixel condition makes the mask cover the whole banana
+(red).}
 \label{fig:segmentation}
 \end{figure*}
 
 \subsection{Features}
 All features are computed inside the mask (Table~\ref{tab:vector}).
 
-\emph{Colour-space features.} In each of RGB, HSV and CIELAB, every channel
-gives its mean, standard deviation, median and a 16-bin histogram: 57 features
-per space, so the spaces differ only in representation, not size. The mean hue
-is the circular mean
+\emph{Colour space features.} In each of RGB, HSV and Lab, the mean, standard
+deviation, median and a 16-bin histogram are extracted from every channel: 57
+features per space. The spaces thus differ only in representation, not in size.
+Histograms are divided by the number of banana pixels (so that they do not
+depend on the banana's area in the image); their ranges are limited to the
+1\%--99\% of the training banana pixels, so that no bins stay empty and all
+three spaces are measured at the same resolution. The mean hue is a circular
+mean, because 0 and 179 are neighbours:
 \begin{equation}
 \bar{H} = \tfrac{180}{2\pi}\operatorname{atan2}\!\Big(\textstyle\sum_i \sin\theta_i,\;
-\sum_i \cos\theta_i\Big), \quad \theta_i = 2\pi H_i/180,
+\sum_i \cos\theta_i\Big), \quad \theta_i = 2\pi H_i/180.
 \end{equation}
-because hue values 0 and 179 are neighbours.
 
-\emph{Brown spots.} A pixel is a spot if it is brown (low $V$, orange-brown
-hue) or very dark. Shadows are excluded by saturation limits: a shadow lowers
-$V$ but keeps $H$ and $S$, while a real spot has lower $S$. Features: spot
-ratio, spot count and mean spot size. A known limitation remains: on some
-bananas a thin shaded strip along the edge is still counted as spot
-(Fig.~\ref{fig:spots}). This raises the spot ratio of some unripe and
-semi-ripe bananas, but far below the overripe threshold of the baseline. It
-was left unsolved before the test set was used.
+\emph{Brown spots.} They are the main indicator separating ripe from overripe.
+A pixel counts as a spot if it is brown ($H \in [5, 25)$, $V < 120$, $S < 210$)
+or very dark ($V < 60$, excluding dark saturated green). Shadows are excluded by
+the saturation limits: a shadow lowers $V$ but keeps $H$ and $S$, whereas a real
+spot has low $S$. Features: spot ratio (spot pixels / banana pixels), spot count
+and mean spot size (relative to the banana area). One known limitation remains:
+on some bananas a thin shaded edge strip is still counted as spot
+(Fig.~\ref{fig:spots}). This raises the spot ratio of some unripe and semi-ripe
+bananas, but it stays far below the baseline's overripe threshold. The issue was
+deliberately left unfixed before the test set was used.
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{spot_maps.png}
-\caption{Brown spot maps (magenta), one typical training image per class. In
+\caption{Brown spot maps (magenta) on a typical training image of each class. In
 the semi-ripe and ripe examples the shaded edge strip is also counted as spot.}
 \label{fig:spots}
 \end{figure}
 
-\emph{Colour ratios.} The fractions of green and yellow pixels.
+\emph{Colour ratios.} An interpretable indicator of the unripe $\rightarrow$
+semi-ripe $\rightarrow$ ripe transition: the fraction of green
+($H \in [35, 85]$) and yellow ($H \in [20, 35]$) pixels in the banana area. Only
+sufficiently saturated and bright pixels ($S \ge 50$, $V \ge 40$) are counted,
+because the hue of dark and pale pixels is unreliable.
 
-\emph{Texture.} Five GLCM properties~\cite{haralick1973} (contrast,
-dissimilarity, homogeneity, energy, correlation) at two distances, averaged
-over four directions and using only pixel pairs inside the mask. A uniform LBP
-histogram~\cite{ojala2002}: each pixel is compared with its $P = 8$ neighbours
-on a circle of radius $R = 1$,
+\emph{Texture.} Measures surface degradation of the peel. The
+GLCM~\cite{haralick1973} is the probability $P(i,j)$ that two neighbouring
+pixels at distance $d$ in the gray image have gray levels $i$ and $j$. Five
+properties are computed from it (contrast, dissimilarity, homogeneity, energy,
+correlation); for example
+\begin{equation}
+\text{contrast} = \sum_{i,j} (i-j)^2 P(i,j), \qquad
+\text{homogeneity} = \sum_{i,j} \frac{P(i,j)}{1 + (i-j)^2}.
+\end{equation}
+The gray image is quantised to 32 levels; for $d = 1$ and 3 pixels the four
+directions are averaged, and only pixel pairs inside the mask are used.
+Uniform LBP histogram~\cite{ojala2002}: each pixel is compared with its $P = 8$
+neighbours on a circle of radius $R = 1$,
 \begin{equation}
 \text{LBP}_{P,R} = \sum_{p=0}^{P-1} s(g_p - g_c)\, 2^p, \qquad
 s(x) = \begin{cases} 1 & x \ge 0,\\ 0 & x < 0, \end{cases}
 \end{equation}
 and the rotation-invariant uniform patterns give a 10-bin histogram.
 
-\emph{Shape.} Solidity, eccentricity and extent.
+\emph{Shape.} Measures deformation: solidity (area / convex hull area),
+eccentricity (elongation of the ellipse with the same moments; 0 for a circle,
+close to 1 for an elongated shape) and extent (area / bounding box area). The raw
+area is not used, because camera distance varies by class.
 
 \begin{table}[!t]
 \centering
@@ -231,7 +346,7 @@ and the rotation-invariant uniform patterns give a 10-bin histogram.
 \toprule
 Group & Size \\
 \midrule
-RGB / HSV / CIELAB statistics + histograms & 3 $\times$ 57 \\
+RGB / HSV / Lab statistics + histograms & 3 $\times$ 57 \\
 Brown spots (ratio, count, mean size) & 3 \\
 Colour ratios (green, yellow) & 2 \\
 GLCM (5 properties $\times$ 2 distances) & 10 \\
@@ -244,15 +359,28 @@ Total & 199 \\
 \end{table}
 
 \subsection{Classification}
-\emph{Rule-based baseline.} A decision list from three features: spot ratio
-$\ge t_1$ $\Rightarrow$ overripe; else green ratio $\ge t_2$ $\Rightarrow$
-unripe; else mean hue $\ge t_3$ $\Rightarrow$ semi-ripe; else ripe. Only the
-thresholds are learned from the training data.
+\emph{Rule-based baseline.} An interpretable reference that shows how far one
+can get without machine learning. A decision list on three features: spot ratio
+$\ge t_1$ $\Rightarrow$ overripe; otherwise green ratio $\ge t_2$ $\Rightarrow$
+unripe; otherwise mean hue $\ge t_3$ $\Rightarrow$ semi-ripe; else ripe. The
+order rests on physical grounds: in overripe bananas the hue is unreliable but
+spots are clear; the green ratio separates unripe bananas and the hue separates
+semi-ripe from ripe. The thresholds are chosen from the training data in
+sequence: each threshold is the value that maximises the balanced accuracy of
+``this class / the rest'' on the samples not caught by the previous rules.
 
-\emph{Learned models.} SVM (RBF), $k$NN, random forest and logistic regression,
-each after standardisation, with hyperparameters chosen by grid search
-(Table~\ref{tab:grids}). Scores are out-of-fold macro-F1: every training image
-is predicted by a model that did not see it.
+\emph{Learned models.} Four different model families are used: SVM (RBF,
+kernel-based), $k$NN (distance-based), random forest (tree ensemble) and logistic
+regression (linear). Because features have different scales, every model comes
+after standardisation. Hyperparameters are searched in a small grid
+(Table~\ref{tab:grids}; 3-fold grouped cross-validation,
+Section~\ref{sec:dataset}): all combinations are tried and the one with the
+highest macro-F1 is selected. On 651 images a large grid would make the
+cross-validation score optimistic; where boundary values were often selected,
+the grid was extended in that direction. Scores are out-of-fold macro-F1 (the
+mean of per-class F1; it gives every class equal weight): every training image
+is predicted by a model that has not seen it, and F1 is computed once from all
+predictions.
 
 \begin{table}[!t]
 \centering
@@ -265,40 +393,78 @@ Model & Grid \\
 \midrule
 SVM & $C \in \{0.1, 1, 10, 100, 1000\}$, $\gamma \in \{\text{scale}, 10^{-4}, 10^{-3}, 10^{-2}\}$ \\
 $k$NN & $k \in \{3, 5, 9, 15, 25\}$, uniform / distance weights \\
-RF & 300 trees, depth $\in \{\text{none}, 10\}$, max features $\in \{\sqrt{p}, 0.3p\}$, min leaf $\in \{1, 3, 5, 10\}$ \\
+RF & 300 trees, depth $\in \{\text{none}, 10\}$, max\_features $\in \{\sqrt{p}, 0.3p\}$, min.\ leaf $\in \{1, 3, 5, 10\}$ \\
 LogReg & $\alpha = 1/C \in \{0.01, 0.1, 1, 10, 100, 1000\}$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Experiments}\label{sec:experiment}
-\emph{Colour spaces.} E1--E3 use RGB, HSV or CIELAB features alone, E4 uses
-HSV + CIELAB, and E5 adds the fixed features (spots, ratios, texture, shape)
-to each space.
+\emph{Colour space experiment.} The question is: how does extracting features
+from RGB, HSV or Lab affect accuracy and robustness to light? Because ripening is
+a hue change and HSV and Lab carry hue in channels separate from brightness,
+these two spaces are expected to outperform RGB at normal brightness as well. To
+keep the comparison fair, everything except the colour space is fixed: all three
+spaces look at the same HSV mask, i.e.\ the same pixels; the feature template
+and its size (57) are the same; the split, folds, models and grids are the same.
+Each experiment trains the models on a different feature set:
+\begin{itemize}
+\item \textbf{E1--E3} use only RGB, HSV or Lab features. E1 is the reference of
+the raw colour representation; E2 tests the effect of separating hue,
+saturation and brightness, and E3 that of a perceptually uniform space. Since
+their sizes are equal, differences between them come directly from the colour
+representation.
+\item \textbf{E4} (HSV + Lab) tests whether combining the two spaces adds
+information; since it is twice as large, the result is interpreted with this in
+mind.
+\item \textbf{E5} adds the fixed features (spots, ratios, texture, shape) to each
+space and tests whether the difference persists when strong additional features
+are present. Because spot and colour ratios are defined with HSV thresholds, E5
+carries HSV information into every space; the difference is therefore expected
+to shrink.
+\end{itemize}
 
-\emph{Illumination.} Models are trained on original images and evaluated on
-images whose brightness is multiplied by $k \in \{0.6, 0.8, 1.2, 1.4\}$.
+\emph{Illumination.} To simulate a change in light intensity, all channels of
+the image are multiplied by $k \in \{0.6, 0.8, 1.2, 1.4\}$ and clipped to 0--255;
+the image then passes through the whole pipeline (the mask is also taken from
+the changed image). Models are trained on the original images and evaluated on
+the changed ones; the model is not retrained for each $k$ and no threshold is
+tuned on changed data. HSV and Lab, which separate colour from brightness, are
+expected to be affected less.
 
-\emph{Ablation.} The fixed feature groups are added one by one or left out one
-at a time. We also remove the brightness channel ($V$ or $L^*$).
+\emph{Ablation.} The contribution of the fixed feature groups is measured in each
+colour space with two designs. In the cumulative design groups are added in turn
+(colour $\rightarrow$ + spots $\rightarrow$ + ratios $\rightarrow$ + texture
+$\rightarrow$ + shape). In the leave-one-out design a single group is removed
+while all features are present;
+$\Delta F1 = F1(\text{all}) - F1(\text{all} - \text{group})$ is a contribution
+measure independent of the order of addition. In addition, the brightness
+channel ($V$ or $L^*$) is removed to test whether the collapse under changed
+illumination comes from this channel.
 
-\emph{Test protocol.} All of the above uses only the training part. The models
-and comparisons to be evaluated on the test set were fixed before it was used,
-including McNemar tests~\cite{dietterich1998} with Holm
-correction~\cite{holm1979}.
+\emph{Statistics and test protocol.} 3-fold cross-validation gives only three
+paired scores; with so few, a Wilcoxon test cannot reach $p < 0.05$. The
+cross-validation scores are therefore reported descriptively, and significance
+is tested on the test set. Everything above uses only the training part. The
+main model is the feature set and model with the highest cross-validated
+macro-F1 (all features, random forest). The models to be evaluated on the test
+set and four comparisons (three pairs among the best Lab, HSV and RGB models, and
+main model vs.\ baseline), including exact McNemar tests~\cite{dietterich1998}
+with Holm correction~\cite{holm1979}, were fixed before the test set was used;
+the test result changes no decision.
 
 %=====================================================================
 \section{Results and Analysis}\label{sec:results}
 %=====================================================================
 
 Sections~\ref{sec:models}--\ref{sec:ablation} report cross-validated macro-F1
-on the training part; Section~\ref{sec:test} reports the test set.
+on the training part, and Section~\ref{sec:test} the test set.
 
 \subsection{Model Comparison}\label{sec:models}
-Table~\ref{tab:models} shows the models on all 199 features. The random forest
-and the three-threshold rule perform at the same level; the difference (0.007)
-is far below the fold standard deviation. SVM and logistic regression lag
-behind and are unstable across folds.
+Table~\ref{tab:models} shows the models trained on all 199 features. Random
+forest and the three-threshold rule are on the same level; the difference
+(0.007) is far below the standard deviation across folds. SVM and logistic
+regression fall behind and are unstable across folds.
 
 \begin{table}[!t]
 \centering
@@ -308,7 +474,7 @@ behind and are unstable across folds.
 \toprule
 Model & CV macro-F1 \\
 \midrule
-Rule-based baseline & 0.936 $\pm$ 0.025 \\
+Rule-based model    & 0.936 $\pm$ 0.025 \\
 Random forest       & \textbf{0.943} $\pm$ 0.036 \\
 $k$NN               & 0.895 $\pm$ 0.028 \\
 Logistic regression & 0.853 $\pm$ 0.078 \\
@@ -317,18 +483,19 @@ SVM (RBF)           & 0.826 $\pm$ 0.138 \\
 \end{tabular}
 \end{table}
 
-The learned baseline thresholds are spot ratio $\ge 0.436$, green ratio
-$\ge 0.123$ and mean hue $\ge 23.8$. Its errors are mostly between neighbouring
-classes; overripe is almost error-free in cross-validation.
+Learned thresholds: spot ratio $\ge$ 0.436, green ratio $\ge$ 0.123, mean hue
+$\ge$ 23.8. Errors are mostly between neighbouring classes; the overripe class is
+almost error-free in cross-validation.
 
 \subsection{Colour Space Comparison}
 With the same template (Table~\ref{tab:colour}, Fig.~\ref{fig:colourbar}),
-cross-validation ranks the spaces CIELAB (0.933) $>$ HSV (0.900) $>$ RGB
-(0.776). The fold standard deviations are large (up to 0.15), so these
-differences are uncertain; the gap between CIELAB and HSV is smaller than the
-standard deviation, and the test set does not confirm the ranking
-(Section~\ref{sec:test}). Adding the fixed features (E5) helps RGB most,
-because they supply the hue and spot information RGB lacks.
+cross-validation ranks the spaces Lab (0.933) $>$ HSV (0.900) $>$ RGB (0.776).
+Because the standard deviations across folds are large (up to 0.15), these
+differences are uncertain; the difference between Lab and HSV is smaller than
+the standard deviation, and the test set does not confirm this ranking
+(Section~\ref{sec:test}). Combining HSV and Lab (E4, 0.919) gives nothing beyond
+Lab alone. The fixed features (E5) help RGB the most, because they carry the hue
+and spot information that RGB lacks.
 
 \begin{table}[!t]
 \centering
@@ -341,11 +508,11 @@ because they supply the hue and spot information RGB lacks.
 \midrule
 E1 & RGB          & 57  & 0.773 & 0.722 & 0.776 & 0.736 \\
 E2 & HSV          & 57  & 0.846 & 0.850 & 0.817 & 0.900 \\
-E3 & CIELAB       & 57  & 0.850 & \textbf{0.933} & 0.923 & 0.921 \\
-E4 & HSV+CIELAB   & 114 & 0.824 & 0.896 & 0.879 & 0.919 \\
+E3 & Lab          & 57  & 0.850 & \textbf{0.933} & 0.923 & 0.921 \\
+E4 & HSV+Lab      & 114 & 0.824 & 0.896 & 0.879 & 0.919 \\
 E5 & RGB+fixed    & 85  & 0.822 & 0.786 & 0.887 & 0.747 \\
 E5 & HSV+fixed    & 85  & 0.863 & 0.861 & 0.842 & 0.839 \\
-E5 & CIELAB+fixed & 85  & 0.894 & 0.916 & \textbf{0.941} & 0.908 \\
+E5 & Lab+fixed    & 85  & 0.894 & 0.916 & \textbf{0.941} & 0.908 \\
 -- & all          & 199 & 0.826 & 0.895 & \textbf{0.943} & 0.853 \\
 \bottomrule
 \end{tabular}
@@ -354,32 +521,45 @@ E5 & CIELAB+fixed & 85  & 0.894 & 0.916 & \textbf{0.941} & 0.908 \\
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{color_space_bar.png}
-\caption{Cross-validated macro-F1 per experiment and model; error bars show
-the standard deviation across folds.}
+\caption{Cross-validated macro-F1 per experiment and model; error bars are the
+standard deviation across folds.}
 \label{fig:colourbar}
 \end{figure}
 
 \subsection{Illumination Robustness}
-Fig.~\ref{fig:robust} and Table~\ref{tab:robust} show the scores under
-brightness changes. RGB collapses when the image is darkened; HSV and CIELAB
-are more robust, CIELAB the most. The rule-based model is the most robust
-overall, because hue and green ratio hardly depend on brightness. Darkening
-hurts more than brightening.
+Fig.~\ref{fig:robust} and Table~\ref{tab:robust} show the scores under brightness
+changes. When the image is darkened, RGB collapses: at $k = 0.6$ the RGB models
+fall even below chance level (0.25) in this four-class problem. HSV and Lab are
+more robust, Lab the most. HSV and Lab are also clearly affected because the
+template includes the brightness channel ($V$, $L^*$) of each space: the mean and
+histogram of these channels shift with $k$ (Section~\ref{sec:ablation}). Overall
+the most robust method is the rule-based model, because hue and green ratio
+hardly depend on brightness. Darkening is more harmful than brightening: a
+darkened healthy peel falls below the spot thresholds ($V < 120$, $V < 60$) and
+looks like spots, whereas brightening only clips some pixels at 255.
+
+Background-referenced brightness normalisation (bringing the brightness of the
+white paper to a fixed value) was also tried. For random forest on Lab + fixed
+features it raises F1 at $k = 0.6$ from 0.569 to 0.925, but lowers it at normal
+brightness from 0.941 to 0.926. Part of the gain comes from the design of the
+experiment: artificial darkening multiplies the whole image by a single factor,
+and normalisation undoes exactly this multiplication. For these reasons
+normalisation was not included in the main pipeline.
 
 \begin{table}[!t]
 \centering
-\caption{CV macro-F1 under brightness scaling $k$}
+\caption{CV macro-F1 versus brightness factor $k$}
 \label{tab:robust}
 \footnotesize
 \begin{tabular}{@{}llccccc@{}}
 \toprule
 Features & Model & 0.6 & 0.8 & 1.0 & 1.2 & 1.4 \\
 \midrule
-RGB      & RF     & 0.132 & 0.317 & 0.776 & 0.553 & 0.410 \\
-HSV      & LogReg & 0.330 & 0.600 & 0.900 & 0.791 & 0.586 \\
-CIELAB   & $k$NN  & 0.434 & 0.764 & 0.933 & 0.852 & 0.679 \\
-all      & RF     & 0.554 & 0.900 & \textbf{0.943} & 0.901 & 0.794 \\
-baseline & --     & \textbf{0.796} & 0.893 & 0.936 & \textbf{0.918} & \textbf{0.798} \\
+RGB         & RF     & 0.132 & 0.317 & 0.776 & 0.553 & 0.410 \\
+HSV         & LogReg & 0.330 & 0.600 & 0.900 & 0.791 & 0.586 \\
+Lab         & $k$NN  & 0.434 & 0.764 & 0.933 & 0.852 & 0.679 \\
+all         & RF     & 0.554 & 0.900 & \textbf{0.943} & 0.901 & 0.794 \\
+baseline    & --     & \textbf{0.796} & 0.893 & 0.936 & \textbf{0.918} & \textbf{0.798} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -387,32 +567,50 @@ baseline & --     & \textbf{0.796} & 0.893 & 0.936 & \textbf{0.918} & \textbf{0.
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.95\textwidth]{color_space_robustness.png}
-\caption{Cross-validated macro-F1 against the brightness factor $k$ (models
-trained on original images).}
+\caption{Cross-validated macro-F1 versus brightness factor $k$ (models trained on
+the original images).}
 \label{fig:robust}
 \end{figure*}
 
 \subsection{Ablation}\label{sec:ablation}
-At normal brightness the fixed feature groups help mainly in RGB; in HSV and
-CIELAB their effect is within noise. When images are darkened, spots and colour
-ratios improve every space. In the random forest, a single spot or colour ratio
-feature weighs several times as much as a single colour feature, and shape
-features contribute almost nothing (Fig.~\ref{fig:importance}).
+At normal brightness the fixed feature groups mainly help RGB: the mean of the
+four models rises from 0.75 to 0.81. In HSV and Lab their effect is at noise
+level; in the leave-one-out design, 41 of the 48 measurements across the three
+spaces have $|\Delta F1| \le 0.02$. When the image is darkened ($k = 0.6$),
+however, the spot and colour ratio features improve every space: +0.07 in RGB,
++0.12 in HSV, +0.06 in Lab (Fig.~\ref{fig:ablrobust}). These groups, whose
+contribution is invisible at normal brightness, come into play when the colour
+features degrade. In random forest a single spot or colour ratio feature carries
+several times the weight of a single colour feature; the shape features
+contribute almost nothing (Fig.~\ref{fig:importance}).
 
-The brightness channel causes most of the illumination collapse: without $V$,
-HSV at $k = 0.6$ rises from 0.36 to 0.75 and becomes nearly independent of
-brightness, at a cost of 0.08 at normal brightness.
+The main source of the illumination collapse is the brightness channel: when
+$V$ is removed, the HSV score at $k = 0.6$ rises from 0.36 to 0.75 and becomes
+almost independent of brightness; the cost is a loss of 0.08 at normal
+brightness. When $L^*$ is removed from Lab, the score rises from 0.49 to 0.67 and
+the cost at normal brightness is only 0.02; because $a^*$ and $b^*$ are not fully
+independent of brightness, the gain is smaller than in HSV.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{ablation_robustness.png}
+\caption{Ablation and illumination: cross-validated macro-F1 (mean of four
+models) as the fixed feature groups are added in turn. At normal brightness
+(gray) the groups improve only RGB; under darkening (blue) spots and colour
+ratios improve every space.}
+\label{fig:ablrobust}
+\end{figure*}
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{feature_importance.png}
-\caption{Random forest importance by feature group, in total and per feature.}
+\caption{Random forest importance per group, total and per feature.}
 \label{fig:importance}
 \end{figure}
 
 \subsection{Test Set Results}\label{sec:test}
-The test set was used once, after all decisions; nothing was changed
-afterwards. Table~\ref{tab:test} gives the main results.
+The test set was used once, after all decisions had been made; nothing was
+changed afterwards. Table~\ref{tab:test} gives the main results.
 
 \begin{table}[!t]
 \centering
@@ -426,24 +624,30 @@ all (main model) & RF     & 0.943 & \textbf{0.750} \\
 baseline         & --     & 0.936 & 0.736 \\
 HSV              & LogReg & 0.900 & 0.721 \\
 RGB              & RF     & 0.776 & 0.709 \\
-CIELAB           & $k$NN  & 0.933 & 0.684 \\
+Lab              & $k$NN  & 0.933 & 0.684 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-All methods drop from about 0.94 in cross-validation to 0.68--0.75 on the test
-set, including the rule-based baseline. The drop is therefore not the
-overfitting of one model but a difference between the test set and the
-training part (Section~\ref{sec:errors}). McNemar tests find no significant
-difference between the colour spaces or between the main model and the
-baseline. On the test set the ranking at normal brightness is HSV $>$ RGB $>$
-CIELAB, so the CIELAB advantage from cross-validation is not confirmed. Under
-darkening, the order RGB $<$ HSV $<$ CIELAB also holds on the test set
-(Fig.~\ref{fig:testrobust}).
+All methods, the rule-based model included, drop on the test set; the two best
+methods fall from about 0.94 in cross-validation to 0.74--0.75 on the test set.
+The drop is therefore not caused by one model overfitting but by the test set
+differing from the training part (Section~\ref{sec:errors}). McNemar tests find
+no significant difference either between colour spaces or between the main
+model and the baseline (Holm-adjusted $p \ge 0.58$). All all-feature models,
+which spread over 0.83--0.94 in training, cluster within 0.725--0.750 on the
+test set; the difference between models of the same space (0.684--0.753 for Lab)
+is larger than the difference between spaces. On the test set the effect of the
+colour space is thus smaller than the effect of the model choice and of the
+unseen capture segment. At normal brightness the test ranking is
+HSV $>$ RGB $>$ Lab; the Lab advantage seen in cross-validation is not
+confirmed. Under darkening the order RGB $<$ HSV $<$ Lab also holds on the test
+set (Fig.~\ref{fig:testrobust}).
 
-Almost all errors are in the overripe class (Fig.~\ref{fig:confusion}): the
-main model labels 16 of the 40 overripe test images as semi-ripe, the baseline
-20. Unripe is error-free for both models.
+Most errors are in the overripe class (Fig.~\ref{fig:confusion}): of the 40
+overripe test images, the main model labels 16 and the baseline 20 as
+semi-ripe. The remaining errors are mostly between semi-ripe and ripe; the
+unripe class is error-free for both models.
 
 \begin{figure}[!t]
 \centering
@@ -457,72 +661,117 @@ main model labels 16 of the 40 overripe test images as semi-ripe, the baseline
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{test_robustness.png}
-\caption{Test macro-F1 when the brightness of the test images is scaled by $k$.}
+\caption{Macro-F1 when the brightness of the test images is changed by $k$.
+Colours distinguish the experiments (model in parentheses); dashed lines are
+obtained with background-referenced brightness normalisation.}
 \label{fig:testrobust}
 \end{figure}
 
 \subsection{Error Analysis}\label{sec:errors}
-Most overripe test images (72\%) come from a single capture run. Its bananas
-still have yellow peel with large black spots, whereas the overripe training
-bananas are mostly fully black (Fig.~\ref{fig:misclassified}). Their spot
-ratio is lower and their hue higher than in training, so both the baseline and
-the learned models call them semi-ripe. Without this run the test macro-F1
-would be 0.84 (main model) and 0.87 (baseline). The models had never seen a
-``spotted but still yellow'' overripe banana: the same label covers different
-stages of ripening in different capture runs.
+This analysis was done after the test evaluation; it only explains the errors,
+and nothing was changed in the models or thresholds.
 
-Cross-validation could not reveal this, because all three overripe training
-runs contain blackened bananas. It is not an illumination problem: the
-bananas are visibly yellow with black spots. The remaining errors are between semi-ripe and ripe,
-a boundary that is also subjective in the labels.
+Most overripe test images (72\%) come from a single capture segment. The bananas
+in this segment still have a yellow peel with large black spots, whereas the
+overripe bananas in training are mostly fully blackened
+(Fig.~\ref{fig:misclassified}). In 24 of the 29 images of this segment the spot
+ratio is below the overripe threshold (0.436), and in 25 the mean hue is above
+the semi-ripe threshold (23.8). The rule therefore assigns them to semi-ripe, and
+the learned models err in a similar way. Without this segment the test macro-F1
+would be 0.84 for the main model and 0.87 for the baseline. The models have
+never seen a ``spotted but still yellow'' overripe banana: the same label covers
+different stages of ripening in different capture segments.
+
+Cross-validation could not reveal this, because all three overripe segments in
+training consist of blackened bananas. The problem is not illumination: the
+bananas are clearly yellow with black spots to the eye, and background-referenced
+brightness normalisation does not fix the test score (Lab + fixed features, RF:
+0.728 $\to$ 0.741; baseline: 0.736 $\to$ 0.723). The remaining errors are between
+semi-ripe and ripe; this boundary is subjective in the labels as well.
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{misclassified_main.png}
-\caption{Test images misclassified by the main model (true $\rightarrow$
-predicted). Many overripe bananas show black spots on yellow peel, unlike the
-fully black overripe bananas in training.}
+\includegraphics[width=\columnwidth]{misclassified_examples.png}
+\caption{Examples of test images misclassified by the main model (true
+$\rightarrow$ predicted; 8 of the 41 errors, chosen at equal intervals per error
+type). Top row: overripe bananas with black spots on a yellow peel, whereas the
+overripe bananas in training are fully blackened. Bottom row: confusions between
+semi-ripe and ripe.}
 \label{fig:misclassified}
 \end{figure}
 
 \subsection{Discussion}
-\emph{Colour spaces.} For illumination robustness the hypothesis is supported:
-under darkening the order is RGB $<$ HSV $<$ CIELAB in cross-validation and on
-the test set, as expected from how each space separates colour from
-brightness. The brightness channel experiment confirms that $V$ and $L^*$
-cause most of the drop. For accuracy at normal brightness the hypothesis holds
-only in cross-validation; on the test set the unseen overripe run outweighs
-any effect of the colour space.
+\emph{Colour spaces.} The hypothesis is supported for illumination robustness:
+under darkening the order is RGB $<$ HSV $<$ Lab both in cross-validation and on
+the test set, as expected from the way the spaces separate colour from
+brightness. The brightness channel experiment confirms that most of the drop
+comes from $V$ and $L^*$. For accuracy at normal brightness the hypothesis holds
+only in cross-validation; on the test set the unseen overripe segment outweighs
+the effect of the colour space.
 
-\emph{Simple vs.\ complex models.} Three physical features with three
-thresholds match the 199-feature models in cross-validation and on the test
-set. This suggests that most ripeness information is in a few physical
-measures, while the extra features mainly capture the capture setting.
+\emph{Simple versus complex models.} Three physical features and three
+thresholds are on the same level as the 199-feature models, both in
+cross-validation and on the test set. This suggests that most of the ripeness
+information is concentrated in a few physical measurements, while the
+additional features mostly capture the capture setting. The supporting
+measurement is in Section~\ref{sec:dataset}: when the groups are made stricter,
+the score of the learned models drops markedly while the rule barely changes.
+On the test set, too, the baseline is more robust to darkening than the main
+model (0.58 versus 0.53 at $k = 0.6$).
 
-\emph{Validation.} Session grouping removed the leakage of the same banana and
-setting, yet cross-validation still overestimated the test score by about
-0.19. A validation is only as reliable as the diversity of its groups.
+\emph{Validation.} Splitting by capture groups prevented leakage of the same
+banana and setting; still, cross-validation overestimated the test score by
+about 0.19. The reason is that all three overripe segments in training consist of
+blackened bananas: the ``black spots on a yellow peel'' stage never occurs in
+training, and cross-validation cannot see it (Section~\ref{sec:errors}). A
+validation is only as reliable as the diversity of its groups.
+
+\emph{Brightness normalisation.} Normalisation removes the collapse under
+darkening, but slightly lowers the score at normal brightness. Because light is
+largely controlled in this dataset, accuracy at normal brightness was given
+priority and normalisation was switched off. Moreover, real illumination changes
+(shadows, colour temperature) cannot be simulated by a single multiplication; it
+is unclear how much of the gain under artificial darkening would carry over to
+real conditions. In an application where light is not controlled, switching
+normalisation on may be the better choice.
 
 %=====================================================================
 \section{Conclusion}\label{sec:conclusion}
 %=====================================================================
 
 A fully classical pipeline classifies banana ripeness with a test macro-F1 of
-0.750 (random forest) and 0.736 (three-threshold rule), which are not
-significantly different. Grouping by capture session was essential to avoid
-inflated scores. The main source of test errors is diversity within the
-overripe class, not illumination. Under darkening, HSV and CIELAB are more
-robust than RGB, mainly because of the brightness channel; at normal
-brightness no colour space is significantly better.
+0.750 (random forest) and 0.736 (three-threshold rule); the difference is not
+significant. Most of the ripeness information is thus concentrated in a few
+physical measurements (hue, green ratio, spot ratio). Splitting by
+near-duplicates inflated the score of the learned models to 0.97; splitting by
+capture groups exposed this inflation. Even so, cross-validation overestimated
+the test score by about 0.19, because overripe bananas at the ``black spots on a
+yellow peel'' stage do not occur in training. The main source of test errors is
+not illumination but this diversity within the overripe class. Because HSV and
+Lab separate hue from brightness, they are more robust than RGB under darkening;
+most of the remaining drop comes from the $V$ and $L^*$ channels. At normal
+brightness Lab and HSV lead RGB in cross-validation, but on the test set the
+differences are not significant; the effect of the unseen capture segment is
+larger than that of the colour space.
 
-Future work: more varied capture runs per class, banana identities for a
-leakage-free split, validation that leaves out one capture run at a time, and
-tests with real illumination changes such as shadows.
+Future work: more diverse capture segments for each class, banana identities for
+a leakage-free split, validation that leaves out each capture segment in turn,
+and testing under real illumination changes such as shadows.
 
 %=====================================================================
 \section*{Contributions}
 %=====================================================================
-% TODO: who did what.
+\textbf{Buse Koca:} repository structure and adaptation to the dataset, image
+loading and near-duplicate grouping, feature extraction (colour, spots, texture,
+shape) and feature analysis, histogram ranges and colour space exploration,
+ablation, feature importance and the brightness channel experiment, IEEE
+reports.
+
+\textbf{Salih Cengiz:} preprocessing, HSV segmentation, generation of the feature
+table, rule-based baseline, model training, marking of capture segments and the
+grouped split (S1/S2), colour space comparison (E1--E5), brightness
+normalisation experiment, final test, single-image prediction, report figures
+and demo.
 
 %=====================================================================
 \section*{Declaration}
@@ -540,7 +789,7 @@ Mendeley Data, V2, 2024, doi: 10.17632/ptfscwtnyz.2.
 \bibitem{bananaimagebd_paper}
 M.~H. Ferdaus \emph{et al.}, ``BananaImageBD: A comprehensive banana image
 dataset for classification of banana varieties and detection of ripeness stages
-in Bangladesh,'' \emph{Data in Brief}, vol.~58, Art. no.~111239, 2024,
+in Bangladesh,'' \emph{Data in Brief}, vol.~58, Art. no.~111239, 2025,
 doi: 10.1016/j.dib.2024.111239.
 
 \bibitem{mendoza2004}

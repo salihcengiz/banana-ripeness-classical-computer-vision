@@ -168,8 +168,8 @@ def plot_comparison(table: pd.DataFrame, path: Path) -> None:
             va="bottom", fontsize=8, color=TEXT_COLOR)
     ax.set_xticks(x, experiments)
     ax.set_ylim(max(0, table["cv_f1_macro"].min() - 0.1), 1.0)
-    ax.set_ylabel("F1-macro (birleşik out-of-fold)", fontsize=9, color=TEXT_COLOR)
-    ax.set_title("Renk uzayı karşılaştırması — train, 3-kat gruplu CV (hata çubuğu: katlar arası std)",
+    ax.set_ylabel("F1-macro (pooled out-of-fold)", fontsize=9, color=TEXT_COLOR)
+    ax.set_title("Colour space comparison — training set, 3-fold grouped CV (error bars: fold std)",
                  fontsize=10, color=TEXT_COLOR)
     _style(ax)
     ax.legend(frameon=False, fontsize=8, ncol=len(models), loc="upper center",
@@ -219,12 +219,12 @@ def plot_robustness(table: pd.DataFrame, path: Path) -> None:
         ax.plot(b["factor"], b["cv_f1_macro"], color=REFERENCE_COLOR, linestyle="--",
                 linewidth=1.5, label="baseline")
         ax.set_title(model, fontsize=9, color=TEXT_COLOR)
-        ax.set_xlabel("parlaklık katsayısı k", fontsize=8, color=TEXT_COLOR)
+        ax.set_xlabel("brightness factor k", fontsize=8, color=TEXT_COLOR)
         _style(ax)
     np.atleast_1d(axes)[0].set_ylabel("F1-macro", fontsize=9, color=TEXT_COLOR)
     np.atleast_1d(axes)[-1].legend(frameon=False, fontsize=7, loc="lower right")
-    fig.suptitle("Aydınlatma dayanıklılığı — orijinalle eğit, parlaklığı değişmiş doğrulama "
-                 "katını tahmin et (train CV)", fontsize=10, color=TEXT_COLOR)
+    fig.suptitle("Illumination robustness — trained on original images, validation fold "
+                 "brightness changed (training CV)", fontsize=10, color=TEXT_COLOR)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)

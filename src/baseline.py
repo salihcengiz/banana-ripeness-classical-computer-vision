@@ -139,8 +139,8 @@ def plot_confusion(matrix: np.ndarray, title: str, path: Path) -> None:
     ticks = range(len(config.CLASSES))
     ax.set_xticks(ticks, config.CLASSES, rotation=30, ha="right")
     ax.set_yticks(ticks, config.CLASSES)
-    ax.set_xlabel("Tahmin")
-    ax.set_ylabel("Gerçek")
+    ax.set_xlabel("predicted")
+    ax.set_ylabel("true")
     for i in ticks:
         for j in ticks:
             ax.text(j, i, f"{matrix[i, j]}\n{norm[i, j]:.0%}", ha="center", va="center",

@@ -46,7 +46,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 
 from src import config
 from src.baseline import RuleBasedClassifier, plot_confusion
-from src.compare_color_spaces import (MODEL_COLORS, REFERENCE_COLOR, TEXT_COLOR, _style,
+from src.compare_color_spaces import (REFERENCE_COLOR, SPACE_COLORS, TEXT_COLOR, _style,
                                       compare_feature_sets)
 from src.extract_features import brightness_csv
 from src.io_utils import read_image
@@ -186,22 +186,39 @@ def plot_misclassified(rows: pd.DataFrame, prediction_column: str, raw_dir: Path
     plt.close(fig)
 
 
+# Test aydınlatma figürü: renk deneye göre (aynı model birden çok deneyde olabildiği için
+# modele göre renk çizgileri ayırt edilemez kılıyordu); normalizasyonlu tablo kesikli.
+EXPERIMENT_STYLE: dict[str, tuple[str, str]] = {
+    "E1": ("RGB", SPACE_COLORS["rgb"]), "E2": ("HSV", SPACE_COLORS["hsv"]),
+    "E3": ("Lab", SPACE_COLORS["lab"]), "E5-lab": ("Lab + fixed", "#8e5cd9"),
+    "all": ("all features", "#c2185b"), "baseline": ("rule-based baseline", REFERENCE_COLOR),
+}
+
+
+def confusion_title(column: str, n_images: int) -> str:
+    """Test karışıklık matrisi başlığı (figür metni İngilizce)."""
+    name = (f"Main model ({'/'.join(config.TEST_MAIN_MODEL)})" if column == "main"
+            else "Rule-based baseline")
+    return f"{name} — test ({n_images} images)"
+
+
 def plot_robustness(table: pd.DataFrame, path: Path) -> None:
     """Test setinde parlaklık katsayısı × F1-macro; çizgi başına bir (deney, model, tablo)."""
     fig, ax = plt.subplots(figsize=(7, 4))
     for (experiment, model, variant), rows in table.groupby(["experiment", "model", "variant"],
                                                             sort=False):
         rows = rows.sort_values("factor")
-        color = REFERENCE_COLOR if model == "baseline" else MODEL_COLORS.get(model, "#333333")
+        name, color = EXPERIMENT_STYLE.get(experiment, (experiment, "#333333"))
         style = "--" if variant == "normalize" else "-"
-        label = f"{experiment} {model}" + (" (normalize)" if variant == "normalize" else "")
+        label = name + ("" if model == "baseline" else f" ({model})")
+        label += ", exposure-normalized" if variant == "normalize" else ""
         ax.plot(rows["factor"], rows["test_f1_macro"], linestyle=style, marker="o", markersize=4,
                 linewidth=1.6, color=color, label=label)
-    ax.set_xlabel("parlaklık katsayısı k", fontsize=8, color=TEXT_COLOR)
-    ax.set_ylabel("F1-macro (tüm test)", fontsize=8, color=TEXT_COLOR)
+    ax.set_xlabel("brightness factor k", fontsize=8, color=TEXT_COLOR)
+    ax.set_ylabel("F1-macro (full test set)", fontsize=8, color=TEXT_COLOR)
     _style(ax)
     ax.legend(frameon=False, fontsize=6, loc="lower center", ncol=2)
-    ax.set_title("Test setinde aydınlatma dayanıklılığı", fontsize=10, color=TEXT_COLOR)
+    ax.set_title("Illumination robustness — test set", fontsize=10, color=TEXT_COLOR)
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=150)
@@ -357,7 +374,7 @@ def write_outputs(result: dict, out: Path, raw_dir: Path) -> None:
             pd.DataFrame(matrix, index=labels, columns=labels).to_csv(
                 out / f"confusion_{column}{suffix}.csv")
             if subset == "tüm test":
-                plot_confusion(matrix, f"{title} — test ({len(rows)} görüntü)",
+                plot_confusion(matrix, confusion_title(column, len(rows)),
                                out / f"confusion_{column}.png")
             report.append(f"{title} — {subset} ({len(rows)} görüntü)\n"
                           + classification_report(rows["label"], rows[column], labels=labels,
