@@ -64,6 +64,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 GROUP_NAMES = {"color": "renk", "spot": "leke", "ratio": "renk oranı", "texture": "doku",
                "shape": "şekil"}
+GROUP_NAMES_EN = {"color": "colour", "spot": "spots", "ratio": "colour ratios",
+                  "texture": "texture", "shape": "shape"}
 # Aydınlatma figürü: koyulaşma ve parlaklaşma iki kutup (mavi / kırmızı), orijinal gri
 FACTOR_COLORS = {0.6: "#257de0", 1.0: REFERENCE_COLOR, 1.4: "#ec4647"}
 
@@ -197,6 +199,8 @@ def plot_robustness(robust: pd.DataFrame, table: pd.DataFrame, path: Path) -> No
     koyulaşmaya kNN'den dayanıklı).
     """
     view = cumulative_robustness(robust, table)
+    # Rapor figürü: etiketler İngilizce (İngilizce rapor da aynı figürü kullanır).
+    steps = ["colour", *(f"+ {GROUP_NAMES_EN[g]}" for g in config.ABLATION_GROUPS)]
     spaces = [s for s in config.ABLATION_SPACES if s in set(view["space"])]
     fig, axes = _panels(len(spaces), height=3.7)
     for ax, space in zip(axes, spaces):
@@ -204,15 +208,14 @@ def plot_robustness(robust: pd.DataFrame, table: pd.DataFrame, path: Path) -> No
             rows = (view[(view["space"] == space) & np.isclose(view["factor"], factor)]
                     .groupby("step")["cv_f1_macro"].mean())
             ax.plot(rows.index, rows.to_numpy(), color=color, linewidth=2, marker="o",
-                    markersize=5, label=f"k = {factor:g}" + (" (orijinal)" if factor == 1.0 else ""))
-        ax.set_xticks(range(len(config.ABLATION_GROUPS) + 1), _step_labels(), rotation=30,
-                      ha="right")
+                    markersize=5, label=f"k = {factor:g}" + (" (original)" if factor == 1.0 else ""))
+        ax.set_xticks(range(len(config.ABLATION_GROUPS) + 1), steps, rotation=30, ha="right")
         ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
         _style(ax)
-    axes[0].set_ylabel("F1-macro (4 modelin ortalaması)", fontsize=9, color=TEXT_COLOR)
+    axes[0].set_ylabel("F1-macro (mean of 4 models)", fontsize=9, color=TEXT_COLOR)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.suptitle("Ablation × aydınlatma — orijinalle eğit, parlaklığı k ile çarpılmış doğrulama "
-                 "katını tahmin et", fontsize=10, color=TEXT_COLOR)
+    fig.suptitle("Ablation × illumination — trained on original images, validation fold "
+                 "brightness multiplied by k", fontsize=10, color=TEXT_COLOR)
     fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.legend(handles, labels, frameon=False, fontsize=8, ncol=len(labels), loc="lower center")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,18 +232,18 @@ def plot_importance(importance: pd.DataFrame, path: Path) -> None:
     counts = importance.drop_duplicates("group").set_index("group")["n_features"]
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
     for ax, column, title in zip(axes, ["importance", "importance_per_feature"],
-                                 ["toplam önem", "öznitelik başına önem"]):
+                                 ["total importance", "importance per feature"]):
         for i, space in enumerate(spaces):
             rows = importance[importance["space"] == space].set_index("group")
             ax.bar(x + (i - (len(spaces) - 1) / 2) * width, rows.loc[groups, column], width * 0.9,
                    color=SPACE_COLORS[space], label=space.upper())
-        ax.set_xticks(x, [f"{GROUP_NAMES[g]}\n({counts[g]})" for g in groups])
+        ax.set_xticks(x, [f"{GROUP_NAMES_EN[g]}\n({counts[g]})" for g in groups])
         ax.set_title(title, fontsize=9, color=TEXT_COLOR)
         _style(ax)
-    axes[0].set_ylabel("RF safsızlık önemi", fontsize=9, color=TEXT_COLOR)
+    axes[0].set_ylabel("RF impurity importance", fontsize=9, color=TEXT_COLOR)
     axes[1].legend(frameon=False, fontsize=8, loc="upper right")
-    fig.suptitle("Öznitelik önemi — renk + bütün sabit gruplarla aranmış Random Forest "
-                 "(parantez: öznitelik sayısı)", fontsize=10, color=TEXT_COLOR)
+    fig.suptitle("Feature importance — Random Forest tuned on colour + all fixed groups "
+                 "(in brackets: number of features)", fontsize=10, color=TEXT_COLOR)
     _save(fig, path)
 
 

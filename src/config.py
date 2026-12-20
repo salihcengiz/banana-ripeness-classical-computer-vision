@@ -326,6 +326,12 @@ TEST_EXPOSURE_EXPERIMENTS: tuple[str, ...] = ("E5-lab",)
 # results/ git'e girmediği için rapordaki şekiller report/figures/'a kopyalanır (git'te).
 # visualize.py'nin kendi ürettikleri (pipeline_*.png, spot_maps.png) doğrudan oraya yazılır.
 REPORT_FIGURES_DIR: Path = ROOT_DIR / "report" / "figures"
+# Hata analizi figürü (misclassified_examples.png): dondurulmuş test tahminlerinden
+# (results/test/test_predictions.csv) hata türü başına birkaç temsili örnek; ana model.
+# (gerçek, tahmin, örnek sayısı); örnekler dosya numarası sırasında eşit aralıklı seçilir.
+MISCLASSIFIED_EXAMPLE_TYPES: tuple[tuple[str, str, int], ...] = (
+    ("overripe", "semi_ripe", 4), ("semi_ripe", "ripe", 2), ("ripe", "semi_ripe", 2),
+)
 REPORT_FIGURES: tuple[str, ...] = (
     "results/figures/channel_boxplots_rgb.png", "results/figures/channel_boxplots_hsv.png",
     "results/figures/channel_boxplots_lab.png", "results/figures/baseline_confusion_cv.png",
@@ -333,7 +339,7 @@ REPORT_FIGURES: tuple[str, ...] = (
     "results/figures/color_space_robustness.png", "results/figures/ablation_cumulative.png",
     "results/figures/ablation_leave_one_out.png", "results/figures/ablation_robustness.png",
     "results/figures/feature_importance.png", "results/figures/ablation_luminance.png",
-    "results/figures/ablation_exposure.png", "results/test/confusion_main.png",
-    "results/test/confusion_baseline.png", "results/test/misclassified_main.png",
-    "results/test/test_robustness.png",
+    "results/figures/ablation_exposure.png", "results/test/misclassified_main.png",
 )
+# Test figürleri (confusion_main/baseline.png, test_robustness.png) kopyalanmaz: visualize.py
+# onları results/test/'teki kayıtlı CSV'lerden İngilizce olarak yeniden çizer (test çalışmaz).

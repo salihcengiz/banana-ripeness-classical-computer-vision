@@ -138,8 +138,9 @@ banana-ripeness-classical-computer-vision/
 │   │                         #   figürde (ön işleme, HSV, segmentasyon, leke/renk/LBP, kural yolu,
 │   │                         #   olasılıklar); --steps her adım ayrı PNG, --json özet → results/demo/
 │   └── visualize.py          # Rapor figürleri: --image (tek görüntünün ara aşamaları) ve --report
-│                             #   (pipeline_*.png, spot_maps.png; örnekler kuralla, yalnız train'den;
-│                             #   config.REPORT_FIGURES'ı report/figures/'a kopyalar)
+│                             #   (pipeline_*.png, spot_maps.png, dataset_examples.png, misclassified_examples.png; örnekler kuralla, yalnız train'den, hata örnekleri kayıtlı test tahminlerinden;
+│                             #   config.REPORT_FIGURES'ı report/figures/'a kopyalar; test figürlerini results/test/ CSV'lerinden
+│                             #   İngilizce yeniden çizer, test çalışmaz)
 │
 ├── notebooks/                # Keşif ve deneme (rapora girecek grafikleri üretmek için)
 │   ├── 01_color_space_exploration.ipynb   # Kanalların sınıfları ne kadar ayırdığı

@@ -9,8 +9,9 @@ import pytest
 
 from src import config
 from src.io_utils import write_image
-from src.visualize import (collect_report_figures, image_figures, pick_examples,
-                           preprocessing_figure, segmentation_figure, spot_maps_figure)
+from src.visualize import (class_examples_figure, collect_report_figures, image_figures,
+                           pick_examples, preprocessing_figure, segmentation_figure,
+                           pick_misclassified, spot_maps_figure)
 
 PAPER = (215, 215, 210)
 COLORS = {"unripe": (60, 170, 90), "semi_ripe": (40, 190, 200),
@@ -32,7 +33,9 @@ def test_pipeline_figures_are_written(tmp_path: Path) -> None:
                         tmp_path / "seg.png")
     spot_maps_figure({label: (_scene(c), label) for label, c in COLORS.items()},
                      tmp_path / "spots.png")
-    for name in ("pre.png", "seg.png", "spots.png"):
+    class_examples_figure({label: (_scene(c), label) for label, c in COLORS.items()},
+                          tmp_path / "classes.png")
+    for name in ("pre.png", "seg.png", "spots.png", "classes.png"):
         assert (tmp_path / name).stat().st_size > 0
 
 
@@ -52,13 +55,15 @@ def test_pick_examples_uses_only_train(tmp_path: Path) -> None:
             tint = 40 if i == 2 else 5 * i
             write_image(tmp_path / path, _scene(color, shift=4 * i, tint=tint))
             rows.append({"path": path, "label": label, "split": "test" if i == 2 else "train",
-                         "spot_ratio": 0.9 if i == 2 else 0.1 * i})
+                         "spot_ratio": 0.9 if i == 2 else 0.1 * i,
+                         "hsv_h_mean": 90.0 if i == 2 else 20.0 + i})
     index = pd.DataFrame(rows)
     picks = pick_examples(index, tmp_path, features=index)
     train = set(index.loc[index["split"] == "train", "path"])
     assert set(picks.values()) <= train
     assert {"wb", "clahe", "dark", "segment"} <= set(picks)
     assert {f"spot_{label}" for label in COLORS} <= set(picks)
+    assert {f"class_{label}" for label in COLORS} <= set(picks)
     assert picks["wb"].endswith("_1.png")                                # train'de en kaymalı
 
 
@@ -70,3 +75,18 @@ def test_collect_report_figures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     missing = collect_report_figures(tmp_path / "report")
     assert missing == ["results/yok.png"]
     assert (tmp_path / "report" / "var.png").read_bytes() == b"png"
+
+
+def test_pick_misclassified_follows_types() -> None:
+    """Yalnız tanımlı hata türleri seçilir; tür başına en çok istenen sayı, numara sırasıyla."""
+    rows = [(f"Overripe/Overripe_{i}.jpg", "overripe", "semi_ripe") for i in range(1, 11)]
+    rows += [("Ripe/Ripe_1.jpg", "ripe", "ripe"), ("Ripe/Ripe_2.jpg", "ripe", "semi_ripe"),
+             ("Green/Green_1.jpg", "unripe", "semi_ripe")]
+    predictions = pd.DataFrame(rows, columns=["path", "label", "main"])
+    picks = pick_misclassified(predictions)
+    paths = [row["path"] for row in picks]
+    n_over = dict((t, n) for t, _, n in config.MISCLASSIFIED_EXAMPLE_TYPES)["overripe"]
+    assert sum(p.startswith("Overripe") for p in paths) == n_over
+    assert paths[0] == "Overripe/Overripe_1.jpg" and "Overripe/Overripe_10.jpg" in paths
+    assert "Ripe/Ripe_2.jpg" in paths and "Ripe/Ripe_1.jpg" not in paths
+    assert "Green/Green_1.jpg" not in paths
