@@ -1,23 +1,23 @@
-"""Demo: tek bir görüntünün bütün görüntü işleme adımları ve sonucu (sunum için).
+"""Demo: every image processing step of a single image and the result (for presentation).
 
-Ders görüntü işleme ağırlıklı olduğu için demo, öznitelik vektörüne kadar her ara adımı
-gösterir ve sonunda modelin kararını verir (history [61]):
+Since the course focuses on image processing, the demo shows every intermediate step up to the
+feature vector and gives the model's decision at the end (history [61]):
 
-1. **Ön işleme:** orijinal → median 3×3 → zemin referanslı gray-world beyaz dengesi →
-   zemine göre parlaklık normalizasyonu (yalnız gösterim; ana zincirde kapalı, history [50]) ve
-   beyaz dengesinin referansı olan zemin pikselleri.
-2. **HSV ve eşikler:** H, S, V kanalları; S'de Otsu eşiği, ton aralığı, koyu piksel koşulu.
-3. **Maske:** renk koşulu (S VE ton) → VEYA koyu → açma + kapama → en büyük bileşen + delik
-   doldurma → son maske.
-4. **Öznitelikler:** leke haritası (kahverengi / koyu ayrı renkte), yeşil ve sarı pikseller,
-   LBP doku kodları, ton histogramı ve başlıca öznitelik değerleri.
-5. **Karar:** kural tabanlı temel modelin karar yolu (eşikler yalnız train'den), ana modelin
-   sınıf olasılıkları, tahmin ve uyarılar.
+1. **Preprocessing:** original → median 3×3 → background-referenced gray-world white balance →
+   background-based exposure normalization (display only; off in the main chain, history [50])
+   and the background pixels that serve as the white balance reference.
+2. **HSV and thresholds:** H, S, V channels; Otsu threshold on S, hue range, dark pixel condition.
+3. **Mask:** colour condition (S AND hue) → OR dark → opening + closing → largest component +
+   hole filling → final mask.
+4. **Features:** spot map (brown / dark in separate colours), green and yellow pixels,
+   LBP texture codes, hue histogram and the main feature values.
+5. **Decision:** the decision path of the rule-based baseline (thresholds from train only), the
+   class probabilities of the main model, the prediction and the warnings.
 
-Zincir ``predict.py``'nin zinciridir; tahmin ve olasılıklar aynı fonksiyondan gelir. Hiçbir
-eşik veya model burada seçilmez.
+The chain is the chain of ``predict.py``; the prediction and probabilities come from the same
+function. No threshold or model is chosen here.
 
-Kullanım::
+Usage::
 
     python -m src.demo --image data/raw/Ripe/Ripe_1.jpg
     python -m src.demo --image banana.jpg --out results/demo/ --steps --json
@@ -48,24 +48,24 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 DEMO_DIR = config.RESULTS_DIR / "demo"
-BROWN_COLOR = (255, 0, 255)                  # BGR macenta: kahverengi leke
-DARK_COLOR = (224, 125, 37)                  # BGR mavi (#257de0): koyu / siyahlaşmış leke
+BROWN_COLOR = (255, 0, 255)                  # BGR magenta: brown spot
+DARK_COLOR = (224, 125, 37)                  # BGR blue (#257de0): dark / blackened spot
 GREEN_COLOR = (0, 170, 0)
 YELLOW_COLOR = (0, 215, 255)
 TEXT = "#191919"
 
 
 # ---------------------------------------------------------------------------
-# Hesap (dosya yazmaz)
+# Computation (writes no files)
 # ---------------------------------------------------------------------------
 
 def _background(image: np.ndarray) -> np.ndarray:
-    """Beyaz dengesinin ve parlaklık normalizasyonunun referansı: S < WB_BG_S_MAX pikselleri."""
+    """Reference of the white balance and exposure normalization: pixels with S < WB_BG_S_MAX."""
     return cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 1] < config.WB_BG_S_MAX
 
 
 def _spread(image: np.ndarray) -> float:
-    """Zeminin kanal ortalamaları arasındaki en büyük fark (renk kayması); zemin yoksa 0."""
+    """Largest difference between the background's channel means (colour cast); 0 without background."""
     background = _background(image)
     if background.mean() < config.WB_BG_MIN_RATIO:
         return 0.0
@@ -74,7 +74,7 @@ def _spread(image: np.ndarray) -> float:
 
 
 def fit_baseline(features_csv: Path = config.FEATURES_CSV) -> RuleBasedClassifier | None:
-    """Kural tabanlı model, eşikleri yalnız train satırlarından (``baseline.py`` ile aynı)."""
+    """Rule-based model with thresholds from the train rows only (same as ``baseline.py``)."""
     if not Path(features_csv).is_file():
         return None
     table = pd.read_csv(features_csv)
@@ -83,10 +83,10 @@ def fit_baseline(features_csv: Path = config.FEATURES_CSV) -> RuleBasedClassifie
 
 
 def baseline_path(features: dict[str, float], baseline: RuleBasedClassifier) -> list[dict]:
-    """Karar listesinin adımları: her kural için değer, eşik ve sağlanıp sağlanmadığı.
+    """Steps of the decision list: value, threshold and whether it holds, for each rule.
 
-    İlk sağlanan kural sınıfı belirler; hiçbiri sağlanmazsa varsayılan sınıf. Döndürülen son
-    satır kararın kendisidir.
+    The first rule that holds decides the class; if none holds, the default class. The last
+    row returned is the decision itself.
     """
     steps = []
     for label, feature in baseline.rules:
@@ -96,17 +96,17 @@ def baseline_path(features: dict[str, float], baseline: RuleBasedClassifier) -> 
                       "hit": hit, "label": label})
         if hit:
             return steps
-    steps.append({"rule": f"hiçbiri → {baseline.default}", "value": None, "hit": True,
+    steps.append({"rule": f"none → {baseline.default}", "value": None, "hit": True,
                   "label": baseline.default})
     return steps
 
 
 def demo_steps(image: np.ndarray, bundle: dict, baseline: RuleBasedClassifier | None = None,
                all_components: bool = False) -> dict:
-    """Görüntünün bütün ara adımları, öznitelikleri ve kararı (dizi ve sayı olarak).
+    """All intermediate steps, features and the decision for the image (as arrays and numbers).
 
-    Tahmin ``predict.predict_image``'den gelir; ara adımlar aynı fonksiyonlarla (ön işleme,
-    segmentasyon) yeniden hesaplanır ve son görüntü / maske onunkiyle aynıdır.
+    The prediction comes from ``predict.predict_image``; the intermediate steps are recomputed
+    with the same functions (preprocessing, segmentation) and the final image / mask equal its own.
     """
     prediction = predict_image(image, bundle, all_components)
     pre = preprocess_steps(image, exposure_norm=False)
@@ -115,21 +115,21 @@ def demo_steps(image: np.ndarray, bundle: dict, baseline: RuleBasedClassifier | 
     hsv = cv2.cvtColor(processed, cv2.COLOR_BGR2HSV)
     mask = seg["mask"] > 0
 
-    # S'de Otsu eşiği (segment.segment_steps ile aynı kural; yalnız gösterim için)
+    # Otsu threshold on S (same rule as segment.segment_steps; for display only)
     otsu, _ = cv2.threshold(hsv[..., 1], 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     s_threshold = max(float(otsu), float(config.SEG_S_MIN))
 
-    # Zemine göre parlaklık normalizasyonu (deney; ana zincirde kapalı)
+    # Background-based exposure normalization (experiment; off in the main chain)
     background = _background(processed)
     reference_v = float(np.median(hsv[..., 2][background])) if background.any() else 0.0
     exposure = normalize_exposure(processed)
 
-    # Leke türleri: son leke maskesinin koyu (V < SPOT_DARK_V_MAX) ve kahverengi kısımları
+    # Spot types: the dark (V < SPOT_DARK_V_MAX) and brown parts of the final spot mask
     spots = prediction["spots"]
     dark_spots = spots & (hsv[..., 2] < config.SPOT_DARK_V_MAX)
     brown_spots = spots & ~dark_spots
 
-    # Yeşil / sarı pikseller (features.color_ratio_features ile aynı koşullar)
+    # Green / yellow pixels (same conditions as features.color_ratio_features)
     hue, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     reliable = mask & (sat >= config.COLOR_RATIO_S_MIN) & (val >= config.COLOR_RATIO_V_MIN)
     green = reliable & (hue >= config.GREEN_HUE_RANGE[0]) & (hue < config.GREEN_HUE_RANGE[1])
@@ -157,12 +157,12 @@ def demo_steps(image: np.ndarray, bundle: dict, baseline: RuleBasedClassifier | 
 
 
 # ---------------------------------------------------------------------------
-# Görüntüler ve figür
+# Images and figure
 # ---------------------------------------------------------------------------
 
 def _overlay(image: np.ndarray, layers: list[tuple[np.ndarray, tuple[int, int, int]]],
              mask: np.ndarray | None = None) -> np.ndarray:
-    """Maske dışı karartılmış görüntü üzerine renkli piksel katmanları."""
+    """Coloured pixel layers over the image, darkened outside the mask."""
     out = image.copy()
     if mask is not None:
         out[~mask] = (out[~mask] * 0.3).astype(np.uint8)
@@ -180,7 +180,7 @@ def _outline(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def step_images(result: dict) -> list[tuple[str, np.ndarray, str]]:
-    """Sırayla (dosya adı, BGR veya gri görüntü, başlık); figürün ve ``--steps``'in görüntüleri."""
+    """In order (file name, BGR or gray image, title); the images of the figure and of ``--steps``."""
     images, seg, stats, mask = result["images"], result["segment"], result["stats"], result["mask"]
     hsv = result["hsv"]
     hue_view = cv2.cvtColor(np.dstack([hsv[..., 0], np.full_like(hsv[..., 0], 255),
@@ -189,52 +189,52 @@ def step_images(result: dict) -> list[tuple[str, np.ndarray, str]]:
     lbp_view = np.where(mask, (lbp * 255 / max(lbp.max(), 1)).astype(np.uint8), 0)
     processed = images["processed"]
     return [
-        ("01_original", images["original"], "1a orijinal"),
+        ("01_original", images["original"], "1a original"),
         ("02_median", images["median"], "1b median 3×3"),
         ("03_white_balance", images["white_balance"],
-         f"1c beyaz dengesi\nzemin renk farkı {stats['spread_before']:.1f} → {stats['spread_after']:.1f}"),
+         f"1c white balance\nbackground colour spread {stats['spread_before']:.1f} → {stats['spread_after']:.1f}"),
         ("04_exposure", images["exposure"],
-         f"1d parlaklık normalizasyonu (deney)\nzemin V {stats['reference_v']:.0f} → "
-         f"{config.EXPOSURE_TARGET_V}; modelde kapalı"),
+         f"1d exposure normalization (experiment)\nbackground V {stats['reference_v']:.0f} → "
+         f"{config.EXPOSURE_TARGET_V}; off in the model"),
         ("05_background", _overlay(processed, [], result["background"]),
-         f"1e zemin referansı (S < {config.WB_BG_S_MAX})\n%{100 * stats['background_ratio']:.0f}"),
-        ("06_hue", hue_view, "2a H (ton, tam doygunlukta)"),
-        ("07_saturation", hsv[..., 1], "2b S (doygunluk)"),
-        ("08_value", hsv[..., 2], "2c V (parlaklık)"),
+         f"1e background reference (S < {config.WB_BG_S_MAX})\n{100 * stats['background_ratio']:.0f}%"),
+        ("06_hue", hue_view, "2a H (hue, at full saturation)"),
+        ("07_saturation", hsv[..., 1], "2b S (saturation)"),
+        ("08_value", hsv[..., 2], "2c V (value)"),
         ("09_s_otsu", seg["s_otsu"], f"2d S > {stats['s_threshold']:.0f} (Otsu)"),
-        ("10_hue_range", seg["hue"], f"2e ton {config.BANANA_HUE_RANGE[0]}–{config.BANANA_HUE_RANGE[1]}"),
-        ("11_dark", seg["dark"], f"2f koyu: V < {config.DARK_V_MAX}"),
-        ("12_color", seg["color"], "3a renk = S VE ton"),
-        ("13_combined", seg["combined"], "3b renk VEYA koyu"),
-        ("14_morphology", seg["closed"], "3c açma + kapama"),
-        ("15_mask", seg["mask"], f"3d en büyük bileşen + delik\nmuz %{100 * stats['mask_ratio']:.1f}"),
-        ("16_outline", _outline(processed, mask), "3e maske sınırı"),
+        ("10_hue_range", seg["hue"], f"2e hue {config.BANANA_HUE_RANGE[0]}–{config.BANANA_HUE_RANGE[1]}"),
+        ("11_dark", seg["dark"], f"2f dark: V < {config.DARK_V_MAX}"),
+        ("12_color", seg["color"], "3a colour = S AND hue"),
+        ("13_combined", seg["combined"], "3b colour OR dark"),
+        ("14_morphology", seg["closed"], "3c opening + closing"),
+        ("15_mask", seg["mask"], f"3d largest component + holes\nbanana {100 * stats['mask_ratio']:.1f}%"),
+        ("16_outline", _outline(processed, mask), "3e mask outline"),
         ("17_spots", _overlay(processed, [(result["brown_spots"], BROWN_COLOR),
                                           (result["dark_spots"], DARK_COLOR)], mask),
-         "4a leke: kahverengi (macenta)\nkoyu (mavi)"),
+         "4a spots: brown (magenta)\ndark (blue)"),
         ("18_green_yellow", _overlay(processed, [(result["green"], GREEN_COLOR),
                                                  (result["yellow"], YELLOW_COLOR)], mask),
-         "4b yeşil ve sarı pikseller"),
-        ("19_lbp", lbp_view, f"4c LBP kodları (P={config.LBP_P}, R={config.LBP_R})"),
+         "4b green and yellow pixels"),
+        ("19_lbp", lbp_view, f"4c LBP codes (P={config.LBP_P}, R={config.LBP_R})"),
     ]
 
 
 def _feature_lines(result: dict) -> list[str]:
     features = result["prediction"]["features"]
     if not features:
-        return ["öznitelik yok (muz bulunamadı)"]
-    names = [("ortalama ton H", "hsv_h_mean", "{:.1f}"), ("leke oranı", "spot_ratio", "{:.3f}"),
-             ("leke sayısı", "spot_count", "{:.0f}"), ("yeşil oranı", "ratio_green", "{:.3f}"),
-             ("sarı oranı", "ratio_yellow", "{:.3f}"), ("Lab a* ortalama", "lab_a_mean", "{:.1f}"),
-             ("Lab b* ortalama", "lab_b_mean", "{:.1f}"), ("V ortalama", "hsv_v_mean", "{:.1f}"),
-             ("GLCM kontrast (d=1)", "glcm_contrast_d1", "{:.2f}"),
+        return ["no features (no banana found)"]
+    names = [("mean hue H", "hsv_h_mean", "{:.1f}"), ("spot ratio", "spot_ratio", "{:.3f}"),
+             ("spot count", "spot_count", "{:.0f}"), ("green ratio", "ratio_green", "{:.3f}"),
+             ("yellow ratio", "ratio_yellow", "{:.3f}"), ("Lab a* mean", "lab_a_mean", "{:.1f}"),
+             ("Lab b* mean", "lab_b_mean", "{:.1f}"), ("V mean", "hsv_v_mean", "{:.1f}"),
+             ("GLCM contrast (d=1)", "glcm_contrast_d1", "{:.2f}"),
              ("solidity", "shape_solidity", "{:.3f}")]
     lines = [f"{label:<22s}{fmt.format(features[key])}" for label, key, fmt in names if key in features]
-    return lines + [f"({len(features)} öznitelik; model {len(features)} sütunun hepsini kullanır)"]
+    return lines + [f"({len(features)} features; the model uses all {len(features)} columns)"]
 
 
 def _text_panel(ax, title: str, lines: list[str], size: int = 8, width: int | None = None) -> None:
-    """Başlıklı, eşit aralıklı metin paneli; ``width`` verilirse uzun satırlar kaydırılır."""
+    """Monospaced text panel with a title; long lines are wrapped if ``width`` is given."""
     if width:
         lines = [part for line in lines for part in textwrap.wrap(line, width, subsequent_indent="  ")]
     ax.axis("off")
@@ -244,13 +244,13 @@ def _text_panel(ax, title: str, lines: list[str], size: int = 8, width: int | No
 
 
 def plot_demo(result: dict, path: Path, title: str = "") -> None:
-    """Tek sayfalık demo figürü: 4 satır ara adım + karar satırı."""
+    """One-page demo figure: 4 rows of intermediate steps + a decision row."""
     steps = step_images(result)
     prediction = result["prediction"]
     fig = plt.figure(figsize=(19, 15))
     grid = GridSpec(5, 6, figure=fig, height_ratios=[1, 1, 1, 1, 0.9], hspace=0.35, wspace=0.15)
     rows = [steps[0:5], steps[5:11], steps[11:16], steps[16:19]]
-    row_axes = []                                  # satır etiketlerini hizalamak için
+    row_axes = []                                  # to align the row labels
     for r, row in enumerate(rows):
         for c, (_, image, name) in enumerate(row):
             ax = fig.add_subplot(grid[r, c])
@@ -261,7 +261,7 @@ def plot_demo(result: dict, path: Path, title: str = "") -> None:
             if c == 0:
                 row_axes.append(ax)
 
-    # 4. satır: ton histogramı ve öznitelik özeti
+    # Row 4: hue histogram and feature summary
     ax = fig.add_subplot(grid[3, 3])
     hue = result["hsv"][..., 0][result["mask"]]
     if hue.size:
@@ -269,26 +269,26 @@ def plot_demo(result: dict, path: Path, title: str = "") -> None:
         mean = prediction["features"].get("hsv_h_mean")
         if mean is not None:
             ax.axvline(mean, color=TEXT, linewidth=1.5, linestyle="--")
-            ax.text(mean, ax.get_ylim()[1] * 0.92, f" ortalama {mean:.1f}", fontsize=7, color=TEXT)
-    ax.set_title("4d maske içi ton histogramı", fontsize=8, color=TEXT)
+            ax.text(mean, ax.get_ylim()[1] * 0.92, f" mean {mean:.1f}", fontsize=7, color=TEXT)
+    ax.set_title("4d hue histogram inside the mask", fontsize=8, color=TEXT)
     ax.set_xlabel("H (0–179)", fontsize=7)
     ax.tick_params(labelsize=7)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
-    _text_panel(fig.add_subplot(grid[3, 4:]), "4e öznitelikler (maske içi)", _feature_lines(result))
+    _text_panel(fig.add_subplot(grid[3, 4:]), "4e features (inside the mask)", _feature_lines(result))
 
-    # 5. satır: kural tabanlı karar yolu, olasılıklar, sonuç
+    # Row 5: rule-based decision path, probabilities, result
     lines = []
     for step in result["baseline"]:
-        value = "" if step["value"] is None else f"  değer {step['value']:.3f}"
+        value = "" if step["value"] is None else f"  value {step['value']:.3f}"
         lines.append(f"{'✔' if step['hit'] else '✘'} {step['rule']}{value}")
     if not lines:
-        lines = ["(features.csv yok ya da muz bulunamadı)"]
+        lines = ["(no features.csv or no banana found)"]
     else:
-        lines.append(f"karar: {result['baseline'][-1]['label']}")
+        lines.append(f"decision: {result['baseline'][-1]['label']}")
     decision_ax = fig.add_subplot(grid[4, 0:2])
     row_axes.append(decision_ax)
-    _text_panel(decision_ax, "5a kural tabanlı temel model (eşikler train'den)", lines)
+    _text_panel(decision_ax, "5a rule-based baseline (thresholds from train)", lines)
 
     ax = fig.add_subplot(grid[4, 2:4])
     classes = list(config.CLASSES)
@@ -298,24 +298,24 @@ def plot_demo(result: dict, path: Path, title: str = "") -> None:
     for i, v in enumerate(values[::-1]):
         ax.text(v + 0.01, i, f"{v:.2f}", va="center", fontsize=7, color=TEXT)
     ax.set_xlim(0, 1.1)
-    ax.set_title("5b ana model (bütün öznitelikler, RF): olasılıklar", fontsize=8, color=TEXT)
+    ax.set_title("5b main model (all features, RF): probabilities", fontsize=8, color=TEXT)
     ax.tick_params(labelsize=8)
     for spine in ("top", "right"):
         ax.spines[spine].set_visible(False)
 
     if prediction["label"] is None:
-        headline = ["tahmin yapılamadı"]
+        headline = ["no prediction made"]
     else:
         confidence = prediction["confidence"]
-        headline = [f"TAHMİN: {prediction['label']}"
-                    + (f"  (güven {confidence:.2f})" if confidence is not None else "")]
+        headline = [f"PREDICTION: {prediction['label']}"
+                    + (f"  (confidence {confidence:.2f})" if confidence is not None else "")]
     if result["baseline"]:
-        headline.append(f"temel model: {result['baseline'][-1]['label']}")
-    headline += [f"uyarı: {w}" for w in prediction["warnings"]] or ["uyarı yok"]
-    _text_panel(fig.add_subplot(grid[4, 4:]), "5c sonuç", headline, size=10, width=42)
+        headline.append(f"baseline: {result['baseline'][-1]['label']}")
+    headline += [f"warning: {w}" for w in prediction["warnings"]] or ["no warnings"]
+    _text_panel(fig.add_subplot(grid[4, 4:]), "5c result", headline, size=10, width=42)
 
-    names = ["1 ön işleme", "2 HSV ve eşikler", "3 maske", "4 öznitelikler", "5 karar"]
-    for ax, name in zip(row_axes, names):          # her satırın ilk panelinin dikey ortasına
+    names = ["1 preprocessing", "2 HSV and thresholds", "3 mask", "4 features", "5 decision"]
+    for ax, name in zip(row_axes, names):          # at the vertical centre of each row's first panel
         box = ax.get_position()
         fig.text(box.x0 - 0.02, box.y0 + box.height / 2, name, rotation=90, fontsize=11,
                  color=TEXT, va="center", ha="right")
@@ -326,7 +326,7 @@ def plot_demo(result: dict, path: Path, title: str = "") -> None:
 
 
 def demo_summary(result: dict, image_path: Path) -> dict:
-    """JSON'a yazılabilir özet: tahmin, temel modelin karar yolu ve ara adım ölçüleri."""
+    """A summary that can be written to JSON: prediction, baseline decision path and step measures."""
     out = summary(result["prediction"], image_path)
     out["baseline_path"] = [{k: v for k, v in step.items()} for step in result["baseline"]]
     out["baseline_label"] = result["baseline"][-1]["label"] if result["baseline"] else None
@@ -335,16 +335,16 @@ def demo_summary(result: dict, image_path: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Komut satırı: demo figürü; isteğe bağlı adım görüntüleri ve JSON."""
+    """Command line: demo figure; optional step images and JSON."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--image", type=Path, required=True)
-    parser.add_argument("--out", type=Path, default=DEMO_DIR, help="çıktı klasörü")
+    parser.add_argument("--out", type=Path, default=DEMO_DIR, help="output folder")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV,
-                        help="temel modelin eşikleri için (yalnız train satırları)")
-    parser.add_argument("--steps", action="store_true", help="her adımı ayrı PNG olarak da yaz")
-    parser.add_argument("--json", action="store_true", help="özeti JSON dosyasına yaz")
-    parser.add_argument("--all-components", action="store_true", help="salkım modu")
+                        help="for the baseline thresholds (train rows only)")
+    parser.add_argument("--steps", action="store_true", help="also write each step as a separate PNG")
+    parser.add_argument("--json", action="store_true", help="write the summary to a JSON file")
+    parser.add_argument("--all-components", action="store_true", help="cluster mode")
     args = parser.parse_args(argv)
 
     image = read_image(args.image)
@@ -352,23 +352,23 @@ def main(argv: list[str] | None = None) -> None:
                         args.all_components)
     stem = args.image.stem
     figure = args.out / f"{stem}_demo.png"
-    plot_demo(result, figure, title=f"{args.image.name} — klasik görüntü işleme zinciri ve karar")
-    print(f"Demo figürü: {figure}")
+    plot_demo(result, figure, title=f"{args.image.name} — classical image processing chain and decision")
+    print(f"Demo figure: {figure}")
     if args.steps:
         folder = args.out / f"{stem}_steps"
         for name, img, _ in step_images(result):
             write_image(folder / f"{name}.png", img)
-        print(f"Adım görüntüleri: {folder}/")
+        print(f"Step images: {folder}/")
     info = demo_summary(result, args.image)
     if args.json:
         path = args.out / f"{stem}_demo.json"
         path.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"Özet: {path}")
-    label = info["label"] or "tahmin yapılamadı"
-    confidence = f" (güven {info['confidence']:.2f})" if info["confidence"] is not None else ""
-    print(f"{args.image.name}: {label}{confidence}; temel model: {info['baseline_label']}")
+        print(f"Summary: {path}")
+    label = info["label"] or "no prediction made"
+    confidence = f" (confidence {info['confidence']:.2f})" if info["confidence"] is not None else ""
+    print(f"{args.image.name}: {label}{confidence}; baseline: {info['baseline_label']}")
     for warning in info["warnings"]:
-        print(f"  uyarı: {warning}")
+        print(f"  warning: {warning}")
 
 
 if __name__ == "__main__":

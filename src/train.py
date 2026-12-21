@@ -1,18 +1,18 @@
-"""AŞAMA 4 — Sınıflandırma: ML modellerini eğitir ve kural tabanlı baseline ile karşılaştırır.
+"""STAGE 4 — Classification: trains the ML models and compares them with the rule-based baseline.
 
-``features.csv``'nin yalnız **train** satırları kullanılır. ``--feature-set`` ile öznitelik grubu
-seçilir: ``rgb``, ``hsv``, ``lab``, ``fixed`` (leke, renk oranı, doku, şekil) veya bunların
-``+`` ile birleşimi (ör. ``hsv+lab``, ``rgb+fixed``); ``all`` bütün öznitelikler.
+Only the **training** rows of ``features.csv`` are used. ``--feature-set`` selects the feature
+group: ``rgb``, ``hsv``, ``lab``, ``fixed`` (spots, colour ratios, texture, shape) or a ``+``
+combination of these (e.g. ``hsv+lab``, ``rgb+fixed``); ``all`` means every feature.
 
-Her model ``StandardScaler`` + sınıflandırıcıdan oluşan bir ``Pipeline``'dır (ölçekleyici her
-CV katında yalnız o katın eğitim kısmında öğrenilir). Hiperparametreler train içinde çekim
-gruplarına göre 3-kat CV'de (``io_utils.group_kfold``, baseline ile aynı katlar) seçilir; seçim
-ölçütü birleşik out-of-fold F1-macro (``cross_val``). En iyi ayar bütün train ile yeniden
-eğitilir ve kaydedilir.
+Each model is a ``Pipeline`` of ``StandardScaler`` + classifier (the scaler is learned in each CV
+fold from that fold's training part only). Hyperparameters are chosen inside the training set
+with 3-fold CV by shooting groups (``io_utils.group_kfold``, the same folds as the baseline);
+the selection metric is the pooled out-of-fold macro-F1 (``cross_val``). The best setting is
+trained again on the whole training set and saved.
 
-Test seti burada kullanılmaz; bütün yöntemler en sonda ``evaluate.py`` ile bir kez test edilir.
+The test set is not used here; all methods are tested once at the end with ``evaluate.py``.
 
-Kullanım::
+Usage::
 
     python -m src.train --features data/features/features.csv --feature-set all --out models/
 """
@@ -39,10 +39,10 @@ from src.cross_val import SearchResult, search
 
 
 def feature_columns(columns: list[str], feature_set: str) -> list[str]:
-    """``feature_set``'e giren öznitelik sütunları (tablodaki sırayla).
+    """Feature columns that belong to ``feature_set`` (in table order).
 
-    ``all`` meta olmayan bütün sütunlardır. Aksi hâlde ``+`` ile ayrılmış parçaların her biri
-    ``config.FEATURE_PREFIXES`` anahtarı olmalıdır (``rgb``, ``hsv``, ``lab``, ``fixed``).
+    ``all`` is every non-meta column. Otherwise each ``+``-separated part must be a key of
+    ``config.FEATURE_PREFIXES`` (``rgb``, ``hsv``, ``lab``, ``fixed``).
     """
     features = [c for c in columns if c not in config.META_COLUMNS]
     if feature_set == "all":
@@ -50,23 +50,23 @@ def feature_columns(columns: list[str], feature_set: str) -> list[str]:
     prefixes: list[str] = []
     for part in feature_set.split("+"):
         if part not in config.FEATURE_PREFIXES or "+" in part:
-            raise ValueError(f"Bilinmeyen öznitelik seti: {part!r} "
-                             f"(seçenekler: all, {', '.join(k for k in config.FEATURE_PREFIXES if '+' not in k)})")
+            raise ValueError(f"Unknown feature set: {part!r} "
+                             f"(options: all, {', '.join(k for k in config.FEATURE_PREFIXES if '+' not in k)})")
         prefixes.extend(config.FEATURE_PREFIXES[part])
     selected = [c for c in features if c.startswith(tuple(prefixes))]
     if not selected:
-        raise ValueError(f"{feature_set!r} için tabloda sütun yok")
+        raise ValueError(f"No columns in the table for {feature_set!r}")
     return selected
 
 
 def make_models() -> dict[str, Pipeline]:
-    """Karşılaştırılan modeller: her biri ölçekleme + sınıflandırıcı.
+    """The compared models: each is scaling + classifier.
 
-    - SVM (RBF): sınıflar arası sınırı esnek, yüksek boyutta iyi çalışır.
-    - kNN: mesafeye dayalı, ölçeklemeye en duyarlı model; basit bir referans.
-    - Random Forest: ölçekten bağımsız, doğrusal olmayan etkileşimleri yakalar, öznitelik
-      önemi verir (ablation adımında kullanılacak).
-    - Logistic Regression: doğrusal, yorumlanabilir referans.
+    - SVM (RBF): flexible boundary between classes, works well in high dimensions.
+    - kNN: distance-based, the model most sensitive to scaling; a simple reference.
+    - Random Forest: scale-independent, captures non-linear interactions, gives feature
+      importance (used in the ablation step).
+    - Logistic Regression: linear, interpretable reference.
     """
     def pipe(clf) -> Pipeline:
         return Pipeline([("scale", StandardScaler()), ("clf", clf)])
@@ -81,7 +81,7 @@ def make_models() -> dict[str, Pipeline]:
 
 
 def load_train(features_csv: Path) -> pd.DataFrame:
-    """``features.csv``'nin yalnız train satırları (sıra korunur → CV katları sabit)."""
+    """Only the training rows of ``features.csv`` (order kept → CV folds fixed)."""
     table = pd.read_csv(features_csv)
     return table[table["split"] == "train"].reset_index(drop=True)
 
@@ -90,22 +90,22 @@ SCORE_COLUMNS: tuple[str, ...] = ("cv_accuracy", "cv_f1_macro", "cv_f1_macro_fol
 
 
 def summary_row(name: str, result: SearchResult) -> dict:
-    """En iyi ayarın birleşik CV skorları ve parametreleri."""
+    """Pooled CV scores and parameters of the best setting."""
     return {"model": name, **result.scores,
             "params": str({k.removeprefix("clf__"): v for k, v in result.params.items()})}
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Modelleri arar, baseline ile karşılaştırır; tabloyu ve en iyi modeli kaydeder."""
+    """Search the models, compare them with the baseline; save the table and the best model."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
     parser.add_argument("--feature-set", default="all")
-    parser.add_argument("--out", type=Path, default=config.MODELS_DIR, help="model klasörü")
+    parser.add_argument("--out", type=Path, default=config.MODELS_DIR, help="model folder")
     parser.add_argument("--metrics", type=Path, default=config.METRICS_DIR)
     parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"],
-                        help="CV grupları: group_id (S1, ana) veya group_s2 (S2, duyarlılık)")
+                        help="CV groups: group_id (S1, main) or group_s2 (S2, sensitivity)")
     parser.add_argument("--models", default=",".join(config.MODEL_PARAM_GRIDS),
-                        help="virgülle ayrılmış model adları")
+                        help="comma-separated model names")
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
@@ -114,21 +114,21 @@ def main(argv: list[str] | None = None) -> None:
     tag = args.feature_set + ("" if args.groups == "group_id" else "_s2")
     models = make_models()
     names = args.models.split(",")
-    print(f"Train {len(train)} görüntü, öznitelik seti {args.feature_set!r}: {len(columns)} sütun, "
-          f"{config.CV_FOLDS} katlı gruplu CV ({args.groups})")
+    print(f"Training {len(train)} images, feature set {args.feature_set!r}: {len(columns)} columns, "
+          f"{config.CV_FOLDS}-fold grouped CV ({args.groups})")
 
     rows, fitted = [], {}
     baseline_features = {feature for _, feature in config.BASELINE_RULES}
-    # Baseline kendi 3 özniteliğini kullanır; karşılaştırma tablosuna yalnız "all" setinde girer.
+    # The baseline uses its own 3 features; it enters the comparison table only for the "all" set.
     if args.feature_set == "all" and baseline_features <= set(train.columns):
         _, _, baseline_scores = baseline_cv(train, group_column=args.groups)
-        rows.append({"model": "baseline", **baseline_scores, "params": "kural listesi, 3 eşik"})
+        rows.append({"model": "baseline", **baseline_scores, "params": "rule list, 3 thresholds"})
     for name in names:
         start = time.perf_counter()
         fitted[name] = search(models[name], config.MODEL_PARAM_GRIDS[name], X, y, groups)
         rows.append(summary_row(name, fitted[name]))
-        print(f"  {name:7s} F1-macro {rows[-1]['cv_f1_macro']:.3f} (kat std "
-              f"{rows[-1]['cv_f1_macro_fold_std']:.3f})  ({time.perf_counter() - start:.0f} sn) "
+        print(f"  {name:7s} F1-macro {rows[-1]['cv_f1_macro']:.3f} (fold std "
+              f"{rows[-1]['cv_f1_macro_fold_std']:.3f})  ({time.perf_counter() - start:.0f} s) "
               f"{rows[-1]['params']}")
 
     table = pd.DataFrame(rows).assign(feature_set=args.feature_set, groups=args.groups, n_features=len(columns))
@@ -147,8 +147,8 @@ def main(argv: list[str] | None = None) -> None:
     joblib.dump(joblib.load(model_dir / f"{best}.joblib"), model_dir / "best_model.joblib")
 
     print(table[["model", *SCORE_COLUMNS]].round(3).to_string(index=False))
-    print(f"En iyi model (CV {config.CV_REFIT}): {best} → {model_dir / 'best_model.joblib'}")
-    print(f"Yazıldı: {out_csv}")
+    print(f"Best model (CV {config.CV_REFIT}): {best} → {model_dir / 'best_model.joblib'}")
+    print(f"Written: {out_csv}")
 
 
 if __name__ == "__main__":

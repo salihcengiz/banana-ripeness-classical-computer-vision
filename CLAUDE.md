@@ -19,7 +19,7 @@ Muz görüntülerinden **olgunluk seviyesini** sınıflandıran bir sistem.
 
 ### 1.1 Veri Seti: Banana Ripeness Detection Dataset
 
-**Kaynak:** BananaImageBD, sürüm 2 (Ferdaus vd., Mendeley Data, 2024), DOI [10.17632/ptfscwtnyz.2](https://doi.org/10.17632/ptfscwtnyz.2), lisans CC BY 4.0 (atıf zorunlu). Makale: *Data in Brief* 58, 111239, DOI [10.1016/j.dib.2024.111239](https://doi.org/10.1016/j.dib.2024.111239). Yalnızca olgunluk bölümünün orijinal (artırılmamış) görüntüleri kullanılır.
+**Kaynak:** BananaImageBD, sürüm 2 (Ferdaus vd., Mendeley Data, 2024), DOI [10.17632/ptfscwtnyz.2](https://doi.org/10.17632/ptfscwtnyz.2), lisans CC BY 4.0 (atıf zorunlu). Makale: *Data in Brief* 58 (2025; çevrimiçi 19.12.2024), 111239, DOI [10.1016/j.dib.2024.111239](https://doi.org/10.1016/j.dib.2024.111239). Yalnızca olgunluk bölümünün orijinal (artırılmamış) görüntüleri kullanılır.
 
 | Klasör (`data/raw/`) | Proje sınıfı | Görüntü | Kullanılan |
 |---|---|---|---|
@@ -370,6 +370,7 @@ pytest tests/
 ## 6. Kodlama Kuralları
 
 - Python 3.10+, her fonksiyonda type hint ve kısa docstring (docstring'de **hangi yöntemin neden** kullanıldığı yazsın — rapor yazarken işe yarar).
+- **Kod dili İngilizce** (`src/`, `tests/`): yorumlar, docstring'ler, terminal çıktıları, hata/uyarı mesajları ve figür yazıları (history [69]). İstisna: CSV'ye yazılan eski tanımlayıcı değerler (`ekle`/`çıkar`, `mevcut`/`normalize`, `değişmiş`/`orijinal`, `"… + sabit"`) — kodda sabit olarak tanımlıdır, ekranda İngilizce gösterilir. Notebook'lar Türkçe.
 - Tüm sabit sayılar (eşikler, kernel boyutları, bin sayıları) `config.py` içinde; kod içine gömme.
 - OpenCV görüntüleri BGR okur — dönüşümlerde buna dikkat et; içeride tutarlı olarak **BGR** kullan, sadece matplotlib ile gösterirken RGB'ye çevir.
 - OpenCV'de Hue 0–179 aralığındadır (0–360 değil); eşikleri buna göre yaz.
@@ -401,7 +402,7 @@ Raporda **metodoloji ayrıntılı** anlatılmalı. Her adım için: *ne yapıld�
    - 4.6 **Tartışma** — hangi uzay neden daha iyi/kötü; renk–parlaklık ayrımının rolü; bulguların renk uzayı teorisiyle tutarlılığı; train CV ile test arasındaki fark.
 5. **Hata Analizi** — Yanlış sınıflanan örnekler ve nedenleri (ışık, gölge, `semi_ripe`–`ripe` sınır belirsizliği).
 6. **Sonuç ve Gelecek Çalışmalar.**
-7. **Kaynaklar** — veri seti ve makalesi (Ferdaus vd., 2024), Otsu (1979), Haralick (1973) GLCM, Ojala (2002) LBP, Zuiderveld (1994) CLAHE vb.
+7. **Kaynaklar** — veri seti (Ferdaus vd., Mendeley Data, 2024) ve makalesi (Ferdaus vd., *Data in Brief*, 2025), Otsu (1979), Haralick (1973) GLCM, Ojala (2002) LBP, Zuiderveld (1994) CLAHE vb.
 
 > **Claude için talimat:** Yeni bir aşama veya parametre eklediğinde, raporun ilgili metodoloji bölümüne girecek 2–4 cümlelik gerekçeyi de öner ve gerekiyorsa `visualize.py` ile ilgili figürü üret.
 

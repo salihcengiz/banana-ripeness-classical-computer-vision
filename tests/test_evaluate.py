@@ -1,7 +1,7 @@
-"""evaluate.py testleri — yalnız sentetik veriyle (gerçek test seti burada hiç kullanılmaz).
+"""evaluate.py tests — synthetic data only (the real test set is never used here).
 
-Ölçüler (McNemar, Holm, mavi zemin hariç skor), donma kontrolü, yalnız train ile seçim, üzerine
-yazma koruması ve uçtan uca çıktılar.
+Measures (McNemar, Holm, score without blue background), freeze check, train-only selection,
+overwrite protection and end-to-end outputs.
 """
 
 import json
@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from src import config
+from src.ablation import VARIANT_CURRENT, VARIANT_NORMALIZED
 from src.compare_color_spaces import compare_feature_sets
 from src.evaluate import RESULT_FILE, check_frozen, evaluate, holm, main, mcnemar_exact, scores
 from src.extract_features import brightness_csv
@@ -24,7 +25,7 @@ BLUE = sorted(config.BLUE_BACKGROUND_FILES)
 
 
 def _table(seed: int = 0, noise: float = 0.3) -> pd.DataFrame:
-    """Sınıf başına 24 train + 8 test satırı; test'teki iki unripe satırı mavi zeminli adlarla."""
+    """24 train + 8 test rows per class; two unripe test rows carry blue-background file names."""
     rng = np.random.default_rng(seed)
     rows = []
     for k, label in enumerate(config.CLASSES):
@@ -41,7 +42,7 @@ def _table(seed: int = 0, noise: float = 0.3) -> pd.DataFrame:
 
 @pytest.fixture
 def small(monkeypatch: pytest.MonkeyPatch) -> dict:
-    """Küçük ızgara, beş deney; donma listesi bu sentetik verinin train CV seçimine ayarlanır."""
+    """Small grid, five experiments; the frozen list is set to this synthetic data's train CV choice."""
     monkeypatch.setattr(config, "MODEL_PARAM_GRIDS", {"logreg": {"clf__alpha": [1.0]},
                                                       "rf": {"clf__max_depth": [3]}})
     monkeypatch.setattr(config, "RF_N_ESTIMATORS", 20)
@@ -60,17 +61,17 @@ def small(monkeypatch: pytest.MonkeyPatch) -> dict:
     return models
 
 
-# --- ölçüler ---
+# --- measures ---
 
 def test_mcnemar_exact_known_values() -> None:
     y = np.array(["a"] * 10)
     a = y.copy()
-    b = np.array(["a"] * 4 + ["x"] * 6)                     # B 6 örnekte yanlış, A hepsinde doğru
+    b = np.array(["a"] * 4 + ["x"] * 6)                     # B wrong on 6 samples, A right on all
     result = mcnemar_exact(y, a, b)
     assert (result["b_only_a_right"], result["c_only_b_right"]) == (6, 0)
     assert result["p_value"] == pytest.approx(2 * 0.5 ** 6)
-    assert mcnemar_exact(y, b, a)["p_value"] == pytest.approx(result["p_value"])   # simetrik
-    assert mcnemar_exact(y, a, a)["p_value"] == 1.0                                # ayrışma yok
+    assert mcnemar_exact(y, b, a)["p_value"] == pytest.approx(result["p_value"])   # symmetric
+    assert mcnemar_exact(y, a, a)["p_value"] == 1.0                                # no disagreement
 
 
 def test_holm_adjustment() -> None:
@@ -81,14 +82,14 @@ def test_holm_adjustment() -> None:
 
 def test_scores_exclude_blue_background() -> None:
     y = np.array(["unripe", "unripe", "ripe", "ripe"])
-    prediction = np.array(["ripe", "unripe", "ripe", "ripe"])   # tek hata mavi zeminli karede
+    prediction = np.array(["ripe", "unripe", "ripe", "ripe"])   # the only error is on the blue-background frame
     blue = np.array([True, False, False, False])
     result = scores(y, prediction, blue)
     assert result["test_accuracy"] == pytest.approx(0.75)
     assert result["test_accuracy_noblue"] == pytest.approx(1.0)
 
 
-# --- donma kontrolü ---
+# --- freeze check ---
 
 def test_check_frozen_accepts_matching_and_rejects_changed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "TEST_BEST_MODELS", {"E1": "rf", "E3": "knn"})
@@ -96,19 +97,19 @@ def test_check_frozen_accepts_matching_and_rejects_changed(monkeypatch: pytest.M
     table = pd.DataFrame({"experiment": ["baseline", "E1", "E1", "E3", "E3"],
                           "model": ["baseline", "rf", "knn", "rf", "knn"],
                           "cv_f1_macro": [0.99, 0.8, 0.7, 0.85, 0.9]})
-    check_frozen(table)                                   # baseline en yüksek olsa da sayılmaz
+    check_frozen(table)                                   # baseline does not count even if highest
     changed = table.assign(cv_f1_macro=[0.99, 0.7, 0.8, 0.85, 0.9])
-    with pytest.raises(RuntimeError, match="dondurulmuş"):
-        check_frozen(changed)                             # E1'in en iyisi knn oldu
+    with pytest.raises(RuntimeError, match="frozen"):
+        check_frozen(changed)                             # the best of E1 became knn
     monkeypatch.setattr(config, "TEST_MAIN_MODEL", ("E1", "rf"))
-    with pytest.raises(RuntimeError, match="En yüksek"):
+    with pytest.raises(RuntimeError, match="Highest"):
         check_frozen(table)
-    with pytest.raises(RuntimeError, match="dondurulmuş"):
-        check_frozen(table[table["experiment"] != "E3"])  # deney eksik
+    with pytest.raises(RuntimeError, match="frozen"):
+        check_frozen(table[table["experiment"] != "E3"])  # experiment missing
 
 
 def test_real_frozen_plan_is_consistent() -> None:
-    # Gerçek config: donma listesi deney adlarıyla ve McNemar / aydınlatma listeleriyle uyumlu
+    # Real config: the frozen list matches the experiment names and the McNemar / lighting lists
     assert set(config.TEST_BEST_MODELS) == set(config.COLOR_SPACE_EXPERIMENTS)
     assert set(config.TEST_BEST_MODELS.values()) <= set(config.MODEL_PARAM_GRIDS)
     assert config.TEST_BEST_MODELS[config.TEST_MAIN_MODEL[0]] == config.TEST_MAIN_MODEL[1]
@@ -118,7 +119,7 @@ def test_real_frozen_plan_is_consistent() -> None:
     assert set(config.TEST_EXPOSURE_EXPERIMENTS) <= set(config.COLOR_SPACE_EXPERIMENTS)
 
 
-# --- değerlendirme ---
+# --- evaluation ---
 
 def _shifted(table: pd.DataFrame, delta: float) -> dict[float, pd.DataFrame]:
     return {k: table.assign(lab_a_mean=table["lab_a_mean"] + delta * (1 - k))
@@ -130,19 +131,19 @@ def test_selection_uses_only_train(small: dict) -> None:
     shuffled = table.copy()
     test_rows = shuffled["split"] == "test"
     shuffled.loc[test_rows, "label"] = shuffled.loc[test_rows, "label"].sample(
-        frac=1, random_state=1).to_numpy()                # test etiketleri karıştırıldı
+        frac=1, random_state=1).to_numpy()                # test labels shuffled
     a = evaluate(table, small, {}, None, {})
     b = evaluate(shuffled, small, {}, None, {})
     assert a["cv"]["cv_f1_macro"].tolist() == b["cv"]["cv_f1_macro"].tolist()
     assert a["cv"]["params"].tolist() == b["cv"]["params"].tolist()
-    assert (a["detail"]["main"] == b["detail"]["main"]).all()      # tahminler etiketten bağımsız
+    assert (a["detail"]["main"] == b["detail"]["main"]).all()      # predictions do not depend on labels
 
 
 def test_evaluate_tables(small: dict) -> None:
     table = _table()
     result = evaluate(table, small, _shifted(table, 3.0), table.copy(), _shifted(table, 0.0))
     score = result["scores"]
-    assert len(score) == len(EXPERIMENTS) * 2 + 1                  # deney × model + baseline
+    assert len(score) == len(EXPERIMENTS) * 2 + 1                  # experiment × model + baseline
     assert score["main"].sum() == 1 and score.loc[score["main"], "selected"].all()
     assert (score.groupby("experiment")["selected"].sum() == 1).all()
     assert len(result["detail"]) == (table["split"] == "test").sum()
@@ -151,25 +152,25 @@ def test_evaluate_tables(small: dict) -> None:
     assert len(mc) == len(config.TEST_MCNEMAR_PAIRS)
     assert (mc["p_holm"] >= mc["p_value"] - 1e-12).all()
     robust = result["robustness"]
-    assert set(robust["variant"]) == {"mevcut", "normalize"}
+    assert set(robust["variant"]) == {VARIANT_CURRENT, VARIANT_NORMALIZED}
     assert set(robust["factor"]) == {1.0, *config.BRIGHTNESS_FACTORS}
-    original = robust[(robust["variant"] == "mevcut") & (robust["factor"] == 1.0)]
-    for row in original.itertuples():                              # k = 1 satırları = test skoru
+    original = robust[(robust["variant"] == VARIANT_CURRENT) & (robust["factor"] == 1.0)]
+    for row in original.itertuples():                              # rows with k = 1 = test score
         expected = score[(score["experiment"] == row.experiment) & (score["model"] == row.model)]
         assert row.test_f1_macro == pytest.approx(expected["test_f1_macro"].iloc[0])
-    # Değişmemiş normalize tablolarla bütün k'lar aynı skoru vermeli
-    norm = robust[robust["variant"] == "normalize"].groupby(["experiment", "model"])["test_f1_macro"]
+    # With unchanged normalized tables every k must give the same score
+    norm = robust[robust["variant"] == VARIANT_NORMALIZED].groupby(["experiment", "model"])["test_f1_macro"]
     assert (norm.nunique() == 1).all()
 
 
 def test_misaligned_shifted_table_is_rejected(small: dict) -> None:
     table = _table()
     bad = {0.6: table.assign(label=table["label"].sample(frac=1, random_state=0).to_numpy())}
-    with pytest.raises(ValueError, match="uyuşmuyor"):
+    with pytest.raises(ValueError, match="do not match"):
         evaluate(table, small, bad, None, {})
 
 
-# --- uçtan uca ---
+# --- end to end ---
 
 def _write_inputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     monkeypatch.setattr(config, "FEATURES_DIR", tmp_path)
@@ -188,7 +189,7 @@ def test_main_writes_outputs_and_refuses_second_run(small: dict, tmp_path: Path,
     features, expnorm = _write_inputs(tmp_path, monkeypatch)
     out = tmp_path / "test"
     argv = ["--features", str(features), "--features-expnorm", str(expnorm), "--out", str(out),
-            "--raw", str(tmp_path / "raw"), "--main-model", str(tmp_path / "yok.joblib")]
+            "--raw", str(tmp_path / "raw"), "--main-model", str(tmp_path / "missing.joblib")]
     monkeypatch.setattr("src.evaluate.make_models", lambda: small)
     main(argv)
     for name in (RESULT_FILE, "mcnemar.csv", "test_robustness.csv", "test_predictions.csv",
@@ -202,8 +203,8 @@ def test_main_writes_outputs_and_refuses_second_run(small: dict, tmp_path: Path,
     assert info["n_test"] == 32 and info["n_test_blue"] == 2
     assert "scikit-learn" in info["packages"] and "evaluate.py" in info["code_md5"]
     assert len(info["features_md5"]) == 32
-    # İkinci çalıştırma: --force olmadan reddedilir, sonuç dosyası değişmez
+    # Second run: refused without --force, the result file does not change
     before = (out / RESULT_FILE).read_bytes()
-    with pytest.raises(SystemExit, match="zaten var"):
+    with pytest.raises(SystemExit, match="already exists"):
         main(argv)
     assert (out / RESULT_FILE).read_bytes() == before

@@ -1,24 +1,24 @@
-"""Kural tabanlı baseline: makine öğrenmesi olmadan, üç eşikle olgunluk sınıflandırması.
+"""Rule-based baseline: ripeness classification with three thresholds, without machine learning.
 
-Kurallar ``config.BASELINE_RULES`` sırasıyla denenir (karar listesi)::
+The rules are tried in the order of ``config.BASELINE_RULES`` (decision list)::
 
     spot_ratio  >= t1  → overripe
     ratio_green >= t2  → unripe
     hsv_h_mean  >= t3  → semi_ripe
-    aksi hâlde         → ripe
+    otherwise          → ripe
 
-Kuralların sırası, kullanılan öznitelikler ve yönleri fiziksel gerekçeyle sabittir; veriden
-yalnızca üç eşik seçilir. Amaç, ödevin zorunlu öznitelikleriyle (ortalama ton, yeşil oranı,
-kahverengi leke oranı) ML olmadan ne kadar başarı elde edildiğini göstermek ve ML
-modellerinin bunun ne kadar üstüne çıktığını ölçmektir.
+The order of the rules, the features used and their directions are fixed by physical
+reasoning; only the three thresholds are chosen from the data. The aim is to show how far the
+assignment's required features (mean hue, green ratio, brown spot ratio) get without ML, and to
+measure how much the ML models add on top.
 
-Eşikler yalnız train görüntülerinden seçilir. Performans train içinde çekim gruplarına göre
-3 katlı (``StratifiedGroupKFold``, ``group_id``) çapraz doğrulamayla ölçülür: eşikler her katta
-yalnız o katın eğitim kısmından yeniden seçilir; skor birleşik out-of-fold skordur
-(``cross_val``). Test seti bu betikte kullanılmaz; bütün yöntemler en sonda birlikte, bir kez
-test edilir.
+Thresholds are chosen from the training images only. Performance is measured with 3-fold
+cross-validation by shooting groups inside the training set (``StratifiedGroupKFold``,
+``group_id``): the thresholds are chosen again in each fold from that fold's training part only;
+the score is the pooled out-of-fold score (``cross_val``). The test set is not used in this
+script; all methods are tested together once at the end.
 
-Kullanım::
+Usage::
 
     python -m src.baseline --features data/features/features.csv --out results/
 """
@@ -43,11 +43,12 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 
 def best_threshold(values: np.ndarray, positive: np.ndarray) -> float:
-    """``değer >= eşik`` kuralının dengeli doğruluğunu en büyük yapan eşik.
+    """Threshold that maximizes the balanced accuracy of the rule ``value >= threshold``.
 
-    Adaylar, sıralı farklı değerlerin ara noktalarıdır (ve iki uç). Dengeli doğruluk
-    (duyarlılık ile özgüllüğün ortalaması) kullanılır: kalan örneklerde sınıflar dengesiz
-    olduğundan düz doğruluk eşiği büyük sınıf lehine kaydırırdı. Eşitlikte en küçük eşik seçilir.
+    The candidates are the midpoints between the sorted distinct values (and the two ends).
+    Balanced accuracy (mean of sensitivity and specificity) is used: the remaining examples are
+    unbalanced, so plain accuracy would shift the threshold in favour of the large class. On a
+    tie the smallest threshold is chosen.
     """
     values = np.asarray(values, dtype=float)
     positive = np.asarray(positive, dtype=bool)
@@ -62,12 +63,12 @@ def best_threshold(values: np.ndarray, positive: np.ndarray) -> float:
 
 
 class RuleBasedClassifier(ClassifierMixin, BaseEstimator):
-    """Sıralı eşik kuralları (karar listesi); scikit-learn uyumlu.
+    """Ordered threshold rules (decision list); scikit-learn compatible.
 
-    ``fit`` her kuralın eşiğini sırayla seçer: bir kuralın eşiği, önceki kuralların
-    yakalamadığı örnekler üzerinde "bu sınıf / geri kalanlar" ayrımı için seçilir. Böylece
-    eşikler, tahmin sırasında kuralların gerçekten karşılaşacağı örneklere göre belirlenir.
-    ``X``, ``features.csv`` sütun adlarını taşıyan bir DataFrame olmalıdır.
+    ``fit`` chooses the threshold of each rule in turn: a rule's threshold is chosen for the
+    "this class / the rest" split on the examples the previous rules did not catch. The
+    thresholds are thus set on the examples the rules will actually meet at prediction time.
+    ``X`` must be a DataFrame with the ``features.csv`` column names.
     """
 
     def __init__(self, rules: tuple[tuple[str, str], ...] = config.BASELINE_RULES,
@@ -89,7 +90,7 @@ class RuleBasedClassifier(ClassifierMixin, BaseEstimator):
 
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         if not hasattr(self, "thresholds_"):
-            raise RuntimeError("Önce fit çağrılmalı")
+            raise RuntimeError("fit must be called first")
         prediction = np.full(len(X), self.default, dtype=object)
         undecided = np.ones(len(X), dtype=bool)
         for label, feature in self.rules:
@@ -100,7 +101,7 @@ class RuleBasedClassifier(ClassifierMixin, BaseEstimator):
 
 
 def load_train(features_csv: Path) -> pd.DataFrame:
-    """``features.csv``'nin yalnız train satırları."""
+    """Only the training rows of ``features.csv``."""
     table = pd.read_csv(features_csv)
     return table[table["split"] == "train"].reset_index(drop=True)
 
@@ -108,11 +109,11 @@ def load_train(features_csv: Path) -> pd.DataFrame:
 def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None,
                    group_column: str = "group_id"
                    ) -> tuple[pd.DataFrame, np.ndarray, dict[str, float]]:
-    """Train içinde çekim gruplarına göre ``CV_FOLDS`` katlı, stratified CV.
+    """Stratified ``CV_FOLDS``-fold CV by shooting groups inside the training set.
 
-    Döndürür: kat başına skorlar ve eşikler (eşiklerin katlar arası kararlılığı için), katların
-    birleşik out-of-fold tahminleri (her train örneği, eşikleri kendisini görmeden seçilmiş bir
-    modelle tahmin edilir) ve birleşik skorlar (``cross_val.pooled_scores``).
+    Returns: per-fold scores and thresholds (for the stability of the thresholds across folds),
+    the pooled out-of-fold predictions (every training example is predicted by a model whose
+    thresholds were chosen without it) and the pooled scores (``cross_val.pooled_scores``).
     """
     model = model or RuleBasedClassifier()
     y, groups = train["label"].to_numpy(), train[group_column].to_numpy()
@@ -132,7 +133,7 @@ def cross_validate(train: pd.DataFrame, model: RuleBasedClassifier | None = None
 
 
 def plot_confusion(matrix: np.ndarray, title: str, path: Path) -> None:
-    """Satır normalize (her gerçek sınıfın yüzdesi) karışıklık matrisi, sayılarla birlikte."""
+    """Row-normalized (percentage of each true class) confusion matrix, with counts."""
     norm = matrix / matrix.sum(axis=1, keepdims=True)
     fig, ax = plt.subplots(figsize=(5.2, 4.4))
     ax.imshow(norm, cmap="Blues", vmin=0, vmax=1)
@@ -153,13 +154,14 @@ def plot_confusion(matrix: np.ndarray, title: str, path: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """CV skorları, out-of-fold karışıklık matrisi ve tüm train'de seçilen eşikleri yazar."""
+    """Write the CV scores, the out-of-fold confusion matrix and the thresholds chosen on the
+    whole training set."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
     parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"],
-                        help="CV grupları: group_id (S1, ana) veya group_s2 (S2, duyarlılık)")
+                        help="CV groups: group_id (S1, main) or group_s2 (S2, sensitivity)")
     parser.add_argument("--out", type=Path, default=config.RESULTS_DIR,
-                        help="sonuç kök klasörü (metrics/ ve figures/ altına yazar)")
+                        help="results root folder (writes under metrics/ and figures/)")
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
@@ -176,23 +178,23 @@ def main(argv: list[str] | None = None) -> None:
     (metrics / f"baseline_rules{tag}.json").write_text(json.dumps(
         {"rules": [{"class": c, "feature": f, "threshold": final.thresholds_[f]}
                    for c, f in final.rules],
-         "default": final.default, "fit_on": f"train ({len(train)} görüntü)",
+         "default": final.default, "fit_on": f"train ({len(train)} images)",
          "cv": {"groups": args.groups, "folds": config.CV_FOLDS, **pooled}},
         indent=2, ensure_ascii=False))
-    plot_confusion(matrix, f"Kural tabanlı baseline — train {config.CV_FOLDS}-kat CV "
+    plot_confusion(matrix, f"Rule-based baseline — training {config.CV_FOLDS}-fold CV "
                            f"(out-of-fold, n={len(train)})", figures / f"baseline_confusion_cv{tag}.png")
 
-    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV ({args.groups}), "
-          f"birleşik out-of-fold:")
+    print(f"Training {len(train)} images, {config.CV_FOLDS}-fold grouped CV ({args.groups}), "
+          f"pooled out-of-fold:")
     print(f"  accuracy {pooled['cv_accuracy']:.3f}")
-    print(f"  F1-macro {pooled['cv_f1_macro']:.3f} (kat std {pooled['cv_f1_macro_fold_std']:.3f})")
-    print("Tüm train'de seçilen kurallar:")
+    print(f"  F1-macro {pooled['cv_f1_macro']:.3f} (fold std {pooled['cv_f1_macro_fold_std']:.3f})")
+    print("Rules chosen on the whole training set:")
     for c, f in final.rules:
         print(f"  {f} >= {final.thresholds_[f]:.4g} → {c}")
-    print(f"  aksi hâlde → {final.default}")
-    print("Out-of-fold karışıklık matrisi (satır: gerçek, sütun: tahmin):")
+    print(f"  otherwise → {final.default}")
+    print("Out-of-fold confusion matrix (rows: true, columns: predicted):")
     print(pd.DataFrame(matrix, index=config.CLASSES, columns=config.CLASSES).to_string())
-    print(f"Yazıldı: {metrics}/baseline_*.csv|json, {figures}/baseline_confusion_cv.png")
+    print(f"Written: {metrics}/baseline_*.csv|json, {figures}/baseline_confusion_cv.png")
 
 
 if __name__ == "__main__":

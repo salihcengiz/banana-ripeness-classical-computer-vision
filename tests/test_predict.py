@@ -1,4 +1,4 @@
-"""predict.py testleri: sentetik sahnelerle eğitilmiş küçük bir modelle uçtan uca tahmin."""
+"""predict.py tests: end-to-end prediction with a small model trained on synthetic scenes."""
 
 import json
 from pathlib import Path
@@ -30,7 +30,7 @@ def _scene(color: tuple[int, int, int], shift: int = 0, size: int = 96,
 
 @pytest.fixture(scope="module")
 def bundle() -> dict:
-    """Sınıf başına 6 sentetik sahneden öznitelik çıkarıp küçük bir Random Forest eğitir."""
+    """Extracts features from 6 synthetic scenes per class and trains a small Random Forest."""
     rows, labels = [], []
     for label, color in COLORS.items():
         for i in range(6):
@@ -55,15 +55,15 @@ def test_predicts_label_and_probabilities(bundle: dict) -> None:
 def test_no_banana_gives_no_prediction(bundle: dict) -> None:
     result = predict_image(np.full((96, 96, 3), PAPER, dtype=np.uint8), bundle)
     assert result["label"] is None and result["confidence"] is None
-    assert any("muz bulunamadı" in w for w in result["warnings"])
+    assert any("no banana found" in w for w in result["warnings"])
 
 
 def test_warnings_for_border_and_missing_white_background(bundle: dict) -> None:
-    edge = _scene(COLORS["ripe"], center=(10, 48))                       # kadrajdan taşıyor
-    assert any("kadraj" in w for w in predict_image(edge, bundle)["warnings"])
+    edge = _scene(COLORS["ripe"], center=(10, 48))                       # extends beyond the frame
+    assert any("frame" in w for w in predict_image(edge, bundle)["warnings"])
     blue = _scene(COLORS["ripe"])
-    blue[(blue == PAPER).all(axis=2)] = (230, 160, 120)                  # doygun mavi zemin
-    assert any("beyaz zemin" in w for w in predict_image(blue, bundle)["warnings"])
+    blue[(blue == PAPER).all(axis=2)] = (230, 160, 120)                  # saturated blue background
+    assert any("no white background" in w for w in predict_image(blue, bundle)["warnings"])
 
 
 def test_cluster_mode_warns_about_components(bundle: dict) -> None:
@@ -73,12 +73,12 @@ def test_cluster_mode_warns_about_components(bundle: dict) -> None:
     single = predict_image(image, bundle)
     both = predict_image(image, bundle, all_components=True)
     assert (both["mask"] > 0).sum() > (single["mask"] > 0).sum()
-    assert any("2 bileşen" in w for w in both["warnings"])
+    assert any("2 components" in w for w in both["warnings"])
 
 
 def test_load_model_checks_file_and_contents(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        load_model(tmp_path / "yok.joblib")
+        load_model(tmp_path / "missing.joblib")
     joblib.dump({"model": None}, tmp_path / "bad.joblib")
     with pytest.raises(ValueError, match="columns"):
         load_model(tmp_path / "bad.joblib")
@@ -87,9 +87,9 @@ def test_load_model_checks_file_and_contents(tmp_path: Path) -> None:
 def test_main_writes_figure_and_json(bundle: dict, tmp_path: Path,
                                      capsys: pytest.CaptureFixture) -> None:
     joblib.dump(bundle, tmp_path / "model.joblib")
-    image_path = tmp_path / "muz.png"
+    image_path = tmp_path / "banana.png"
     write_image(image_path, _scene(COLORS["overripe"]))
-    figure = tmp_path / "out" / "muz.png"
+    figure = tmp_path / "out" / "banana.png"
     main(["--image", str(image_path), "--model", str(tmp_path / "model.joblib"),
           "--out", str(figure), "--json"])
     printed = capsys.readouterr().out

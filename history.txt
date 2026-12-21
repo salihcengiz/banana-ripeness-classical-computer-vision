@@ -39,6 +39,7 @@ Hazır olanlar:
     report/figures/, raporda 17 şekil) ([58])
   - Renk uzayı sonuçlarının yorumu: notebooks/04_color_space_results.ipynb ([60])
   - Demo pipeline'ı: python -m src.demo --image <görüntü> ([62])
+  - Kod dili İngilizce: src/ ve tests/ yorumları, çıktıları, figürleri ([69])
 
 Henüz yazılmayanlar:
   - Yok
@@ -1460,3 +1461,34 @@ KAYITLAR
     4. Zemine göre parlaklık normalizasyonu deneyi ([50]) raporda hiç geçmiyor; sunumda
        sorulursa bir cümlelik iz faydalı olabilir.
     5. Katkılar ve Beyan boş (TODO).
+
+[69] 2026-12-21 - report.md ve CLAUDE.md: şekil payı ve makale yılı düzeltildi ([66] notu);
+     kod dili İngilizceye geçirildi
+  Yapan : Salih Cengiz
+  Şekil payı: report.md 3.4 ve 4.4'te "RF önemindeki şekil payı 0,004'ün altında" yanlıştı;
+          results/metrics/feature_importance.csv: RGB 0,0045, Lab 0,0020, HSV 0,0005 ->
+          "0,005'in altında" (IEEE raporlarıyla aynı, [66]).
+  Makale yılı: Data in Brief cilt 58, makale 111239: 2025 (çevrimiçi 19.12.2024; DOI'deki
+          2024 kabul yılı). Veri seti (Mendeley Data, V2) 2024 olarak kalır, ikisi ayrı yayın.
+          Düzeltilen: report.md kaynak [2] (2024 -> 2025), CLAUDE.md 1.1 ve §7. README ve
+          data/README yalnız veri setini (2024) andığı için değişmedi. IEEE raporlarında zaten
+          doğruydu (Buse, 1084f28).
+  Kod dili (Salih): src/ ve tests/ altındaki bütün .py dosyalarında yorumlar, docstring'ler,
+          terminal çıktıları (print, hata / uyarı mesajları, argparse yardımları) ve figür
+          yazıları İngilizceye geçirildi; Buse'nin çevirmediği figürler de (tek kanal, ablation
+          ekleyerek / birini çıkararak / parlaklık kanalı / normalizasyon, yanlış örnekler
+          başlığı, visualize --image leke paneli, demo, predict). Notebook'lar kapsam dışı,
+          Türkçe kaldı (karar: Salih).
+  Kalan Türkçe (bilerek): CSV'ye yazılan tanımlayıcı değerler değişmedi, böylece eski
+          results/metrics ve results/test/ (dondurulmuş) dosyaları okunmaya devam eder:
+          ablation "design" ekle/çıkar, "variant" mevcut/normalize, compare "mask"
+          değişmiş/orijinal/—, config.LUMINANCE_EXPERIMENTS anahtarları ("hsv + sabit" vb.).
+          Kodda sabit olarak tanımlandılar (ablation.DESIGN_ADD, VARIANT_CURRENT,
+          compare_color_spaces.MASK_SHIFTED ...); ekranda ve figürlerde İngilizce adlar
+          gösterilir (VARIANT_NAMES, english_experiment, GROUP_NAMES). test_io_utils'teki
+          "görüntü_şğı" klasör adı da bilerek kaldı: ASCII olmayan yolu sınar.
+  Değişen davranış (yalnız figür): visualize --report, misclassified_main.png'yi artık
+          results/test/test_predictions.csv'den İngilizce yeniden çizer (confusion ve
+          test_robustness gibi; test çalışmaz); config.REPORT_FIGURES'tan çıkarıldı.
+  Kontrol: 167 test geçti; features.csv yeniden üretildi, eskisiyle bayt bayt aynı;
+          predict ve demo çıktısı İngilizce. results/test/ değişmedi.

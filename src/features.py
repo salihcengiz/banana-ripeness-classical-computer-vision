@@ -1,22 +1,22 @@
-"""AŞAMA 3 — Maske içi piksellerden öznitelik vektörü çıkarma.
+"""STAGE 3 — Extracting the feature vector from the pixels inside the mask.
 
-Girdi: ön işlenmiş BGR uint8 görüntü ve aynı boyutta ikili maske (sıfırdan farklı = muz).
-Bütün öznitelikler yalnızca maske içinden hesaplanır; arka plan sınıfa göre değiştiği için
-(CLAUDE.md §1.1) vektöre girmez.
+Input: a preprocessed BGR uint8 image and a binary mask of the same size (non-zero = banana).
+Every feature is computed only from inside the mask; the background changes by class
+(CLAUDE.md §1.1), so it never enters the vector.
 
-Gruplar ve sütun önekleri:
-- ``color_features(img, mask, space)`` → ``rgb_*`` / ``hsv_*`` / ``lab_*``: her kanal için
-  ortalama (H için dairesel), std, medyan ve ``HIST_BINS`` binlik normalize histogram
-  (aralıklar train setinden, ``config.HIST_RANGES``).
-  Üç uzayda da aynı şablon: 3 × (3 + 16) = 57 boyut.
-- ``spot_features`` → ``spot_*``: kahverengi leke oranı, sayısı, ortalama boyutu.
-- ``color_ratio_features`` → ``ratio_*``: yeşil ve sarı piksel oranı.
-- ``glcm_features`` → ``glcm_*``, ``lbp_features`` → ``lbp_*``: doku.
+Groups and column prefixes:
+- ``color_features(img, mask, space)`` → ``rgb_*`` / ``hsv_*`` / ``lab_*``: for each channel the
+  mean (circular for H), std, median and a normalized ``HIST_BINS``-bin histogram (ranges from
+  the training set, ``config.HIST_RANGES``).
+  The same template in all three spaces: 3 × (3 + 16) = 57 dimensions.
+- ``spot_features`` → ``spot_*``: brown spot ratio, count and mean size.
+- ``color_ratio_features`` → ``ratio_*``: green and yellow pixel ratio.
+- ``glcm_features`` → ``glcm_*``, ``lbp_features`` → ``lbp_*``: texture.
 - ``shape_features`` → ``shape_*``: solidity, eccentricity, extent.
 
-Eşik aralıkları yarı açıktır: ``alt <= x < üst`` (bitişik aralıklarda bir piksel iki kez
-sayılmaz). Vektör uzunluğu her görüntüde sabittir; boş maskede bütün değerler 0 olur, NaN
-üretilmez.
+Threshold ranges are half-open: ``low <= x < high`` (a pixel is not counted twice in adjacent
+ranges). The vector length is the same for every image; with an empty mask every value is 0
+and no NaN is produced.
 """
 
 from __future__ import annotations
@@ -31,31 +31,31 @@ from src.color_spaces import CIRCULAR_CHANNELS, SPACES, convert, histogram_value
 
 
 def _check_inputs(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """Girdileri doğrular ve maskeyi bool diziye çevirir."""
+    """Validate the inputs and convert the mask to a bool array."""
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
         raise ValueError(
-            f"BGR uint8 (H, W, 3) görüntü bekleniyordu, gelen: {image.dtype} {image.shape}")
+            f"Expected a BGR uint8 (H, W, 3) image, got: {image.dtype} {image.shape}")
     if mask.shape != image.shape[:2]:
-        raise ValueError(f"Maske boyutu {mask.shape}, görüntü boyutu {image.shape[:2]}")
+        raise ValueError(f"Mask shape {mask.shape}, image shape {image.shape[:2]}")
     return mask.astype(bool)
 
 
 def _in_range(values: np.ndarray, value_range: tuple[int, int]) -> np.ndarray:
-    """``alt <= değer < üst`` olan elemanlar için True."""
+    """True for elements with ``low <= value < high``."""
     return (values >= value_range[0]) & (values < value_range[1])
 
 
 # ---------------------------------------------------------------------------
-# A) Renk uzayına bağlı öznitelikler
+# A) Colour space dependent features
 # ---------------------------------------------------------------------------
 
 def _circular_mean_std(values: np.ndarray, period: int) -> tuple[float, float]:
-    """Döngüsel bir kanalın ortalaması ve standart sapması (kanalın kendi biriminde).
+    """Mean and standard deviation of a circular channel (in the channel's own unit).
 
-    Değerler birim çember üzerinde açılara çevrilir. Ortalama, birim vektörlerin
-    ortalamasının açısıdır: ``atan2(mean(sin), mean(cos))``. Böylece H = 2 ile H = 178'in
-    ortalaması 90 değil 0 çıkar. Std, ortalama vektörün uzunluğundan (R) hesaplanan dairesel
-    standart sapmadır: ``sqrt(-2 ln R)``; R = 1 (hepsi aynı) iken 0 olur.
+    The values are turned into angles on the unit circle. The mean is the angle of the mean of
+    the unit vectors: ``atan2(mean(sin), mean(cos))``. The mean of H = 2 and H = 178 is then 0,
+    not 90. The std is the circular standard deviation computed from the length (R) of the mean
+    vector: ``sqrt(-2 ln R)``; it is 0 when R = 1 (all equal).
     """
     angles = values.astype(np.float64) * (2 * np.pi / period)
     sin, cos = np.sin(angles).mean(), np.cos(angles).mean()
@@ -67,21 +67,21 @@ def _circular_mean_std(values: np.ndarray, period: int) -> tuple[float, float]:
 
 
 def color_features(image: np.ndarray, mask: np.ndarray, space: str) -> dict[str, float]:
-    """Seçilen renk uzayında kanal istatistikleri ve histogramları (57 boyut).
+    """Channel statistics and histograms in the chosen colour space (57 dimensions).
 
-    Her kanal için ortalama, std, medyan ve ``HIST_BINS`` binlik histogram; histogram maske
-    piksel sayısına bölünür (toplamı 1), böylece muzun görüntüde kapladığı alandan
-    bağımsızdır. Histogram aralığı kanalın teorik aralığı (0–255) değil, muz piksellerinin
-    train setinde aldığı aralıktır (``config.HIST_RANGES``): teorik aralıkta Lab a*/b*
-    binlerinin çoğu her görüntüde boş kalıyor, uzaylar farklı çözünürlükte ölçülüyordu.
-    Aralık dışı değerler uç bine kırpılır, böylece toplam hep 1'dir (ör. parlaklığı
-    değiştirilmiş ya da dış görüntüler). H'de kırmızı ucundaki tonlar önce 0'ın altına
-    taşınır (``color_spaces.histogram_values``).
+    For each channel the mean, std, median and a ``HIST_BINS``-bin histogram; the histogram is
+    divided by the number of mask pixels (sums to 1), so it does not depend on the banana's
+    area in the image. The histogram range is not the channel's theoretical range (0–255) but
+    the range banana pixels take in the training set (``config.HIST_RANGES``): with the
+    theoretical range most Lab a*/b* bins stayed empty in every image and the spaces were
+    measured at different resolutions. Out-of-range values are clipped into the end bins, so
+    the sum is always 1 (e.g. images with changed brightness, or external images). In H,
+    red-end hues are first moved below 0 (``color_spaces.histogram_values``).
 
-    HSV'nin H kanalında ortalama ve std dairesel hesaplanır (bkz. ``_circular_mean_std``).
-    Medyan doğrusal kalır: muz tonları (yaklaşık 5–90) 0/179 sınırından uzaktır, sınırı
-    yalnızca hue'su anlamsız olan çok koyu pikseller geçebilir. Bu koyu pikseller (siyah
-    muz) için V ve leke öznitelikleri belirleyicidir.
+    In the H channel of HSV the mean and std are circular (see ``_circular_mean_std``). The
+    median stays linear: banana hues (about 5–90) are far from the 0/179 boundary; only very
+    dark pixels, whose hue is meaningless, can cross it. For these dark pixels (black banana)
+    the V and spot features are decisive.
     """
     mask = _check_inputs(image, mask)
     spec = SPACES[space]
@@ -110,26 +110,26 @@ def color_features(image: np.ndarray, mask: np.ndarray, space: str) -> dict[str,
 
 
 # ---------------------------------------------------------------------------
-# B) Renk uzayından bağımsız öznitelikler
+# B) Colour space independent features
 # ---------------------------------------------------------------------------
 
 def spot_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """Muz üzerindeki kahverengi/siyah leke pikselleri (bool).
+    """Brown/black spot pixels on the banana (bool).
 
-    İki tür leke:
-    - kahverengi: H ``SPOT_HUE_RANGE`` içinde, V < ``SPOT_V_MAX`` ve S < ``SPOT_S_MAX``;
-    - koyu: V < ``SPOT_DARK_V_MAX``, ama koyu doygun yeşil değil (H >= ``SPOT_DARK_GREEN_H_MIN``
-      ve S >= ``SPOT_DARK_GREEN_S_MIN`` olan piksel leke sayılmaz).
+    Two kinds of spot:
+    - brown: H inside ``SPOT_HUE_RANGE``, V < ``SPOT_V_MAX`` and S < ``SPOT_S_MAX``;
+    - dark: V < ``SPOT_DARK_V_MAX``, but not dark saturated green (a pixel with
+      H >= ``SPOT_DARK_GREEN_H_MIN`` and S >= ``SPOT_DARK_GREEN_S_MIN`` is not a spot).
 
-    Kahverengi aralığın üst sınırı (25) sağlıklı sarı kabuğun tonunu (22–28) büyük ölçüde
-    dışarıda bırakır; loş ışıkta V < 120'ye inen sarı kabuk böylece leke sayılmaz.
+    The upper limit of the brown range (25) largely excludes the hue of healthy yellow peel
+    (22–28); yellow peel that drops below V < 120 in dim light is therefore not counted as spot.
 
-    Doygunluk koşulları gölgeyi ayırmak içindir. Gölge ışığı azaltır ama kabuğun rengini
-    değiştirmez; HSV'de H ve S ışık şiddetinin ölçeklenmesine karşı (yaklaşık) değişmezdir,
-    yalnızca V düşer. Gölgedeki sarı kabuk bu yüzden doygun kalır, kahverengi leke ise
-    soluktur. Gölgedeki yeşil kabuk da koyu ama doygundur; siyahlaşmış bölgelerin
-    doygunluğu ise düşüktür. ``SPOT_MIN_AREA``'dan küçük bağlı bileşenler gürültü sayılıp
-    atılır. Rapor figürlerinde leke haritası olarak da kullanılır.
+    The saturation conditions separate shadow. A shadow reduces the light but does not change
+    the colour of the peel; in HSV, H and S are (approximately) invariant to scaling the light
+    intensity, only V drops. Yellow peel in shadow therefore stays saturated, whereas a brown
+    spot is pale. Green peel in shadow is dark but saturated; blackened regions have low
+    saturation. Connected components smaller than ``SPOT_MIN_AREA`` are treated as noise and
+    dropped. Also used as the spot map in the report figures.
     """
     mask = _check_inputs(image, mask)
     hsv = convert(image, "hsv")
@@ -146,13 +146,14 @@ def spot_mask(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def spot_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
-    """Kahverengi leke analizi: alan oranı, leke sayısı, ortalama leke boyutu.
+    """Brown spot analysis: area ratio, number of spots, mean spot size.
 
-    - ``spot_ratio``: leke pikseli / muz pikseli (olgun–aşırı olgun ayrımının ana göstergesi).
-    - ``spot_count``: 8-komşulukla ayrık leke sayısı (az sayıda büyük leke ile çok sayıda
-      küçük benek farklı olgunluk evrelerine karşılık gelir).
-    - ``spot_mean_size``: ortalama leke alanı / muz alanı. Muz alanına bölünür, çünkü kamera
-      mesafesi sınıfa göre değişir ve ham piksel alanı bunu öğrenirdi (CLAUDE.md §1.1).
+    - ``spot_ratio``: spot pixels / banana pixels (the main indicator of the ripe–overripe
+      boundary).
+    - ``spot_count``: number of 8-connected separate spots (a few large spots and many small
+      specks correspond to different ripeness stages).
+    - ``spot_mean_size``: mean spot area / banana area. Divided by the banana area because the
+      camera distance changes by class and the raw pixel area would learn it (CLAUDE.md §1.1).
     """
     area = int(_check_inputs(image, mask).sum())
     spots = spot_mask(image, mask)
@@ -166,13 +167,13 @@ def spot_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
 
 
 def color_ratio_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
-    """Yeşil ve sarı piksellerin muz alanına oranı.
+    """Ratio of green and yellow pixels to the banana area.
 
-    Yeşil = H ``GREEN_HUE_RANGE`` içinde, sarı = H ``YELLOW_HUE_RANGE`` içinde. İkisinde de
-    S >= ``COLOR_RATIO_S_MIN`` ve V >= ``COLOR_RATIO_V_MIN`` şartı aranır: doygunluğu düşük
-    ya da çok koyu piksellerin tonu güvenilmezdir (siyahlaşmış muzun pikselleri rastgele
-    yeşil aralığına düşebiliyor). Oranın paydası bütün muz pikselleridir. Ham → yarı olgun →
-    olgun geçişinin yorumlanabilir bir göstergesidir.
+    Green = H inside ``GREEN_HUE_RANGE``, yellow = H inside ``YELLOW_HUE_RANGE``. Both require
+    S >= ``COLOR_RATIO_S_MIN`` and V >= ``COLOR_RATIO_V_MIN``: the hue of low-saturation or very
+    dark pixels is unreliable (pixels of a blackened banana can fall randomly into the green
+    range). The denominator is all banana pixels. An interpretable indicator of the unripe →
+    semi-ripe → ripe transition.
     """
     mask = _check_inputs(image, mask)
     pixels = convert(image, "hsv")[mask]
@@ -187,12 +188,13 @@ def color_ratio_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float
 
 
 def glcm_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
-    """GLCM (Haralick) doku öznitelikleri, yalnızca muz içindeki piksel çiftlerinden.
+    """GLCM (Haralick) texture features, only from pixel pairs inside the banana.
 
-    Gri görüntü ``GLCM_LEVELS`` seviyeye nicemlenir (1..L); maske dışı pikseller ayrı bir 0
-    seviyesi alır. GLCM hesaplandıktan sonra 0 seviyesinin satır ve sütunu atılır, böylece
-    muz–zemin sınırındaki çiftler dokuya karışmaz. Özellikler her mesafe için dört açının
-    ortalamasıdır (yönden bağımsızlık); ad örneği: ``glcm_contrast_d1``.
+    The grey image is quantized to ``GLCM_LEVELS`` levels (1..L); pixels outside the mask get a
+    separate level 0. After the GLCM is computed, the row and column of level 0 are dropped, so
+    pairs on the banana–background boundary do not mix into the texture. The properties are the
+    mean over four angles for each distance (orientation independence); name example:
+    ``glcm_contrast_d1``.
     """
     mask = _check_inputs(image, mask)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
@@ -204,7 +206,7 @@ def glcm_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
     totals = glcm.sum(axis=(0, 1))
     features: dict[str, float] = {}
     for d_index, distance in enumerate(config.GLCM_DISTANCES):
-        valid = totals[d_index] > 0             # muz bu mesafede hiç çift içermiyorsa
+        valid = totals[d_index] > 0             # the banana has no pairs at this distance
         for prop in config.GLCM_PROPS:
             name = f"glcm_{prop}_d{distance}"
             if not valid.any():
@@ -217,13 +219,13 @@ def glcm_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
 
 
 def lbp_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
-    """Uniform LBP histogramı (P = ``LBP_P``, R = ``LBP_R`` → P + 2 bin).
+    """Uniform LBP histogram (P = ``LBP_P``, R = ``LBP_R`` → P + 2 bins).
 
-    Her piksel, R yarıçaplı çemberdeki P komşusuyla karşılaştırılıp ikili bir desene
-    çevrilir (Ojala vd., 2002); "uniform" yöntem en fazla iki 0/1 geçişi olan desenleri
-    ayrı, geri kalanları tek bir binde toplar. Histogram, maskenin R kadar aşındırılmış
-    halinden alınır: sınırdaki pikseller komşu olarak zemini görür ve muzun dokusunu değil
-    kenarını kodlar.
+    Each pixel is compared with its P neighbours on a circle of radius R and turned into a
+    binary pattern (Ojala et al., 2002); the "uniform" method keeps patterns with at most two
+    0/1 transitions in separate bins and collects the rest in a single bin. The histogram is
+    taken from the mask eroded by R: border pixels see the background as a neighbour and encode
+    the banana's edge rather than its texture.
     """
     mask = _check_inputs(image, mask)
     n_bins = config.LBP_P + 2
@@ -239,14 +241,14 @@ def lbp_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
 
 
 def shape_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
-    """Ölçekten bağımsız şekil öznitelikleri.
+    """Scale-invariant shape features.
 
-    - ``shape_solidity``: alan / dışbükey zarf alanı (eğrilik ve girintiler düşürür).
-    - ``shape_eccentricity``: aynı ikinci momentlere sahip elipsin dış merkezliği (0 = daire,
-      1'e yakın = uzun).
-    - ``shape_extent``: alan / sınırlayıcı kutu alanı. Muzlar yatay çekildiği için eksene
-      hizalı kutu yeterlidir (history [14]).
-    Ham alan ve çevre kullanılmaz: kamera mesafesi sınıfa göre değişiyor (history [8]).
+    - ``shape_solidity``: area / convex hull area (curvature and dents lower it).
+    - ``shape_eccentricity``: eccentricity of the ellipse with the same second moments (0 =
+      circle, close to 1 = elongated).
+    - ``shape_extent``: area / bounding box area. Bananas are photographed horizontally, so an
+      axis-aligned box is enough (history [14]).
+    Raw area and perimeter are not used: the camera distance changes by class (history [8]).
     """
     mask = _check_inputs(image, mask)
     names = ("shape_solidity", "shape_eccentricity", "shape_extent")
@@ -257,13 +259,14 @@ def shape_features(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
 
 
 # ---------------------------------------------------------------------------
-# Tüm vektör
+# Whole vector
 # ---------------------------------------------------------------------------
 
 def extract_all(image: np.ndarray, mask: np.ndarray) -> dict[str, float]:
-    """Bir görüntünün bütün öznitelikleri: üç renk uzayı ve sabit öznitelikler.
+    """All features of an image: the three colour spaces and the fixed features.
 
-    Sütun sırası her görüntüde aynıdır; ``features.csv`` bu sözlüklerden oluşur.
+    The column order is the same for every image; ``features.csv`` is built from these
+    dictionaries.
     """
     features: dict[str, float] = {}
     for space in config.COLOR_SPACES:

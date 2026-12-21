@@ -1,15 +1,16 @@
-"""Tüm veri seti için ön işleme → segmentasyon → öznitelik çıkarma.
+"""Preprocessing → segmentation → feature extraction for the whole dataset.
 
-Görüntü listesi ve etiketler sabitlenmiş ayrım dosyasından (``splits/split.csv``) okunur;
-böylece ``path``, ``label``, ``group_id`` ve ``split`` her yerde aynıdır. ``data/raw``'daki
-dosyalar bu listeyle birebir eşleşmezse betik durur (eski bir ayrımla sessizce çalışmasın).
+The image list and labels are read from the fixed split file (``splits/split.csv``), so
+``path``, ``label``, ``group_id`` and ``split`` are the same everywhere. If the files in
+``data/raw`` do not match this list exactly, the script stops (so it never runs silently with
+an old split).
 
-Çıktı: ``data/features/features.csv``. Her satır bir görüntüdür; sütunlar önce
-``config.META_COLUMNS``, sonra ``features.extract_all``'ın sırasıyla öznitelikler
-(rgb_/hsv_/lab_/spot_/ratio_/glcm_/lbp_/shape_). İsteğe bağlı olarak ``results/masks/``
-altına kalite kontrolü için örnek maske görselleri yazılır.
+Output: ``data/features/features.csv``. Each row is an image; the columns are first
+``config.META_COLUMNS``, then the features in the order of ``features.extract_all``
+(rgb_/hsv_/lab_/spot_/ratio_/glcm_/lbp_/shape_). Optionally, example mask images for quality
+control are written under ``results/masks/``.
 
-Kullanım::
+Usage::
 
     python -m src.extract_features --data data/raw --out data/features/features.csv --save-masks 20
 """
@@ -34,9 +35,9 @@ from src.segment import banana_mask
 
 def brightness_csv(factor: float, mask_from_original: bool = False,
                    exposure_norm: bool = False) -> Path:
-    """Parlaklığı değiştirilmiş öznitelik tablosunun yolu (ör. ``features_brightness_0.6.csv``).
+    """Path of the feature table with changed brightness (e.g. ``features_brightness_0.6.csv``).
 
-    ``exposure_norm``: zemine göre parlaklık normalizasyonuyla çıkarılmış tablo
+    ``exposure_norm``: table extracted with background-referenced exposure normalization
     (``features_expnorm_brightness_0.6.csv``).
     """
     stem = "features_expnorm" if exposure_norm else "features"
@@ -45,10 +46,10 @@ def brightness_csv(factor: float, mask_from_original: bool = False,
 
 
 def change_brightness(image: np.ndarray, factor: float) -> np.ndarray:
-    """Görüntünün bütün kanallarını ``factor`` ile çarpar (0–255'e kırpılır).
+    """Multiply every channel of the image by ``factor`` (clipped to 0–255).
 
-    Aydınlatma dayanıklılığı testi içindir: ışık şiddeti değişince kamera görüntüsü yaklaşık
-    olarak doğrusal ölçeklenir. Ön işlemeden önce, okunan görüntüye uygulanır.
+    For the illumination robustness test: when the light intensity changes, the camera image
+    scales approximately linearly. Applied to the image as read, before preprocessing.
     """
     return np.clip(np.rint(image.astype(np.float32) * factor), 0, 255).astype(np.uint8)
 
@@ -56,14 +57,15 @@ def change_brightness(image: np.ndarray, factor: float) -> np.ndarray:
 def process_image(image: np.ndarray, brightness: float = 1.0,
                   mask_from_original: bool = False,
                   exposure_norm: bool | None = None) -> tuple[np.ndarray, dict[str, float]]:
-    """Tek görüntü için Aşama 1–3: ön işleme, maske ve öznitelik sözlüğü.
+    """Stages 1–3 for one image: preprocessing, mask and feature dictionary.
 
-    Bütün deneylerde aynı zincir kullanılır; maske HSV'de, öznitelikler maske içinden çıkar.
-    ``brightness != 1`` ise görüntü önce ``change_brightness`` ile değiştirilir ve bütün zincirden
-    geçer. ``mask_from_original`` ise maske değiştirilmemiş görüntüden alınır; böylece parlaklığın
-    yalnız özniteliklere etkisi, segmentasyona etkisinden ayrı ölçülür. ``exposure_norm``: zemine
-    göre parlaklık normalizasyonu (bkz. ``preprocess.preprocess_steps``); maske de normalize
-    edilmiş görüntüden alınır.
+    Every experiment uses the same chain; the mask is computed in HSV and the features come from
+    inside the mask. If ``brightness != 1`` the image is first changed with
+    ``change_brightness`` and goes through the whole chain. With ``mask_from_original`` the mask
+    is taken from the unchanged image, so the effect of brightness on the features alone is
+    measured separately from its effect on the segmentation. ``exposure_norm``:
+    background-referenced exposure normalization (see ``preprocess.preprocess_steps``); the mask
+    is also taken from the normalized image.
     """
     processed = preprocess(change_brightness(image, brightness) if brightness != 1 else image,
                            exposure_norm)
@@ -72,62 +74,62 @@ def process_image(image: np.ndarray, brightness: float = 1.0,
 
 
 def check_index(index: pd.DataFrame, raw_dir: Path) -> None:
-    """Ayrım dosyası ile ``raw_dir``'deki görüntülerin birebir aynı olduğunu doğrular.
+    """Check that the split file and the images in ``raw_dir`` are exactly the same.
 
-    Fark varsa (eksik/fazla dosya, farklı etiket) açık bir hata verir. Ayrım dosyası git'te
-    sabittir; veri klasörü farklıysa sonuçlar ekipteki diğer çalıştırmalarla
-    karşılaştırılamaz olur.
+    Raises a clear error if they differ (missing/extra files, different labels). The split file
+    is fixed in git; if the data folder differs, the results are no longer comparable with the
+    team's other runs.
     """
     missing = [c for c in config.META_COLUMNS if c not in index.columns]
     if missing:
-        raise ValueError(f"Ayrım dosyasında sütun eksik: {missing}")
+        raise ValueError(f"Column missing in the split file: {missing}")
     on_disk = list_images(raw_dir).set_index("path")["label"]
     listed = index.set_index("path")["label"]
     only_disk = sorted(set(on_disk.index) - set(listed.index))
     only_split = sorted(set(listed.index) - set(on_disk.index))
     if only_disk or only_split:
-        raise ValueError(f"Ayrım dosyası ile {raw_dir} eşleşmiyor. Yalnız klasörde: "
-                         f"{only_disk[:5]}; yalnız ayrımda: {only_split[:5]}")
+        raise ValueError(f"The split file and {raw_dir} do not match. Only in the folder: "
+                         f"{only_disk[:5]}; only in the split: {only_split[:5]}")
     wrong = (on_disk[listed.index] != listed).sum()
     if wrong:
-        raise ValueError(f"{wrong} görüntünün etiketi ayrım dosyasındakiyle farklı")
+        raise ValueError(f"{wrong} images have a different label than in the split file")
 
 
 def extract_table(index: pd.DataFrame, raw_dir: Path, progress: bool = True,
                   brightness: float = 1.0, mask_from_original: bool = False,
                   exposure_norm: bool | None = None
                   ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
-    """``index``'teki her görüntü için öznitelik satırı; ayrıca maskeler (``path`` → maske).
+    """A feature row for every image in ``index``; also the masks (``path`` → mask).
 
-    Satır sırası ``index``'in sırasıdır. Bütün satırların aynı sütunlara aynı sırada sahip
-    olduğu ve hiçbir değerin NaN/sonsuz olmadığı kontrol edilir. ``brightness``,
-    ``mask_from_original`` ve ``exposure_norm`` için bkz. ``process_image``.
+    The row order is the order of ``index``. It is checked that all rows have the same columns
+    in the same order and that no value is NaN/infinite. See ``process_image`` for
+    ``brightness``, ``mask_from_original`` and ``exposure_norm``.
     """
     rows, masks, columns = [], {}, None
-    for path in tqdm(index["path"], desc="öznitelik", disable=not progress):
+    for path in tqdm(index["path"], desc="features", disable=not progress):
         mask, features = process_image(read_image(raw_dir / path), brightness, mask_from_original,
                                        exposure_norm)
         if columns is None:
             columns = list(features)
         elif list(features) != columns:
-            raise RuntimeError(f"{path}: öznitelik sütunları diğer görüntülerden farklı")
+            raise RuntimeError(f"{path}: feature columns differ from the other images")
         rows.append(list(features.values()))
         masks[path] = mask
     values = pd.DataFrame(rows, columns=columns, index=index.index)
     if not np.isfinite(values.to_numpy(dtype=float)).all():
-        raise RuntimeError("Öznitelik tablosunda NaN veya sonsuz değer var")
+        raise RuntimeError("The feature table contains NaN or infinite values")
     table = pd.concat([index[list(config.META_COLUMNS)], values], axis=1)
     return table, masks
 
 
 def mask_examples(index: pd.DataFrame, count: int) -> list[str]:
-    """Kalite kontrolü için örnek görüntüler: yalnız train, sınıflardan eşit, sabit seed.
+    """Example images for quality control: training only, equal per class, fixed seed.
 
-    Test görüntüleri seçilmez: bu görseller gözle incelenip karar verilir, test seti
-    kararları etkilememeli.
+    Test images are not chosen: these images are inspected by eye and decisions are made from
+    them; the test set must not influence decisions.
     """
     train = index[index["split"] == "train"]
-    per_class = -(-count // len(config.CLASSES))          # yukarı yuvarlanmış bölme
+    per_class = -(-count // len(config.CLASSES))          # ceiling division
     picks = [train[train["label"] == c].sample(min(per_class, (train["label"] == c).sum()),
                                                random_state=config.SEED)["path"]
              for c in config.CLASSES]
@@ -135,7 +137,8 @@ def mask_examples(index: pd.DataFrame, count: int) -> list[str]:
 
 
 def mask_overlay(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """Solda orijinal, sağda maske dışı karartılmış ve sınırı çizilmiş görüntü."""
+    """Original on the left; on the right, the image with the outside of the mask darkened and
+    the boundary drawn."""
     overlay = image.copy()
     outside = mask == 0
     overlay[outside] = (overlay[outside] * 0.35).astype(np.uint8)
@@ -145,23 +148,23 @@ def mask_overlay(image: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Komut satırı: öznitelik tablosunu yazar, özetini basar, isteğe bağlı örnek maskeler."""
+    """Command line: write the feature table, print a summary, optional example masks."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data", type=Path, default=config.RAW_DIR, help="ham görüntü klasörü")
-    parser.add_argument("--out", type=Path, default=config.FEATURES_CSV, help="çıktı CSV")
-    parser.add_argument("--split", type=Path, default=config.SPLIT_CSV, help="ayrım dosyası")
+    parser.add_argument("--data", type=Path, default=config.RAW_DIR, help="raw image folder")
+    parser.add_argument("--out", type=Path, default=config.FEATURES_CSV, help="output CSV")
+    parser.add_argument("--split", type=Path, default=config.SPLIT_CSV, help="split file")
     parser.add_argument("--save-masks", type=int, default=0, metavar="N",
-                        help="results/masks altına N örnek maske görseli yaz (yalnız train)")
+                        help="write N example mask images under results/masks (training only)")
     parser.add_argument("--masks-dir", type=Path, default=config.MASKS_DIR, help=argparse.SUPPRESS)
-    parser.add_argument("--quiet", action="store_true", help="ilerleme çubuğunu gizle")
+    parser.add_argument("--quiet", action="store_true", help="hide the progress bar")
     parser.add_argument("--brightness", type=float, default=1.0, metavar="K",
-                        help="görüntüleri K ile çarp (aydınlatma testi); --out verilmezse "
+                        help="multiply the images by K (illumination test); without --out, "
                              "data/features/features_brightness_K.csv")
     parser.add_argument("--mask-from-original", action="store_true",
-                        help="maskeyi değiştirilmemiş görüntüden al (yalnız --brightness ile)")
+                        help="take the mask from the unchanged image (only with --brightness)")
     parser.add_argument("--exposure-norm", action="store_true",
-                        help="zemine göre parlaklık normalizasyonu (deney); --out verilmezse "
-                             "data/features/features_expnorm[_brightness_K].csv")
+                        help="background-referenced exposure normalization (experiment); "
+                             "without --out, data/features/features_expnorm[_brightness_K].csv")
     args = parser.parse_args(argv)
     if args.out == config.FEATURES_CSV:
         if args.brightness != 1:
@@ -175,23 +178,23 @@ def main(argv: list[str] | None = None) -> None:
     table, masks = extract_table(index, args.data, progress=not args.quiet,
                                  brightness=args.brightness,
                                  mask_from_original=args.mask_from_original,
-                                 exposure_norm=args.exposure_norm or None)  # yoksa config
+                                 exposure_norm=args.exposure_norm or None)  # otherwise config
     args.out.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.out, index=False)
 
     n_features = table.shape[1] - len(config.META_COLUMNS)
     empty = [p for p, m in masks.items() if not m.any()]
     print(pd.crosstab(table["label"], table["split"], margins=True).to_string())
-    print(f"{len(table)} görüntü × {n_features} öznitelik, boş maske: {len(empty)} "
-          f"{empty[:5] if empty else ''}, süre {time.perf_counter() - start:.0f} sn")
-    print(f"Yazıldı: {args.out}")
+    print(f"{len(table)} images × {n_features} features, empty masks: {len(empty)} "
+          f"{empty[:5] if empty else ''}, time {time.perf_counter() - start:.0f} s")
+    print(f"Written: {args.out}")
 
     if args.save_masks > 0:
         examples = mask_examples(index, args.save_masks)
         for path in examples:
-            name = f"{Path(path).parent.name}_{Path(path).stem}_mask.png"   # klasör + ad: benzersiz
+            name = f"{Path(path).parent.name}_{Path(path).stem}_mask.png"   # folder + name: unique
             write_image(args.masks_dir / name, mask_overlay(read_image(args.data / path), masks[path]))
-        print(f"{len(examples)} örnek maske (yalnız train): {args.masks_dir}")
+        print(f"{len(examples)} example masks (training only): {args.masks_dir}")
 
 
 if __name__ == "__main__":

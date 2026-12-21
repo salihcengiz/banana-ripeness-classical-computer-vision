@@ -1,17 +1,18 @@
-"""Rapor için pipeline ara aşama figürleri (ön işleme, segmentasyon, leke haritası).
+"""Intermediate pipeline figures for the report (preprocessing, segmentation, spot map).
 
-İki kullanım:
+Two uses:
 
-- ``--image``: tek bir görüntünün bütün ara aşamaları (ön işleme, segmentasyon adımları, leke
-  haritası) → ``--out`` klasörüne.
-- ``--report``: raporun şekilleri. Örnek görüntüler elle değil, kuralla ve **yalnız train**
-  görüntülerinden seçilir (``pick_examples``); seçilen adlar figür başlığında yazar. Ardından
-  sonuç figürleri (``config.REPORT_FIGURES``) ``report/figures/``'a kopyalanır, çünkü
-  ``results/`` git'e girmez.
+- ``--image``: all intermediate stages of a single image (preprocessing, segmentation steps,
+  spot map) → into the ``--out`` folder.
+- ``--report``: the report's figures. Example images are not chosen by hand but by rule and
+  **from the training images only** (``pick_examples``); the chosen names appear in the figure
+  titles. The test figures are redrawn from the saved files in ``results/test/`` (the test is not
+  run again), and the result figures (``config.REPORT_FIGURES``) are copied to
+  ``report/figures/`` because ``results/`` is not in git.
 
-Figürler yalnızca gösterim içindir: hiçbir eşik veya sonuç buradan seçilmez.
+The figures are for illustration only: no threshold or result is chosen here.
 
-Kullanım::
+Usage::
 
     python -m src.visualize --image data/raw/Ripe/Ripe_1.jpg --out results/figures/
     python -m src.visualize --report
@@ -37,8 +38,8 @@ from src.segment import segment_steps
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-SPOT_COLOR = (255, 0, 255)                 # BGR macenta: leke pikselleri
-LEAK_COLOR = (0, 0, 255)                   # BGR kırmızı: bir kuralın eklediği pikseller
+SPOT_COLOR = (255, 0, 255)                 # BGR magenta: spot pixels
+LEAK_COLOR = (0, 0, 255)                   # BGR red: pixels added by a rule
 
 
 def _rgb(image: np.ndarray) -> np.ndarray:
@@ -53,7 +54,7 @@ def _outline(image: np.ndarray, mask: np.ndarray, color=(0, 0, 255)) -> np.ndarr
 
 
 def _difference(image: np.ndarray, base: np.ndarray, extra: np.ndarray) -> np.ndarray:
-    """``extra`` maskesinin ``base``'e eklediği pikseller kırmızı; maske dışı karartılmış."""
+    """Pixels that the ``extra`` mask adds to ``base`` in red; outside the masks darkened."""
     out = image.copy()
     union = (base > 0) | (extra > 0)
     out[~union] = (out[~union] * 0.35).astype(np.uint8)
@@ -62,7 +63,7 @@ def _difference(image: np.ndarray, base: np.ndarray, extra: np.ndarray) -> np.nd
 
 
 def _spot_view(image: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, float]:
-    """Leke pikselleri macenta, maske dışı karartılmış; ikinci değer leke oranı."""
+    """Spot pixels in magenta, outside the mask darkened; the second value is the spot ratio."""
     spots = spot_mask(image, mask)
     out = image.copy()
     out[mask == 0] = (out[mask == 0] * 0.35).astype(np.uint8)
@@ -72,7 +73,7 @@ def _spot_view(image: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def _background_spread(image: np.ndarray) -> float:
-    """Zeminin (S < WB_BG_S_MAX) kanal ortalamaları arasındaki en büyük fark (renk kayması)."""
+    """Largest difference between the background (S < WB_BG_S_MAX) channel means (colour cast)."""
     background = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 1] < config.WB_BG_S_MAX
     if background.mean() < config.WB_BG_MIN_RATIO:
         return 0.0
@@ -83,7 +84,7 @@ def _background_spread(image: np.ndarray) -> float:
 def _grid(panels: list[list[tuple[np.ndarray, str]]], title: str, path: Path,
           size: float = 2.4) -> None:
     rows, cols = len(panels), max(len(r) for r in panels)
-    # Satır başına iki satırlık başlık için ek yükseklik (başlıklar üstteki görüntüyle çakışmasın)
+    # Extra height per row for two-line titles (so titles do not overlap the image above)
     fig, axes = plt.subplots(rows, cols, figsize=(size * cols, (size + 0.6) * rows + 0.4),
                              squeeze=False)
     for ax in axes.ravel():
@@ -101,19 +102,20 @@ def _grid(panels: list[list[tuple[np.ndarray, str]]], title: str, path: Path,
 
 
 # ---------------------------------------------------------------------------
-# Figürler
+# Figures
 # ---------------------------------------------------------------------------
 
 def preprocessing_figure(wb_image: np.ndarray, wb_name: str, clahe_image: np.ndarray,
                          clahe_name: str, path: Path) -> None:
-    """Üst satır: orijinal → median → zemin referanslı beyaz dengesi (zemin renk farkıyla).
-    Alt satır: CLAHE'siz ve CLAHE'li ön işleme; CLAHE'nin maskeye soktuğu gölge kırmızı."""
+    """Top row: original → median → background-referenced white balance (with the background
+    colour cast). Bottom row: preprocessing without and with CLAHE; the shadow CLAHE pulls into
+    the mask in red."""
     steps = preprocess_steps(wb_image, exposure_norm=False)
     top = [(_rgb(steps["original"]), f"original\nbackground colour cast {_background_spread(steps['median']):.1f}"),
            (_rgb(steps["median"]), "median 3×3"),
            (_rgb(steps["gray_world"]),
             f"white balance\nbackground colour cast {_background_spread(steps['gray_world']):.1f}")]
-    plain = preprocess(clahe_image, exposure_norm=False)       # son zincir (CLAHE kapalı)
+    plain = preprocess(clahe_image, exposure_norm=False)       # final chain (CLAHE off)
     with_clahe = clahe_lightness(plain)
     mask_plain = segment_steps(plain)["mask"]
     mask_clahe = segment_steps(with_clahe)["mask"]
@@ -127,8 +129,8 @@ def preprocessing_figure(wb_image: np.ndarray, wb_name: str, clahe_image: np.nda
 
 def segmentation_figure(image: np.ndarray, name: str, dark_image: np.ndarray, dark_name: str,
                         path: Path) -> None:
-    """Üst satır: segmentasyon adımları. Alt satır: yalnız renk kuralı ile koyu piksel koşulu
-    eklenmiş kural; koyu piksel koşulunun eklediği siyahlaşmış bölgeler kırmızı."""
+    """Top row: segmentation steps. Bottom row: the colour rule alone and the rule with the dark
+    pixel condition; the blackened regions added by the dark pixel condition in red."""
     processed = preprocess(image, exposure_norm=False)
     s = segment_steps(processed)
     top = [(_rgb(processed), "preprocessed"), (s["s_otsu"], "S, Otsu"), (s["hue"], "hue range"),
@@ -147,7 +149,7 @@ def segmentation_figure(image: np.ndarray, name: str, dark_image: np.ndarray, da
 
 
 def class_examples_figure(examples: dict[str, tuple[np.ndarray, str]], path: Path) -> None:
-    """Veri seti figürü: sınıf başına bir ham (işlenmemiş) train görüntüsü, olgunluk sırasıyla."""
+    """Dataset figure: one raw (unprocessed) training image per class, in ripeness order."""
     row = [(_rgb(examples[label][0]), f"{label}\n{examples[label][1]}")
            for label in config.CLASSES if label in examples]
     _grid([row], "Class examples — training image with mean hue closest to the class median",
@@ -155,9 +157,9 @@ def class_examples_figure(examples: dict[str, tuple[np.ndarray, str]], path: Pat
 
 
 def pick_misclassified(predictions: pd.DataFrame, column: str = "main") -> list[pd.Series]:
-    """Hata türü başına (config.MISCLASSIFIED_EXAMPLE_TYPES) temsili test hataları: dosya
-    numarası sırasında eşit aralıklı seçilir (kural; gözle seçim yok). Yalnız kayıtlı tahminler
-    okunur, test yeniden çalıştırılmaz."""
+    """Representative test errors per error type (config.MISCLASSIFIED_EXAMPLE_TYPES): chosen at
+    equal steps in file number order (by rule; no choice by eye). Only the saved predictions are
+    read; the test is not run again."""
     rows = predictions.assign(number=predictions["path"].str.extract(r"_(\d+)\.")[0].astype(int))
     picks = []
     for true, predicted, n in config.MISCLASSIFIED_EXAMPLE_TYPES:
@@ -171,7 +173,8 @@ def pick_misclassified(predictions: pd.DataFrame, column: str = "main") -> list[
 
 def misclassified_examples_figure(picks: list[pd.Series], raw_dir: Path, path: Path,
                                   cols: int = 4) -> None:
-    """Hata analizi figürü: seçilen test hataları, başlıkta dosya adı ve gerçek → tahmin."""
+    """Error analysis figure: the chosen test errors, with the file name and true → predicted in
+    the title."""
     panels = [(_rgb(read_image(raw_dir / row["path"])),
                f"{Path(row['path']).stem}\n{row['label']} → {row['main']}") for row in picks]
     _grid([panels[i:i + cols] for i in range(0, len(panels), cols)],
@@ -179,7 +182,7 @@ def misclassified_examples_figure(picks: list[pd.Series], raw_dir: Path, path: P
 
 
 def spot_maps_figure(examples: dict[str, tuple[np.ndarray, str]], path: Path) -> None:
-    """Sınıf başına bir örnek: maske sınırı ve leke haritası (macenta) ile leke oranı."""
+    """One example per class: mask boundary and spot map (magenta) with the spot ratio."""
     top, bottom = [], []
     for label in config.CLASSES:
         if label not in examples:
@@ -195,7 +198,7 @@ def spot_maps_figure(examples: dict[str, tuple[np.ndarray, str]], path: Path) ->
 
 
 def image_figures(image: np.ndarray, name: str, out: Path) -> list[Path]:
-    """Tek görüntünün ara aşamaları: ön işleme, segmentasyon, leke haritası."""
+    """Intermediate stages of a single image: preprocessing, segmentation, spot map."""
     stem = Path(name).stem
     paths = [out / f"{stem}_preprocess.png", out / f"{stem}_segmentation.png",
              out / f"{stem}_spots.png"]
@@ -204,26 +207,28 @@ def image_figures(image: np.ndarray, name: str, out: Path) -> list[Path]:
     processed = preprocess(image, exposure_norm=False)
     mask = segment_steps(processed)["mask"]
     view, ratio = _spot_view(processed, mask)
-    _grid([[(_rgb(_outline(processed, mask)), "maske"), (_rgb(view), f"leke oranı {ratio:.2f}")]],
+    _grid([[(_rgb(_outline(processed, mask)), "mask"), (_rgb(view), f"spot ratio {ratio:.2f}")]],
           name, paths[2], size=3.0)
     return paths
 
 
 # ---------------------------------------------------------------------------
-# Örnek seçimi ve rapor figürleri
+# Example selection and report figures
 # ---------------------------------------------------------------------------
 
 def pick_examples(index: pd.DataFrame, raw_dir: Path, features: pd.DataFrame | None = None
                   ) -> dict[str, str]:
-    """Rapor figürlerinin örnekleri, yalnız train görüntülerinden ve kuralla.
+    """Examples for the report figures, from the training images only and by rule.
 
-    - ``wb``: beyaz dengesinden önce zemin renk farkı en büyük görüntü (etkisi en görünür).
-    - ``clahe``: CLAHE açıkken maskesi en çok büyüyen ``ripe`` görüntü (3.1'deki gölge sızıntısı).
-    - ``dark``: koyu piksel koşulunun maskeyi en çok büyüttüğü ``overripe`` görüntü (3.3).
-    - ``segment``: ``semi_ripe`` sınıfında maske alanı medyana en yakın görüntü (tipik örnek).
-    - ``spot_<sınıf>``: leke oranı sınıf medyanına en yakın görüntü (``features`` verilirse).
-    - ``class_<sınıf>``: ortalama tonu (``hsv_h_mean``) sınıf medyanına en yakın görüntü
-      (veri seti figürü; sınıfın tipik rengini gösterir; ``features``'ta sütun varsa).
+    - ``wb``: image with the largest background colour cast before white balance (most visible
+      effect).
+    - ``clahe``: ``ripe`` image whose mask grows the most with CLAHE on (the shadow leak of 3.1).
+    - ``dark``: ``overripe`` image whose mask the dark pixel condition enlarges the most (3.3).
+    - ``segment``: ``semi_ripe`` image whose mask area is closest to the median (typical example).
+    - ``spot_<class>``: image whose spot ratio is closest to the class median (if ``features`` is
+      given).
+    - ``class_<class>``: image whose mean hue (``hsv_h_mean``) is closest to the class median
+      (dataset figure; shows the typical colour of the class; if the column is in ``features``).
     """
     train = index[index["split"] == "train"]
     wb, clahe, dark, area = {}, {}, {}, {}
@@ -256,7 +261,7 @@ def pick_examples(index: pd.DataFrame, raw_dir: Path, features: pd.DataFrame | N
 
 
 def collect_report_figures(destination: Path = config.REPORT_FIGURES_DIR) -> list[str]:
-    """``config.REPORT_FIGURES``'ı ``destination``'a kopyalar; bulunamayanların listesini döndürür."""
+    """Copy ``config.REPORT_FIGURES`` to ``destination``; return the list of those not found."""
     destination.mkdir(parents=True, exist_ok=True)
     missing = []
     for relative in config.REPORT_FIGURES:
@@ -268,11 +273,12 @@ def collect_report_figures(destination: Path = config.REPORT_FIGURES_DIR) -> lis
     return missing
 
 
-def test_figures(test_dir: Path, out: Path) -> list[Path]:
-    """Son test figürlerini kayıtlı tablolardan yeniden çizer (İngilizce metinle); test yeniden
-    çalıştırılmaz, results/test/ değişmez."""
+def test_figures(test_dir: Path, out: Path, raw_dir: Path = config.RAW_DIR) -> list[Path]:
+    """Redraw the final test figures from the saved tables (with English text); the test is not
+    run again and results/test/ does not change."""
     from src.baseline import plot_confusion
-    from src.evaluate import confusion_title, plot_robustness
+    from src.evaluate import (confusion_title, misclassified_title, plot_misclassified,
+                              plot_robustness)
     written = []
     for column in ("main", "baseline"):
         csv = test_dir / f"confusion_{column}.csv"
@@ -285,12 +291,18 @@ def test_figures(test_dir: Path, out: Path) -> list[Path]:
     if csv.is_file():
         plot_robustness(pd.read_csv(csv), out / "test_robustness.png")
         written.append(out / "test_robustness.png")
+    csv = test_dir / "test_predictions.csv"
+    if csv.is_file():
+        path = out / "misclassified_main.png"
+        plot_misclassified(pd.read_csv(csv), "main", raw_dir, misclassified_title("main"), path)
+        written.append(path)
     return written
 
 
 def report_figures(raw_dir: Path, features_csv: Path, out: Path = config.REPORT_FIGURES_DIR
                    ) -> dict[str, str]:
-    """Raporun pipeline figürlerini üretir ve sonuç figürlerini toplar; seçilen örnekleri döndürür."""
+    """Produce the report's pipeline figures and collect the result figures; return the chosen
+    examples."""
     index = load_split()
     features = pd.read_csv(features_csv) if Path(features_csv).is_file() else None
     picks = pick_examples(index, raw_dir, features)
@@ -311,34 +323,34 @@ def report_figures(raw_dir: Path, features_csv: Path, out: Path = config.REPORT_
     if predictions_csv.is_file():
         misclassified_examples_figure(pick_misclassified(pd.read_csv(predictions_csv)), raw_dir,
                                       out / "misclassified_examples.png")
-    test_figures(config.TEST_DIR, out)
+    test_figures(config.TEST_DIR, out, raw_dir)
     missing = collect_report_figures(out)
     if missing:
-        print("Bulunamayan sonuç figürleri (önce ilgili betikleri çalıştırın):", *missing, sep="\n  ")
+        print("Result figures not found (run the producing scripts first):", *missing, sep="\n  ")
     return picks
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Komut satırı: tek görüntü figürleri ya da rapor figürleri."""
+    """Command line: single image figures or report figures."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--image", type=Path, help="tek görüntünün ara aşamaları")
+    parser.add_argument("--image", type=Path, help="intermediate stages of a single image")
     parser.add_argument("--out", type=Path, default=config.FIGURES_DIR)
     parser.add_argument("--report", action="store_true",
-                        help="rapor figürleri → report/figures/ (örnekler yalnız train'den)")
+                        help="report figures → report/figures/ (examples from the training set only)")
     parser.add_argument("--raw", type=Path, default=config.RAW_DIR)
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
     args = parser.parse_args(argv)
     if not args.image and not args.report:
-        parser.error("--image veya --report gerekli")
+        parser.error("--image or --report is required")
     if args.image:
         for path in image_figures(read_image(args.image), args.image.name, args.out):
-            print(f"Yazıldı: {path}")
+            print(f"Written: {path}")
     if args.report:
         picks = report_figures(args.raw, args.features)
-        print("Seçilen örnekler (train):")
+        print("Chosen examples (training set):")
         for key, path in picks.items():
             print(f"  {key:16s} {path}")
-        print(f"Yazıldı: {config.REPORT_FIGURES_DIR}/")
+        print(f"Written: {config.REPORT_FIGURES_DIR}/")
 
 
 if __name__ == "__main__":

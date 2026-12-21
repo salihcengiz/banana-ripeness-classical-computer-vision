@@ -1,4 +1,4 @@
-"""demo.py testleri: ara adımlar, kural tabanlı karar yolu, figür ve komut satırı (sentetik veri)."""
+"""demo.py tests: intermediate steps, rule-based decision path, figure and command line (synthetic data)."""
 
 import json
 from pathlib import Path
@@ -25,7 +25,7 @@ COLORS = {"unripe": (60, 170, 90), "semi_ripe": (40, 190, 200),     # BGR
 def _scene(color: tuple[int, int, int], shift: int = 0) -> np.ndarray:
     image = np.full((96, 96, 3), PAPER, dtype=np.uint8)
     cv2.ellipse(image, (48 + shift, 48), (32, 14), 15, 0, 360, color, -1)
-    cv2.circle(image, (48 + shift, 48), 4, (30, 60, 110), -1)            # kahverengi leke
+    cv2.circle(image, (48 + shift, 48), 4, (30, 60, 110), -1)            # brown spot
     return image
 
 
@@ -43,7 +43,7 @@ def bundle() -> dict:
 
 
 def _baseline(spot: float = 0.4, green: float = 0.1, hue: float = 24.0) -> RuleBasedClassifier:
-    """Eşikleri elle verilmiş kural tabanlı model (fit gerektirmez)."""
+    """Rule-based model with hand-set thresholds (needs no fit)."""
     model = RuleBasedClassifier()
     model.thresholds_ = {"spot_ratio": spot, "ratio_green": green, "hsv_h_mean": hue}
     model.classes_ = np.array(sorted(config.CLASSES))
@@ -55,12 +55,12 @@ def test_steps_match_prediction_and_are_consistent(bundle: dict) -> None:
     result = demo_steps(image, bundle, _baseline())
     prediction = predict_image(image, bundle)
     assert result["prediction"]["label"] == prediction["label"]
-    assert np.array_equal(result["segment"]["mask"], prediction["mask"])        # aynı zincir
+    assert np.array_equal(result["segment"]["mask"], prediction["mask"])        # same chain
     spots = result["prediction"]["spots"]
     assert np.array_equal(result["brown_spots"] | result["dark_spots"], spots)
     assert not (result["brown_spots"] & result["dark_spots"]).any()
     assert not (result["green"] & result["yellow"]).any()
-    assert not ((result["green"] | result["yellow"]) & ~result["mask"]).any()   # yalnız maske içi
+    assert not ((result["green"] | result["yellow"]) & ~result["mask"]).any()   # inside the mask only
     assert {"spread_before", "spread_after", "s_threshold", "reference_v", "exposure_gain",
             "mask_ratio"} <= set(result["stats"])
     assert result["stats"]["s_threshold"] >= config.SEG_S_MIN
@@ -75,7 +75,7 @@ def test_baseline_path_stops_at_first_rule() -> None:
     path = baseline_path({"spot_ratio": 0.1, "ratio_green": 0.0, "hsv_h_mean": 20}, model)
     assert path[-1]["label"] == config.BASELINE_DEFAULT and path[-1]["value"] is None
     features = {"spot_ratio": 0.1, "ratio_green": 0.0, "hsv_h_mean": 20}
-    expected = model.predict(pd.DataFrame([features]))[0]                       # modelle aynı karar
+    expected = model.predict(pd.DataFrame([features]))[0]                       # same decision as the model
     assert path[-1]["label"] == expected
 
 
@@ -85,7 +85,7 @@ def test_fit_baseline_uses_only_train(tmp_path: Path) -> None:
     for k, label in enumerate(config.CLASSES):
         for i in range(20):
             split = "test" if i >= 15 else "train"
-            value = k + rng.normal(0, 0.1) + (50 if split == "test" else 0)      # test uç değerli
+            value = k + rng.normal(0, 0.1) + (50 if split == "test" else 0)      # extreme test values
             rows.append({"path": f"{label}/{i}.jpg", "label": label, "split": split,
                          "spot_ratio": value, "ratio_green": -value, "hsv_h_mean": -value})
     table = pd.DataFrame(rows)
@@ -94,7 +94,7 @@ def test_fit_baseline_uses_only_train(tmp_path: Path) -> None:
     train = table[table["split"] == "train"]
     reference = RuleBasedClassifier().fit(train, train["label"].to_numpy())
     assert fitted.thresholds_ == reference.thresholds_
-    assert fit_baseline(tmp_path / "yok.csv") is None
+    assert fit_baseline(tmp_path / "missing.csv") is None
 
 
 def test_step_images_and_figure(bundle: dict, tmp_path: Path) -> None:
@@ -103,7 +103,7 @@ def test_step_images_and_figure(bundle: dict, tmp_path: Path) -> None:
     names = [name for name, _, _ in steps]
     assert len(names) == len(set(names)) == 19 and names == sorted(names)
     assert all(img.shape[:2] == (96, 96) for _, img, _ in steps)
-    plot_demo(result, tmp_path / "demo.png", title="sentetik")
+    plot_demo(result, tmp_path / "demo.png", title="synthetic")
     assert (tmp_path / "demo.png").stat().st_size > 0
 
 
@@ -116,14 +116,14 @@ def test_no_banana_still_draws(bundle: dict, tmp_path: Path) -> None:
 
 def test_main_writes_figure_steps_and_json(bundle: dict, tmp_path: Path) -> None:
     joblib.dump(bundle, tmp_path / "model.joblib")
-    image_path = tmp_path / "muz.png"
+    image_path = tmp_path / "banana.png"
     write_image(image_path, _scene(COLORS["ripe"]))
     out = tmp_path / "demo"
     main(["--image", str(image_path), "--out", str(out), "--model", str(tmp_path / "model.joblib"),
-          "--features", str(tmp_path / "yok.csv"), "--steps", "--json"])
-    assert (out / "muz_demo.png").stat().st_size > 0
-    assert len(list((out / "muz_steps").glob("*.png"))) == 19
-    info = json.loads((out / "muz_demo.json").read_text(encoding="utf-8"))
+          "--features", str(tmp_path / "missing.csv"), "--steps", "--json"])
+    assert (out / "banana_demo.png").stat().st_size > 0
+    assert len(list((out / "banana_steps").glob("*.png"))) == 19
+    info = json.loads((out / "banana_demo.json").read_text(encoding="utf-8"))
     assert info["label"] in config.CLASSES
-    assert info["baseline_label"] is None and info["baseline_path"] == []        # features.csv yok
+    assert info["baseline_label"] is None and info["baseline_path"] == []        # no features.csv
     assert "s_threshold" in info["steps"]

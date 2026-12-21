@@ -1,4 +1,4 @@
-"""visualize.py testleri: figürler yazılıyor mu, örnekler yalnız train'den mi seçiliyor."""
+"""visualize.py tests: are the figures written, are the examples chosen from train only."""
 
 from pathlib import Path
 
@@ -19,10 +19,10 @@ COLORS = {"unripe": (60, 170, 90), "semi_ripe": (40, 190, 200),
 
 
 def _scene(color: tuple[int, int, int], shift: int = 0, tint: int = 0) -> np.ndarray:
-    paper = (PAPER[0] + tint, PAPER[1], PAPER[2] - tint)                # renk kaymalı zemin
+    paper = (PAPER[0] + tint, PAPER[1], PAPER[2] - tint)                # background with a colour cast
     image = np.full((96, 96, 3), paper, dtype=np.uint8)
     cv2.ellipse(image, (48 + shift, 48), (32, 14), 15, 0, 360, color, -1)
-    cv2.circle(image, (48 + shift, 48), 4, (30, 60, 110), -1)            # kahverengi leke
+    cv2.circle(image, (48 + shift, 48), 4, (30, 60, 110), -1)            # brown spot
     return image
 
 
@@ -51,7 +51,7 @@ def test_pick_examples_uses_only_train(tmp_path: Path) -> None:
     for label, color in COLORS.items():
         for i in range(3):
             path = f"{label}/{label}_{i}.png"
-            # Test görüntüleri en "çarpıcı" olanlar: seçilirlerse test sızmış olur.
+            # The test images are the most "striking" ones: picking them would leak the test set.
             tint = 40 if i == 2 else 5 * i
             write_image(tmp_path / path, _scene(color, shift=4 * i, tint=tint))
             rows.append({"path": path, "label": label, "split": "test" if i == 2 else "train",
@@ -64,21 +64,21 @@ def test_pick_examples_uses_only_train(tmp_path: Path) -> None:
     assert {"wb", "clahe", "dark", "segment"} <= set(picks)
     assert {f"spot_{label}" for label in COLORS} <= set(picks)
     assert {f"class_{label}" for label in COLORS} <= set(picks)
-    assert picks["wb"].endswith("_1.png")                                # train'de en kaymalı
+    assert picks["wb"].endswith("_1.png")                                # strongest cast in train
 
 
 def test_collect_report_figures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "results").mkdir()
-    (tmp_path / "results" / "var.png").write_bytes(b"png")
+    (tmp_path / "results" / "present.png").write_bytes(b"png")
     monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
-    monkeypatch.setattr(config, "REPORT_FIGURES", ("results/var.png", "results/yok.png"))
+    monkeypatch.setattr(config, "REPORT_FIGURES", ("results/present.png", "results/missing.png"))
     missing = collect_report_figures(tmp_path / "report")
-    assert missing == ["results/yok.png"]
-    assert (tmp_path / "report" / "var.png").read_bytes() == b"png"
+    assert missing == ["results/missing.png"]
+    assert (tmp_path / "report" / "present.png").read_bytes() == b"png"
 
 
 def test_pick_misclassified_follows_types() -> None:
-    """Yalnız tanımlı hata türleri seçilir; tür başına en çok istenen sayı, numara sırasıyla."""
+    """Only the defined error types are chosen; at most the requested count per type, by number."""
     rows = [(f"Overripe/Overripe_{i}.jpg", "overripe", "semi_ripe") for i in range(1, 11)]
     rows += [("Ripe/Ripe_1.jpg", "ripe", "ripe"), ("Ripe/Ripe_2.jpg", "ripe", "semi_ripe"),
              ("Green/Green_1.jpg", "unripe", "semi_ripe")]

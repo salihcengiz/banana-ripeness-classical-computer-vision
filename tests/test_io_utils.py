@@ -1,4 +1,4 @@
-"""io_utils.py testleri: okuma, listeleme, yakın kopya gruplama ve train/test ayrımı."""
+"""io_utils.py tests: reading, listing, near-duplicate grouping and the train/test split."""
 
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from src.io_utils import (file_number, list_images, load_dataset_index, load_ses
 
 
 def _noise(seed: int) -> np.ndarray:
-    """Küçültülünce de birbirinden farklı kalan blok desenli görüntü."""
+    """A block-patterned image that stays distinct even after downscaling."""
     blocks = np.random.default_rng(seed).integers(0, 256, (8, 8, 3), dtype=np.uint8)
     return blocks.repeat(8, axis=0).repeat(8, axis=1)
 
@@ -25,16 +25,17 @@ def raw_dir(tmp_path: Path) -> Path:
     return tmp_path
 
 
-# --- okuma / yazma ---
+# --- read / write ---
 
-def test_read_returns_bgr_and_handles_turkish_path(tmp_path: Path) -> None:
+def test_read_returns_bgr_and_handles_non_ascii_path(tmp_path: Path) -> None:
+    # The folder name contains Turkish letters on purpose: cv2.imread fails on non-ASCII paths.
     blue = np.zeros((20, 30, 3), dtype=np.uint8)
     blue[..., 0] = 255
-    write_image(tmp_path / "görüntü_şğı" / "mavi.png", blue)
-    assert np.array_equal(read_image(tmp_path / "görüntü_şğı" / "mavi.png"), blue)
+    write_image(tmp_path / "görüntü_şğı" / "blue.png", blue)
+    assert np.array_equal(read_image(tmp_path / "görüntü_şğı" / "blue.png"), blue)
 
 
-@pytest.mark.parametrize("content", [b"", b"resim degil"])
+@pytest.mark.parametrize("content", [b"", b"not an image"])
 def test_corrupt_file_raises(tmp_path: Path, content: bytes) -> None:
     (tmp_path / "x.jpg").write_bytes(content)
     with pytest.raises(ValueError):
@@ -43,10 +44,10 @@ def test_corrupt_file_raises(tmp_path: Path, content: bytes) -> None:
 
 def test_missing_file_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        read_image(tmp_path / "yok.jpg")
+        read_image(tmp_path / "missing.jpg")
 
 
-# --- listeleme ---
+# --- listing ---
 
 def test_list_filters_extensions_and_excluded(raw_dir: Path) -> None:
     write_image(raw_dir / "Ripe" / "b.JPG", _noise(1))
@@ -65,7 +66,7 @@ def test_missing_data_raises(tmp_path: Path) -> None:
         list_images(tmp_path)
 
 
-# --- gruplama ---
+# --- grouping ---
 
 def test_near_duplicates_share_group() -> None:
     a, b = _noise(1), _noise(2)
@@ -74,13 +75,13 @@ def test_near_duplicates_share_group() -> None:
     assert groups[0] == groups[2] != groups[1]
 
 
-# --- çekim grupları ---
+# --- shooting groups ---
 
 def test_file_number() -> None:
     assert file_number("Ripe/Ripe_157.JPG") == 157
     assert file_number("Semi-ripe/Semi_ripe_3.jpeg") == 3
     with pytest.raises(ValueError):
-        file_number("Ripe/foto.jpg")
+        file_number("Ripe/photo.jpg")
 
 
 def _sessions(tmp_path: Path, rows: list[tuple]) -> pd.DataFrame:
@@ -90,10 +91,10 @@ def _sessions(tmp_path: Path, rows: list[tuple]) -> pd.DataFrame:
 
 
 def test_load_sessions_rejects_overlap_and_bad_kind(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="çakışan"):
+    with pytest.raises(ValueError, match="overlapping"):
         _sessions(tmp_path, [("ripe", 1, 5, "set"), ("ripe", 5, 9, "run")])
     with pytest.raises(ValueError, match="kind"):
-        _sessions(tmp_path, [("ripe", 1, 5, "gün")])
+        _sessions(tmp_path, [("ripe", 1, 5, "day")])
 
 
 def test_session_groups_sets_runs_and_s2_merge(tmp_path: Path) -> None:
@@ -103,25 +104,25 @@ def test_session_groups_sets_runs_and_s2_merge(tmp_path: Path) -> None:
     index = pd.DataFrame({"path": [f"Ripe/Ripe_{n}.jpg" for n in range(1, 13)], "label": "ripe"})
     s1 = session_groups(index, sessions)
     s2 = session_groups(index, sessions, merge_sets=3)
-    assert s1.nunique() == 5 and s1[8] == s1[11] == "ripe_run9"       # run tek grup
-    assert s2.nunique() == 3                                          # 3 set + 1 set + run
-    assert s2[0] == s2[5] != s2[6]                                    # set 1-3 birleşti, 4 ayrı
+    assert s1.nunique() == 5 and s1[8] == s1[11] == "ripe_run9"       # a run is one group
+    assert s2.nunique() == 3                                          # 3 sets + 1 set + run
+    assert s2[0] == s2[5] != s2[6]                                    # sets 1-3 merged, 4 separate
     missing = pd.DataFrame({"path": ["Ripe/Ripe_99.jpg"], "label": ["ripe"]})
-    with pytest.raises(ValueError, match="çekim aralığında değil"):
+    with pytest.raises(ValueError, match="not in any shooting range"):
         session_groups(missing, sessions)
 
 
 def test_linked_groups_are_merged() -> None:
     groups = pd.Series(["a", "a", "b", "c", "d"])
-    dup = pd.Series([0, 1, 1, 2, 2])                                  # a~b, c~d (kopya bağı)
+    dup = pd.Series([0, 1, 1, 2, 2])                                  # a~b, c~d (duplicate link)
     merged = merge_linked_groups(groups, dup)
     assert merged[0] == merged[2] == "a+b" and merged[3] == merged[4] == "c+d"
 
 
-# --- train/test ayrımı ---
+# --- train/test split ---
 
 def _fake_index(seed: int = 0) -> pd.DataFrame:
-    """4 sınıf; her sınıfta 2-4 görüntülük 20 çekim grubu, S2 ikişer grubu birleştirir."""
+    """4 classes; 20 shooting groups of 2-4 images per class, S2 merges groups in pairs."""
     rng = np.random.default_rng(seed)
     rows, group = [], 0
     for label in config.CLASSES:
@@ -144,7 +145,7 @@ def test_split_keeps_groups_together_and_classes_balanced() -> None:
 
 
 def test_split_impossible_rule_raises() -> None:
-    # Bir sınıfta tek dev grup: TEST_MIN_GROUPS gruptan %20 kurulamaz, açık hata beklenir.
+    # One giant group in a class: 20% cannot be built from TEST_MIN_GROUPS groups, a clear error is expected.
     index = _fake_index()
     index.loc[index["label"] == "ripe", ["group_id", "group_s2"]] = 999
     with pytest.raises(RuntimeError, match="ripe"):
@@ -157,15 +158,15 @@ def test_split_is_deterministic() -> None:
 
 def test_missing_split_file_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        load_split(tmp_path / "yok.csv")
+        load_split(tmp_path / "missing.csv")
 
 
-# --- gerçek veri seti ---
+# --- real dataset ---
 
 @pytest.fixture(scope="module")
 def dataset() -> pd.DataFrame:
     if not any((config.RAW_DIR / "Green").glob("*.jpg")):
-        pytest.skip("Veri seti data/raw altında değil")
+        pytest.skip("Dataset is not under data/raw")
     return load_dataset_index()
 
 
@@ -186,19 +187,19 @@ def test_groups_do_not_mix_classes(dataset: pd.DataFrame) -> None:
 
 def test_near_duplicates_never_split_across_sessions(dataset: pd.DataFrame) -> None:
     assert (dataset.groupby("dup_group")["group_id"].nunique() == 1).all()
-    assert (dataset.groupby("group_id")["group_s2"].nunique() == 1).all()   # S2, S1'i bölmez
+    assert (dataset.groupby("group_id")["group_s2"].nunique() == 1).all()   # S2 does not split S1
 
 
 def test_known_session_structure(dataset: pd.DataFrame) -> None:
     group = dataset.set_index("path")["group_id"]
-    same_day = [f"Green/Green_{n}.jpg" for n in range(17, 23)]             # gün seti 17-22
+    same_day = [f"Green/Green_{n}.jpg" for n in range(17, 23)]             # day set 17-22
     assert group[same_day].nunique() == 1 and group["Green/Green_23.jpg"] != group[same_day[0]]
-    # Ripe_140 / Ripe_196: rötuşlu kopya; bölümleri (100-152 ve 182-198) birleşmiş olmalı
+    # Ripe_140 / Ripe_196: retouched duplicate; their sessions (100-152 and 182-198) must be merged
     assert group["Ripe/Ripe_140.jpg"] == group["Ripe/Ripe_196.jpg"] == group["Ripe/Ripe_120.jpg"]
 
 
 def test_saved_split_matches_dataset(dataset: pd.DataFrame) -> None:
-    """splits/split.csv güncel veri seti ve çekim gruplarıyla aynı olmalı, grup bölünmemeli."""
+    """splits/split.csv must match the current dataset and shooting groups, no group split."""
     split = load_split()
     cols = ["path", "label", "group_id", "group_s2"]
     assert list(split.columns) == list(config.META_COLUMNS)
