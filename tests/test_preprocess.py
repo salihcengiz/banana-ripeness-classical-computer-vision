@@ -1,4 +1,4 @@
-"""preprocess.py testleri: boyutlandırma, gürültü, beyaz dengesi, CLAHE ve zincir."""
+"""preprocess.py tests: resizing, noise, white balance, CLAHE and the chain."""
 
 import cv2
 import numpy as np
@@ -15,13 +15,13 @@ def _image(h: int, w: int, seed: int = 0) -> np.ndarray:
     return np.random.default_rng(seed).integers(0, 256, (h, w, 3), dtype=np.uint8)
 
 
-# --- boyutlandırma ---
+# --- resizing ---
 
 @pytest.mark.parametrize("shape, expected", [
-    ((256, 256), (256, 256)),   # veri setinin boyutu: değişmez
-    ((246, 223), (246, 223)),   # Ripe_157 gibi küçük görüntü: büyütülmez
+    ((256, 256), (256, 256)),   # dataset size: unchanged
+    ((246, 223), (246, 223)),   # a small image like Ripe_157: not enlarged
     ((100, 80), (100, 80)),
-    ((384, 512), (192, 256)),   # küçültülür, en-boy korunur
+    ((384, 512), (192, 256)),   # shrunk, aspect ratio kept
     ((1024, 300), (256, 75)),
 ])
 def test_resize_long_side(shape: tuple[int, int], expected: tuple[int, int]) -> None:
@@ -35,7 +35,7 @@ def test_resize_returns_copy_when_unchanged() -> None:
     assert np.array_equal(image, before)
 
 
-# --- gürültü ---
+# --- noise ---
 
 def test_median_removes_salt_noise() -> None:
     image = np.full((9, 9, 3), 100, dtype=np.uint8)
@@ -43,10 +43,10 @@ def test_median_removes_salt_noise() -> None:
     assert (median_denoise(image) == 100).all()
 
 
-# --- beyaz dengesi ---
+# --- white balance ---
 
 def _scene(paper: tuple[int, int, int], banana: tuple[int, int, int]) -> np.ndarray:
-    """Renkli kâğıt zemin üzerinde dikdörtgen bir 'muz' (BGR)."""
+    """A rectangular 'banana' on a coloured paper background (BGR)."""
     image = np.zeros((64, 64, 3), dtype=np.uint8)
     image[:] = paper
     image[20:44, 10:54] = banana
@@ -54,31 +54,31 @@ def _scene(paper: tuple[int, int, int], banana: tuple[int, int, int]) -> np.ndar
 
 
 def test_gray_world_neutralizes_background_only_from_paper() -> None:
-    # Mavimsi ışık altında kâğıt + sarı muz; muz ortalamaya katılmamalı.
+    # Paper + yellow banana under bluish light; the banana must not enter the mean.
     out = gray_world(_scene(paper=(215, 205, 195), banana=(40, 190, 210)))
     paper = out[0, 0].astype(int)
     assert paper.max() - paper.min() <= 1
 
 
 def test_gray_world_ignores_banana_color() -> None:
-    # Zemin zaten nötr: muz ne renk olursa olsun görüntü değişmemeli
-    # (klasik gray-world sarı muz yüzünden zemine mavi eklerdi).
+    # The background is already neutral: the image must not change whatever the banana colour
+    # (the classic gray-world would add blue to the background because of the yellow banana).
     for banana in [(40, 190, 210), (60, 160, 90)]:
         scene = _scene(paper=(210, 210, 210), banana=banana)
         assert np.array_equal(gray_world(scene), scene)
 
 
 def test_gray_world_skips_without_background() -> None:
-    yellow = _scene(paper=(40, 190, 210), banana=(40, 190, 210))   # zemin yok
+    yellow = _scene(paper=(40, 190, 210), banana=(40, 190, 210))   # no background
     assert np.array_equal(gray_world(yellow), yellow)
 
 
 def test_gray_world_handles_empty_channel() -> None:
-    scene = _scene(paper=(0, 0, 0), banana=(40, 190, 210))         # zemin siyah
+    scene = _scene(paper=(0, 0, 0), banana=(40, 190, 210))         # black background
     assert np.array_equal(gray_world(scene), scene)
 
 
-# --- zemine göre parlaklık normalizasyonu ---
+# --- background-based exposure normalization ---
 
 def _v(image: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 2].astype(int)
@@ -90,7 +90,7 @@ def test_exposure_brings_paper_to_target() -> None:
 
 
 def test_exposure_undoes_global_scaling() -> None:
-    # Işık şiddeti k ile değişince (zemin kırpılmıyorsa) normalize edilmiş görüntü aynı kalır.
+    # When light intensity changes by k (and the background is not clipped) the normalized image stays the same.
     scene = _scene(paper=(200, 200, 200), banana=(40, 190, 210))
     reference = normalize_exposure(scene)
     for factor in (0.6, 0.8, 1.2):
@@ -99,13 +99,13 @@ def test_exposure_undoes_global_scaling() -> None:
 
 
 def test_exposure_keeps_hue_and_skips_without_background() -> None:
-    # Muz rengi, ölçeklenince (196 / 150) 255'e kırpılmayacak kadar koyu: kırpma tonu kaydırır.
+    # The banana colour is dark enough not to clip at 255 when scaled (196 / 150): clipping shifts the hue.
     scene = _scene(paper=(150, 150, 150), banana=(30, 140, 160))
     hue = lambda img: cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[20:44, 10:54, 0].astype(int)
     assert np.abs(hue(normalize_exposure(scene)) - hue(scene)).max() <= 1
-    yellow = _scene(paper=(40, 190, 210), banana=(40, 190, 210))   # zemin yok
+    yellow = _scene(paper=(40, 190, 210), banana=(40, 190, 210))   # no background
     assert np.array_equal(normalize_exposure(yellow), yellow)
-    black = _scene(paper=(0, 0, 0), banana=(40, 190, 210))         # zemin siyah
+    black = _scene(paper=(0, 0, 0), banana=(40, 190, 210))         # black background
     assert np.array_equal(normalize_exposure(black), black)
 
 
@@ -114,7 +114,7 @@ def test_exposure_step_is_off_by_default_and_selectable() -> None:
     assert config.USE_EXPOSURE_NORM is False
     assert "exposure" not in preprocess_steps(image)
     steps = preprocess_steps(image, exposure_norm=True)
-    assert list(steps)[list(steps).index("gray_world") + 1] == "exposure"   # beyaz dengesinden sonra
+    assert list(steps)[list(steps).index("gray_world") + 1] == "exposure"   # after the white balance
     assert np.array_equal(preprocess(image, exposure_norm=True), list(steps.values())[-1])
     assert abs(_v(preprocess(image, exposure_norm=True))[0, 0] - config.EXPOSURE_TARGET_V) <= 1
 
@@ -127,7 +127,7 @@ def test_clahe_increases_contrast_and_keeps_gray() -> None:
     out = clahe_lightness(gray)
     assert out.shape == gray.shape and out.dtype == np.uint8
     assert out.std() > gray.std()
-    assert np.abs(out.astype(int) - out[..., [0]].astype(int)).max() <= 1  # renk eklenmez
+    assert np.abs(out.astype(int) - out[..., [0]].astype(int)).max() <= 1  # no colour added
 
 
 def test_clahe_keeps_color() -> None:
@@ -137,7 +137,7 @@ def test_clahe_keeps_color() -> None:
     assert np.abs(hue(clahe_lightness(yellow)) - hue(yellow)).max() <= 1
 
 
-# --- zincir ---
+# --- chain ---
 
 def test_steps_order_and_output(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "USE_GRAY_WORLD", True)
@@ -164,21 +164,21 @@ def test_input_not_modified() -> None:
 
 
 @pytest.mark.parametrize("bad", [
-    np.zeros((8, 8), dtype=np.uint8),          # gri tonlama
-    np.zeros((8, 8, 4), dtype=np.uint8),       # alfa kanallı
-    np.zeros((8, 8, 3), dtype=np.float32),     # yanlış tip
+    np.zeros((8, 8), dtype=np.uint8),          # grayscale
+    np.zeros((8, 8, 4), dtype=np.uint8),       # with an alpha channel
+    np.zeros((8, 8, 3), dtype=np.float32),     # wrong dtype
 ])
 def test_invalid_input_raises(bad: np.ndarray) -> None:
     with pytest.raises(ValueError):
         preprocess(bad)
 
 
-# --- gerçek veri seti ---
+# --- real dataset ---
 
 @pytest.fixture(scope="module")
 def dataset() -> pd.DataFrame:
     if not any((config.RAW_DIR / "Green").glob("*.jpg")):
-        pytest.skip("Veri seti data/raw altında değil")
+        pytest.skip("Dataset is not under data/raw")
     return load_dataset_index()
 
 

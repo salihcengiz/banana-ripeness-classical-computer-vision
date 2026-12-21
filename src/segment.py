@@ -1,17 +1,18 @@
-"""AŞAMA 2 — Muzu arka plandan ayırma (ikili maske).
+"""STAGE 2 — Separating the banana from the background (binary mask).
 
-Girdi ön işlenmiş BGR görüntüdür (bkz. ``preprocess.py``). Yöntem HSV üzerindedir ve tüm
-deneylerde aynı parametrelerle çalışır; böylece renk uzayı karşılaştırmasında maskeler sabit
-kalır:
+The input is the preprocessed BGR image (see ``preprocess.py``). The method works in HSV and
+uses the same parameters in every experiment, so the masks stay fixed in the colour space
+comparison:
 
-1. Renk koşulu: S kanalına Otsu (tabanı ``SEG_S_MIN``) **VE** hue ``BANANA_HUE_RANGE`` içinde.
-2. Koyu piksel koşulu: ``V < DARK_V_MAX``. İki koşul **VEYA** ile birleşir; siyahlaşmış
-   muzların doygunluğu düşük olduğu için yalnız renk koşulu onları kaçırır.
-3. Morfolojik opening (gürültü) ve closing (boşluk).
-4. En büyük bağlı bileşen = muz.
-5. Delik doldurma (maskenin içinde kalan lekeler).
+1. Colour condition: Otsu on the S channel (floor ``SEG_S_MIN``) **AND** hue inside
+   ``BANANA_HUE_RANGE``.
+2. Dark pixel condition: ``V < DARK_V_MAX``. The two conditions are combined with **OR**;
+   blackened bananas have low saturation, so the colour condition alone misses them.
+3. Morphological opening (noise) and closing (gaps).
+4. Largest connected component = banana.
+5. Hole filling (spots left inside the mask).
 
-Öğrenen yöntem (K-means, GMM, GrabCut vb.) kullanılmaz.
+No learning method (K-means, GMM, GrabCut etc.) is used.
 """
 
 from __future__ import annotations
@@ -24,15 +25,16 @@ from src import config
 
 
 def _kernel(size: int) -> np.ndarray:
-    """Eliptik yapı elemanı: muzun yuvarlak hatlarına kare kernelden daha iyi uyar."""
+    """Elliptical structuring element: fits the banana's rounded outline better than a square."""
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
 
 
 def largest_component(mask: np.ndarray) -> np.ndarray:
-    """İkili maskede yalnızca en büyük 8-bağlı bileşeni bırakır.
+    """Keep only the largest 8-connected component of a binary mask.
 
-    Her karede tek muz olduğu için en büyük bileşen muzdur; zemindeki kırıntılar, kâğıt
-    kenarları ve küçük gölge parçaları atılır. Bileşen yoksa boş maske döner.
+    Each frame contains one banana, so the largest component is the banana; crumbs on the
+    background, paper edges and small shadow pieces are dropped. Returns an empty mask if
+    there is no component.
     """
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     if count < 2:
@@ -42,11 +44,11 @@ def largest_component(mask: np.ndarray) -> np.ndarray:
 
 
 def large_components(mask: np.ndarray, min_area_ratio: float) -> np.ndarray:
-    """Alanı görüntü alanının ``min_area_ratio`` katından büyük bütün bileşenleri bırakır.
+    """Keep every component whose area exceeds ``min_area_ratio`` times the image area.
 
-    Salkım modu: veri setinde her karede tek muz vardır, ama ``predict.py``'ye verilen dış bir
-    görüntüde birden fazla muz olabilir. En büyük bileşen yalnız bir muzu seçerdi; bu mod
-    belli büyüklüğün üstündeki bütün muzları birlikte tutar (CLAUDE.md §9).
+    Cluster mode: each frame of the dataset contains one banana, but an external image given
+    to ``predict.py`` may contain several. The largest component would select only one banana;
+    this mode keeps every banana above a given size together (CLAUDE.md §9).
     """
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     keep = np.zeros(count, dtype=bool)
@@ -55,10 +57,10 @@ def large_components(mask: np.ndarray, min_area_ratio: float) -> np.ndarray:
 
 
 def fill_holes(mask: np.ndarray) -> np.ndarray:
-    """Maskenin dış sınırıyla tamamen çevrili boşlukları doldurur.
+    """Fill gaps completely enclosed by the outer boundary of the mask.
 
-    Muzun ortasındaki leke veya parlama renk koşulunu sağlamasa da muzun parçasıdır; leke
-    analizi maske içinde yapılacağı için bu pikseller maskeden düşmemelidir.
+    A spot or highlight in the middle of the banana is part of the banana even if it fails the
+    colour condition; spot analysis runs inside the mask, so these pixels must not drop out.
     """
     return np.where(binary_fill_holes(mask > 0), 255, 0).astype(np.uint8)
 
@@ -66,25 +68,27 @@ def fill_holes(mask: np.ndarray) -> np.ndarray:
 def segment_steps(image: np.ndarray,
                   dark_v_max: int | None = config.DARK_V_MAX,
                   all_components: bool = False) -> dict[str, np.ndarray]:
-    """Segmentasyon adımlarını sırayla uygular ve ara maskeleri döndürür.
+    """Apply the segmentation steps in order and return the intermediate masks.
 
-    Anahtarlar: ``s_otsu``, ``hue``, ``color`` (= s_otsu VE hue), ``dark``, ``combined``,
-    ``opened``, ``closed``, ``largest``, ``mask`` (delikleri doldurulmuş son maske).
-    Hepsi görüntüyle aynı boyutta, {0, 255} değerli uint8 dizilerdir.
+    Keys: ``s_otsu``, ``hue``, ``color`` (= s_otsu AND hue), ``dark``, ``combined``,
+    ``opened``, ``closed``, ``largest``, ``mask`` (final mask with holes filled).
+    All are uint8 arrays of the image size with values {0, 255}.
 
-    ``dark_v_max=None`` koyu piksel koşulunu kapatır (yalnız S + hue kuralı); rapordaki
-    iki kuralın karşılaştırması ve eşik taraması için kullanılır. ``all_components=True``
-    salkım modudur: en büyük bileşen yerine ``MIN_COMPONENT_AREA_RATIO``'dan büyük bütün
-    bileşenler tutulur (yalnız ``predict.py``; veri seti ve deneyler varsayılanı kullanır).
+    ``dark_v_max=None`` turns the dark pixel condition off (S + hue rule only); used for the
+    report's comparison of the two rules and for the threshold sweep. ``all_components=True``
+    is cluster mode: instead of the largest component, every component larger than
+    ``MIN_COMPONENT_AREA_RATIO`` is kept (``predict.py`` only; the dataset and the experiments
+    use the default).
     """
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
         raise ValueError(
-            f"BGR uint8 (H, W, 3) görüntü bekleniyordu, gelen: {image.dtype} {image.shape}")
+            f"Expected a BGR uint8 (H, W, 3) image, got: {image.dtype} {image.shape}")
     hue, sat, val = cv2.split(cv2.cvtColor(image, cv2.COLOR_BGR2HSV))
 
-    # Otsu: S histogramını iki gruba (zemin / muz) en iyi ayıran eşiği görüntü başına bulur.
-    # Otsu her zaman iki grup varsaydığı için eşik SEG_S_MIN'in altına inemez: aksi hâlde
-    # muz olmayan düz bir zeminde kâğıdın kendisi muz sayılırdı.
+    # Otsu: finds, per image, the threshold that best splits the S histogram into two groups
+    # (background / banana). Otsu always assumes two groups, so the threshold cannot go below
+    # SEG_S_MIN: otherwise, on a plain background without a banana, the paper itself would
+    # count as banana.
     otsu, _ = cv2.threshold(sat, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     _, s_otsu = cv2.threshold(sat, max(otsu, config.SEG_S_MIN), 255, cv2.THRESH_BINARY)
     if config.USE_HUE_RANGE:
@@ -111,9 +115,9 @@ def segment_steps(image: np.ndarray,
 
 def banana_mask(image: np.ndarray, dark_v_max: int | None = config.DARK_V_MAX,
                 all_components: bool = False) -> np.ndarray:
-    """Ön işlenmiş BGR görüntüden muz maskesi (uint8, muz=255, zemin=0).
+    """Banana mask from a preprocessed BGR image (uint8, banana=255, background=0).
 
-    Muz bulunamazsa hata vermez, boş maske döndürür; öznitelik aşaması bu durumu ele alır.
-    ``all_components`` için bkz. ``segment_steps``.
+    Does not raise if no banana is found; returns an empty mask, which the feature stage
+    handles. See ``segment_steps`` for ``all_components``.
     """
     return segment_steps(image, dark_v_max, all_components)["mask"]

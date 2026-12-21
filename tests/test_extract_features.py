@@ -1,4 +1,4 @@
-"""extract_features.py testleri: küçük sentetik veri setiyle uçtan uca çalıştırma."""
+"""extract_features.py tests: an end-to-end run on a small synthetic dataset."""
 
 from pathlib import Path
 
@@ -18,7 +18,7 @@ COLORS = {"unripe": (60, 170, 90), "semi_ripe": (40, 190, 200),     # BGR
 
 
 def _scene(color: tuple[int, int, int], shift: int) -> np.ndarray:
-    """Açık zeminde düz renkli bir elips (muz)."""
+    """A flat-coloured ellipse (banana) on a light background."""
     image = np.full((96, 96, 3), (215, 215, 210), dtype=np.uint8)
     cv2.ellipse(image, (48 + shift, 48), (32, 14), 15, 0, 360, color, -1)
     return image
@@ -26,7 +26,7 @@ def _scene(color: tuple[int, int, int], shift: int) -> np.ndarray:
 
 @pytest.fixture
 def dataset(tmp_path: Path) -> tuple[Path, Path, pd.DataFrame]:
-    """Her sınıftan 3 görüntü (2 train, 1 test) ve ayrım dosyası."""
+    """3 images per class (2 train, 1 test) and the split file."""
     raw = tmp_path / "raw"
     folder = {label: name for name, label in config.CLASS_MAP.items()}
     rows = []
@@ -52,7 +52,7 @@ def test_table_columns_rows_and_values(dataset) -> None:
     table, masks = extract_table(index, raw, progress=False)
     n_meta = len(config.META_COLUMNS)
     assert list(table.columns[:n_meta]) == list(config.META_COLUMNS)
-    assert table["path"].tolist() == index["path"].tolist()            # sıra korunur
+    assert table["path"].tolist() == index["path"].tolist()            # order is kept
     assert table.shape[1] - n_meta == len(process_image(_scene(COLORS["ripe"], 0))[1])
     assert np.isfinite(table.iloc[:, n_meta:].to_numpy(dtype=float)).all()
     assert set(masks) == set(index["path"]) and all(m.any() for m in masks.values())
@@ -60,12 +60,12 @@ def test_table_columns_rows_and_values(dataset) -> None:
 
 def test_check_index_rejects_mismatch(dataset) -> None:
     raw, _, index = dataset
-    check_index(index, raw)                                             # eşleşiyor: hata yok
-    with pytest.raises(ValueError, match="eşleşmiyor"):
-        check_index(index.iloc[1:], raw)                                # ayrımda eksik dosya
+    check_index(index, raw)                                             # matches: no error
+    with pytest.raises(ValueError, match="do not match"):
+        check_index(index.iloc[1:], raw)                                # file missing from the split
     wrong = index.copy()
     wrong.loc[0, "label"] = "ripe"
-    with pytest.raises(ValueError, match="etiket"):
+    with pytest.raises(ValueError, match="label"):
         check_index(wrong, raw)
 
 
@@ -75,7 +75,7 @@ def test_mask_examples_only_train_and_balanced(dataset) -> None:
     chosen = index.set_index("path").loc[picks]
     assert (chosen["split"] == "train").all()
     assert chosen["label"].value_counts().to_dict() == dict.fromkeys(config.CLASSES, 2)
-    assert mask_examples(index, 8) == picks                            # sabit seed
+    assert mask_examples(index, 8) == picks                            # fixed seed
 
 
 def test_main_writes_csv_and_masks(dataset, tmp_path: Path) -> None:
@@ -95,8 +95,8 @@ def test_brightness_csv_names() -> None:
 
 
 def test_exposure_norm_makes_features_brightness_invariant() -> None:
-    # Zemine göre normalizasyonla karartılmış görüntünün renk öznitelikleri orijinale yakın,
-    # normalizasyonsuz ise V ortalaması k ile birlikte düşer.
+    # With background-based normalization the colour features of a darkened image stay close
+    # to the original; without it the V mean drops with k.
     scene = _scene(COLORS["ripe"], 0)
     dark = change_brightness(scene, 0.6)
     _, plain = process_image(scene)
@@ -105,7 +105,7 @@ def test_exposure_norm_makes_features_brightness_invariant() -> None:
     _, norm_dark = process_image(dark, exposure_norm=True)
     assert plain_dark["hsv_v_mean"] < 0.7 * plain["hsv_v_mean"]
     assert abs(norm_dark["hsv_v_mean"] - norm["hsv_v_mean"]) <= 2
-    assert list(norm) == list(plain)                                     # aynı şablon
+    assert list(norm) == list(plain)                                     # same template
 
 
 def test_main_exposure_norm_default_output(dataset, tmp_path: Path,

@@ -1,4 +1,4 @@
-"""compare_color_spaces.py testleri: kanal seçimi, deney tablosu, dayanıklılık ölçümü, figürler."""
+"""compare_color_spaces.py tests: channel selection, experiment table, robustness, figures."""
 
 from pathlib import Path
 
@@ -7,15 +7,16 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.compare_color_spaces import (channel_columns, compare_feature_sets, plot_comparison,
-                                      plot_robustness, robustness)
+from src.compare_color_spaces import (MASK_NONE, MASK_SHIFTED, channel_columns,
+                                      compare_feature_sets, plot_comparison, plot_robustness,
+                                      robustness)
 from src.train import make_models
 
 SPACES = {"rgb": "rgb_r", "hsv": "hsv_h", "lab": "lab_a"}
 
 
 def _train(per_class: int = 24, seed: int = 0) -> pd.DataFrame:
-    """Ayrık sınıflı küçük tablo: her uzaydan bir kanal + baseline'ın üç özniteliği."""
+    """Small table with separable classes: one channel per space + the baseline's three features."""
     rng = np.random.default_rng(seed)
     rows = []
     for k, label in enumerate(config.CLASSES):
@@ -58,13 +59,13 @@ def test_robustness_unchanged_table_reproduces_cv(small_grids: dict) -> None:
     train = _train()
     sets = {"E1": ["rgb_r_mean", "rgb_r_std"]}
     _, fitted = compare_feature_sets(train, sets, small_grids, log=False)
-    dark = train.assign(rgb_r_mean=train["rgb_r_mean"] - 2)              # "karartılmış" kanal
+    dark = train.assign(rgb_r_mean=train["rgb_r_mean"] - 2)              # "darkened" channel
     result = robustness(train, sets, fitted, {(1.0, False): train, (0.6, False): dark})
     e1 = result[(result["experiment"] == "E1") & (result["model"] == "logreg")]
-    original = e1[e1["mask"] == "—"]["cv_f1_macro"].iloc[0]
-    same = e1[(e1["factor"] == 1.0) & (e1["mask"] == "değişmiş")]["cv_f1_macro"].iloc[0]
+    original = e1[e1["mask"] == MASK_NONE]["cv_f1_macro"].iloc[0]
+    same = e1[(e1["factor"] == 1.0) & (e1["mask"] == MASK_SHIFTED)]["cv_f1_macro"].iloc[0]
     shifted = e1[e1["factor"] == 0.6]["cv_f1_macro"].iloc[0]
-    assert same == pytest.approx(original)                              # değişmemiş → aynı skor
+    assert same == pytest.approx(original)                              # unchanged → same score
     assert shifted < original
     assert "baseline" in set(result["model"])
 

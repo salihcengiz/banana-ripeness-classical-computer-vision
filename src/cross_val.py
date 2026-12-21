@@ -1,17 +1,18 @@
-"""Train içi gruplu çapraz doğrulama: out-of-fold tahmin, birleşik skor ve hiperparametre araması.
+"""Grouped cross-validation inside the training set: out-of-fold prediction, pooled score and
+hyperparameter search.
 
-Bütün yöntemler (baseline, ML modelleri, renk uzayı deneyi) aynı katları (``io_utils.group_kfold``)
-ve aynı ölçütü kullanır:
+All methods (baseline, ML models, colour space experiment) use the same folds
+(``io_utils.group_kfold``) and the same metric:
 
-- **Birleşik out-of-fold skor:** her train görüntüsü, kendisini görmemiş bir modelle (kendi
-  katının dışında eğitilmiş) tahmin edilir; accuracy ve F1-macro bütün katların tahminleri
-  üzerinden tek seferde hesaplanır.
-- **Katlar arası std:** F1-macro'nun kat bazında standart sapması (sonucun ne kadar oynak
-  olduğunu gösterir). Kat F1'i yalnız o katta bulunan sınıflar üzerinden hesaplanır.
+- **Pooled out-of-fold score:** every training image is predicted by a model that has not seen
+  it (trained outside its own fold); accuracy and macro-F1 are computed once over the
+  predictions of all folds.
+- **Fold std:** standard deviation of the per-fold macro-F1 (shows how unstable the result is).
+  A fold's F1 uses only the classes present in that fold.
 
-Neden kat ortalaması değil: çekim gruplarına göre katlar çok dengesizdir (ör. bir katta 13
-``ripe`` görüntü); kat ortalaması küçük katlardaki birkaç hataya fazla ağırlık verir ve bir
-katta bir sınıf hiç yoksa bozulur (history.txt [42]).
+Why not the mean over folds: folds built from shooting groups are very unbalanced (e.g. 13
+``ripe`` images in one fold); the fold mean gives too much weight to a few errors in small
+folds and breaks if a class is missing from a fold (history.txt [42]).
 """
 
 from __future__ import annotations
@@ -29,18 +30,18 @@ from src.io_utils import group_kfold
 
 
 def folds(y: np.ndarray, groups: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Gruplu, stratified ``CV_FOLDS`` kat: (eğitim satırları, doğrulama satırları) listesi."""
+    """Grouped, stratified ``CV_FOLDS`` folds: list of (training rows, validation rows)."""
     return list(group_kfold().split(np.zeros(len(y)), y, groups))
 
 
 def oof_predict(model: BaseEstimator, X: pd.DataFrame, y: np.ndarray,
                 fold_list: list[tuple[np.ndarray, np.ndarray]],
                 X_eval: pd.DataFrame | None = None) -> np.ndarray:
-    """Her satırın out-of-fold tahmini.
+    """Out-of-fold prediction for every row.
 
-    ``X_eval`` verilirse model ``X``'in eğitim satırlarıyla eğitilir ama doğrulama satırları
-    ``X_eval``'den tahmin edilir. Aydınlatma testinde kullanılır: model orijinal görüntülerle
-    eğitilir, parlaklığı değiştirilmiş görüntüler tahmin edilir.
+    If ``X_eval`` is given, the model is trained on the training rows of ``X`` but the
+    validation rows are predicted from ``X_eval``. Used by the illumination test: the model is
+    trained on the original images and images with changed brightness are predicted.
     """
     X_eval = X if X_eval is None else X_eval
     prediction = np.empty(len(y), dtype=object)
@@ -52,7 +53,7 @@ def oof_predict(model: BaseEstimator, X: pd.DataFrame, y: np.ndarray,
 
 def pooled_scores(y: np.ndarray, prediction: np.ndarray,
                   fold_list: list[tuple[np.ndarray, np.ndarray]]) -> dict[str, float]:
-    """Birleşik accuracy ve F1-macro, ayrıca F1-macro'nun katlar arası standart sapması."""
+    """Pooled accuracy and macro-F1, plus the standard deviation of macro-F1 across folds."""
     labels = list(config.CLASSES)
     per_fold = [f1_score(y[v], prediction[v], average="macro", labels=sorted(set(y[v])))
                 for _, v in fold_list]
@@ -63,7 +64,8 @@ def pooled_scores(y: np.ndarray, prediction: np.ndarray,
 
 @dataclass
 class SearchResult:
-    """Hiperparametre aramasının sonucu: en iyi ayar, skorları ve bütün train ile eğitilmiş model."""
+    """Result of a hyperparameter search: best setting, its scores and the model trained on the
+    whole training set."""
 
     params: dict
     scores: dict[str, float]
@@ -74,10 +76,11 @@ class SearchResult:
 
 def search(model: BaseEstimator, grid: dict[str, list], X: pd.DataFrame, y: np.ndarray,
            groups: np.ndarray) -> SearchResult:
-    """Izgaradaki her ayarı birleşik out-of-fold F1-macro ile ölçer; en iyisini bütün train ile eğitir.
+    """Score every setting in the grid with pooled out-of-fold macro-F1; train the best one on
+    the whole training set.
 
-    Eşitlikte ızgarada önce gelen ayar seçilir (deterministik). Bütün ayarların skorları
-    ``tried`` içinde döner.
+    On a tie the setting that comes first in the grid wins (deterministic). The scores of all
+    settings are returned in ``tried``.
     """
     fold_list = folds(y, groups)
     best: SearchResult | None = None

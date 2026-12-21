@@ -1,16 +1,18 @@
-"""AŞAMA 1 — Ön işleme.
+"""STAGE 1 — Preprocessing.
 
-Adımlar (parametreler ``config.py``):
-1. Uzun kenarı ``RESIZE_LONG_SIDE`` olacak şekilde küçültme (en-boy korunur, büyütme yok).
-2. Median blur — tuz-biber gürültüsünü kenarları koruyarak azaltır.
-3. Zemin referanslı gray-world beyaz dengesi — ışık kaynağından gelen renk kaymasını azaltır.
-4. (Deney, varsayılan kapalı) Zemine göre parlaklık normalizasyonu — zeminin parlaklığını
-   sabit bir değere getirir, ışık şiddetindeki farkı azaltır (``USE_EXPOSURE_NORM``).
-5. Lab L kanalına CLAHE — renk bilgisini bozmadan kontrastı dengeler. Varsayılan olarak
-   kapalı (``USE_CLAHE = False``): gölgeleri koyulaştırıp maskeye sokuyordu.
+Steps (parameters in ``config.py``):
+1. Downscale so that the long side is ``RESIZE_LONG_SIDE`` (aspect ratio kept, no upscaling).
+2. Median blur — reduces salt-and-pepper noise while keeping edges.
+3. Background-referenced gray-world white balance — reduces the colour cast of the light source.
+4. (Experiment, off by default) Background-referenced exposure normalization — brings the
+   background brightness to a fixed value, reducing differences in light intensity
+   (``USE_EXPOSURE_NORM``).
+5. CLAHE on the Lab L channel — balances contrast without changing colour. Off by default
+   (``USE_CLAHE = False``): it darkened shadows and pulled them into the mask.
 
-Her adım ayrı, saf bir fonksiyondur: BGR uint8 görüntü alır, yenisini döndürür, girdiyi
-değiştirmez. ``preprocess_steps`` ara sonuçları rapor figürleri için sırayla verir.
+Every step is a separate pure function: it takes a BGR uint8 image, returns a new one and does
+not modify its input. ``preprocess_steps`` returns the intermediate results in order for the
+report figures.
 """
 
 from __future__ import annotations
@@ -22,19 +24,18 @@ from src import config
 
 
 def _check_bgr(image: np.ndarray) -> None:
-    """Girdinin (yükseklik, genişlik, 3) boyutlu uint8 BGR görüntü olduğunu doğrular."""
+    """Check that the input is a (height, width, 3) uint8 BGR image."""
     if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
         raise ValueError(
-            f"BGR uint8 (H, W, 3) görüntü bekleniyordu, gelen: {image.dtype} {image.shape}")
+            f"Expected a BGR uint8 (H, W, 3) image, got: {image.dtype} {image.shape}")
 
 
 def resize_long_side(image: np.ndarray, long_side: int = config.RESIZE_LONG_SIDE) -> np.ndarray:
-    """Uzun kenarı ``long_side`` piksele indirir; en-boy oranı korunur.
+    """Downscale so that the long side is ``long_side`` pixels; the aspect ratio is kept.
 
-    Yalnızca küçültür: büyütme yeni bilgi eklemez, yalnızca enterpolasyon yapar. Veri seti
-    zaten 256×256 olduğu için bu adım esas olarak ``predict.py``'ye verilen büyük dış
-    görüntüler içindir. Küçültmede ``INTER_AREA`` kullanılır: pikselleri ortaladığı için
-    örtüşme (aliasing) üretmez.
+    Only downscales: upscaling adds no information, only interpolation. The dataset is already
+    256×256, so this step is mainly for large external images given to ``predict.py``.
+    ``INTER_AREA`` is used for downscaling: it averages pixels and therefore does not alias.
     """
     h, w = image.shape[:2]
     scale = long_side / max(h, w)
@@ -45,11 +46,11 @@ def resize_long_side(image: np.ndarray, long_side: int = config.RESIZE_LONG_SIDE
 
 
 def median_denoise(image: np.ndarray, ksize: int = config.MEDIAN_KSIZE) -> np.ndarray:
-    """Median blur ile gürültü azaltır.
+    """Reduce noise with a median blur.
 
-    Median, Gaussian'ın aksine kenarları yumuşatmaz ve tek tük aykırı pikselleri (tuz-biber,
-    JPEG kalıntısı) tamamen siler. Kernel 3 tutulur: 256 px'te daha büyük kernel küçük
-    kahverengi lekeleri de silerdi.
+    Unlike a Gaussian, the median does not soften edges and removes isolated outlier pixels
+    (salt-and-pepper, JPEG artefacts) completely. The kernel is kept at 3: at 256 px a larger
+    kernel would also erase small brown spots.
     """
     return cv2.medianBlur(image, ksize)
 
@@ -57,20 +58,21 @@ def median_denoise(image: np.ndarray, ksize: int = config.MEDIAN_KSIZE) -> np.nd
 def gray_world(image: np.ndarray,
                s_max: int = config.WB_BG_S_MAX,
                min_ratio: float = config.WB_BG_MIN_RATIO) -> np.ndarray:
-    """Zemin referanslı gray-world beyaz dengesi.
+    """Background-referenced gray-world white balance.
 
-    Varsayım: zemin (beyaz kâğıt) gridir. Kazançlar yalnızca doygunluğu düşük
-    (``S < s_max``) piksellerden hesaplanır; her kanal bu piksellerin ortak ortalamasına
-    ölçeklenir (kazanç = genel ortalama / kanal ortalaması) ve kazanç tüm görüntüye uygulanır.
-    Böylece ışığın renk kayması giderilir ve muzlar aynı referansa göre karşılaştırılır.
+    Assumption: the background (white paper) is grey. The gains are computed only from
+    low-saturation pixels (``S < s_max``); each channel is scaled to the common mean of these
+    pixels (gain = overall mean / channel mean) and the gain is applied to the whole image.
+    This removes the colour cast of the light and makes bananas comparable against the same
+    reference.
 
-    Neden tüm görüntü değil: klasik gray-world bütün piksellerin ortalamasını kullanır;
-    burada muzun sarı/yeşil pikselleri ortalamayı çeker ve yöntem bunu "düzeltmek" için
-    görüntüye mavi ekler. Etki muzun rengine ve kapladığı alana bağlı olduğundan sınıfa göre
-    değişir (veri setinde zemin kayması 5'ten 11–15'e çıkıyordu; zemin referansıyla 0,3).
+    Why not the whole image: classical gray-world uses the mean of all pixels; here the yellow
+    or green banana pixels pull the mean and the method adds blue to the image to "correct" it.
+    The effect depends on the banana's colour and area and therefore varies by class (in the
+    dataset the background cast went from 5 to 11–15; with the background reference, 0.3).
 
-    Zemin piksellerinin oranı ``min_ratio``'dan azsa (ör. muzun kareyi doldurduğu dış
-    görüntü) ya da bir kanalın ortalaması 0 ise görüntü değiştirilmeden döndürülür.
+    If the fraction of background pixels is below ``min_ratio`` (e.g. an external image where
+    the banana fills the frame) or a channel mean is 0, the image is returned unchanged.
     """
     saturation = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)[..., 1]
     background = saturation < s_max
@@ -88,18 +90,20 @@ def normalize_exposure(image: np.ndarray,
                        target_v: int = config.EXPOSURE_TARGET_V,
                        s_max: int = config.WB_BG_S_MAX,
                        min_ratio: float = config.WB_BG_MIN_RATIO) -> np.ndarray:
-    """Zemine göre parlaklık normalizasyonu: zeminin medyan V'si ``target_v`` olacak şekilde ölçekler.
+    """Background-referenced exposure normalization: scale so that the background median V is
+    ``target_v``.
 
-    Beyaz dengesinin parlaklık karşılığıdır. Gray-world kazançları kanal ortalamalarının
-    oranıdır, bu yüzden ışığın rengini düzeltir ama şiddetini düzeltmez. Burada aynı referans
-    (doygunluğu düşük zemin pikselleri, ``S < s_max``) parlaklık için kullanılır: üç kanal aynı
-    katsayıyla çarpılır, ton ve doygunluk değişmez. Işık şiddeti k ile değişirse zeminin V'si
-    de k ile değişir ve katsayı bunu geri alır (zemin 255'e kırpılmadıkça). Ortalama yerine
-    medyan: zemindeki gölge ve maskeye girmeyen birkaç düşük doygunluklu muz pikseli
-    referansı az etkiler.
+    The brightness counterpart of the white balance. Gray-world gains are ratios of channel
+    means, so they correct the colour of the light but not its intensity. Here the same
+    reference (low-saturation background pixels, ``S < s_max``) is used for brightness: all
+    three channels are multiplied by the same factor, so hue and saturation do not change. If
+    the light intensity changes by k, the background V also changes by k and the factor undoes
+    it (as long as the background is not clipped at 255). Median instead of mean: shadows on
+    the background and a few low-saturation banana pixels outside the mask affect the reference
+    little.
 
-    Zemin piksellerinin oranı ``min_ratio``'dan azsa ya da zeminin medyan V'si 0 ise görüntü
-    değiştirilmeden döndürülür.
+    If the fraction of background pixels is below ``min_ratio`` or the background median V is 0,
+    the image is returned unchanged.
     """
     hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
     background = hsv[..., 1] < s_max
@@ -115,12 +119,11 @@ def normalize_exposure(image: np.ndarray,
 def clahe_lightness(image: np.ndarray,
                     clip_limit: float = config.CLAHE_CLIP_LIMIT,
                     tile_grid: tuple[int, int] = config.CLAHE_TILE_GRID) -> np.ndarray:
-    """Lab uzayında yalnızca L (açıklık) kanalına CLAHE uygular.
+    """Apply CLAHE to the L (lightness) channel of Lab only.
 
-    CLAHE, kontrastı görüntünün parçalarında (tile) ayrı ayrı dengeler; ``clip_limit``
-    histogram tepelerini kırparak gürültünün aşırı güçlenmesini önler (Zuiderveld, 1994).
-    Yalnızca L değiştiği için renk bilgisi (a*, b*) korunur; RGB kanallarına ayrı ayrı
-    uygulamak ise renk tonunu kaydırırdı.
+    CLAHE equalizes contrast separately in tiles of the image; ``clip_limit`` clips histogram
+    peaks so that noise is not over-amplified (Zuiderveld, 1994). Only L changes, so colour
+    (a*, b*) is preserved; applying it to the RGB channels separately would shift the hue.
     """
     lightness, a, b = cv2.split(cv2.cvtColor(image, cv2.COLOR_BGR2LAB))
     clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=tile_grid)
@@ -130,13 +133,13 @@ def clahe_lightness(image: np.ndarray,
 
 def preprocess_steps(image: np.ndarray,
                      exposure_norm: bool | None = None) -> dict[str, np.ndarray]:
-    """Ön işleme adımlarını sırayla uygular ve her adımın çıktısını döndürür.
+    """Apply the preprocessing steps in order and return the output of each step.
 
-    Anahtarlar sırasıyla: ``original``, ``resized``, ``median``, ``gray_world``, ``exposure``,
-    ``clahe``. ``config.USE_GRAY_WORLD`` / ``config.USE_CLAHE`` kapalıysa ilgili adım atlanır
-    ve anahtarı olmaz. ``exposure`` (zemine göre parlaklık normalizasyonu) ``exposure_norm``
-    ile seçilir; ``None`` ise ``config.USE_EXPOSURE_NORM`` (varsayılan kapalı). Son değer, ön
-    işlenmiş görüntüdür.
+    Keys in order: ``original``, ``resized``, ``median``, ``gray_world``, ``exposure``,
+    ``clahe``. If ``config.USE_GRAY_WORLD`` / ``config.USE_CLAHE`` is off, that step is skipped
+    and its key is absent. ``exposure`` (background-referenced exposure normalization) is
+    selected with ``exposure_norm``; ``None`` means ``config.USE_EXPOSURE_NORM`` (off by
+    default). The last value is the preprocessed image.
     """
     _check_bgr(image)
     if exposure_norm is None:
@@ -155,5 +158,5 @@ def preprocess_steps(image: np.ndarray,
 
 
 def preprocess(image: np.ndarray, exposure_norm: bool | None = None) -> np.ndarray:
-    """Görüntüye tüm ön işleme zincirini uygular (bkz. ``preprocess_steps``)."""
+    """Apply the whole preprocessing chain to an image (see ``preprocess_steps``)."""
     return list(preprocess_steps(image, exposure_norm).values())[-1]

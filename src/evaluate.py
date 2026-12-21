@@ -1,25 +1,28 @@
-"""Son test: dondurulmuş protokolle test setinin tek değerlendirmesi (history [53]).
+"""Final test: the single evaluation of the test set with the frozen protocol (history [53]).
 
-Test seti yalnız burada ve bir kez kullanılır. Hiçbir seçim test üzerinde yapılmaz:
+The test set is used only here and only once. No choice is made on the test set:
 
-1. Her deney (``config.COLOR_SPACE_EXPERIMENTS``) × model için hiperparametreler train içinde,
-   renk uzayı deneyindeki aramanın aynısıyla seçilir ve model bütün train ile eğitilir
-   (``compare_color_spaces.compare_feature_sets``). Kural tabanlı model de yalnız train ile.
-2. **Donma kontrolü:** her deneyin train CV'deki en iyi modeli ``config.TEST_BEST_MODELS`` ile,
-   en yüksek skorlu model ``config.TEST_MAIN_MODEL`` ile aynı olmalı. Değilse bir şey (kod,
-   veri, sürüm) değişmiştir; betik test setine dokunmadan durur.
-3. Test skorları: accuracy ve F1-macro; tüm test ve mavi zemin hariç
+1. For every experiment (``config.COLOR_SPACE_EXPERIMENTS``) × model the hyperparameters are
+   chosen inside the training set with the same search as in the colour space experiment, and
+   the model is trained on the whole training set (``compare_color_spaces.compare_feature_sets``).
+   The rule-based model also uses the training set only.
+2. **Freeze check:** the best model of each experiment in the training CV must equal
+   ``config.TEST_BEST_MODELS``, and the highest-scoring model must equal
+   ``config.TEST_MAIN_MODEL``. Otherwise something (code, data, version) has changed; the script
+   stops without touching the test set.
+3. Test scores: accuracy and macro-F1; the whole test set and without the blue background
    (``config.BLUE_BACKGROUND_FILES``, history [42]).
-4. Ana model ve temel model için karışıklık matrisi, sınıf raporu, yanlış sınıflananlar.
-5. McNemar (iki yönlü, kesin binom) ve Holm düzeltmesi: ``config.TEST_MCNEMAR_PAIRS``.
-6. Aydınlatma: parlaklığı değişmiş test görüntüleri (``config.TEST_ROBUSTNESS_EXPERIMENTS``) ve
-   zemine göre parlaklık normalizasyonlu tablolar (``config.TEST_EXPOSURE_EXPERIMENTS``).
+4. Confusion matrix, classification report and misclassified images for the main model and the
+   baseline.
+5. McNemar (two-sided, exact binomial) and Holm correction: ``config.TEST_MCNEMAR_PAIRS``.
+6. Illumination: test images with changed brightness (``config.TEST_ROBUSTNESS_EXPERIMENTS``) and
+   tables with background-referenced exposure normalization (``config.TEST_EXPOSURE_EXPERIMENTS``).
 
-Çıktılar ``results/test/`` altına yazılır. Klasörde sonuç varsa betik ``--force`` olmadan
-çalışmaz: test bir kez değerlendirilir. ``run_info.json`` git commit numarasını, çalışma
-alanının temiz olup olmadığını ve paket sürümlerini kaydeder.
+Outputs are written under ``results/test/``. If the folder already contains results the script
+does not run without ``--force``: the test is evaluated once. ``run_info.json`` records the git
+commit, whether the working tree was clean and the package versions.
 
-Kullanım::
+Usage::
 
     python -m src.evaluate
 """
@@ -45,6 +48,7 @@ from scipy.stats import binomtest
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 
 from src import config
+from src.ablation import VARIANT_CURRENT, VARIANT_NORMALIZED
 from src.baseline import RuleBasedClassifier, plot_confusion
 from src.compare_color_spaces import (REFERENCE_COLOR, SPACE_COLORS, TEXT_COLOR, _style,
                                       compare_feature_sets)
@@ -57,15 +61,18 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 PACKAGES = ("numpy", "scipy", "pandas", "scikit-learn", "scikit-image", "opencv-python",
             "matplotlib", "seaborn", "joblib")
-RESULT_FILE = "test_scores.csv"            # varlığı "test zaten değerlendirildi" demektir
+RESULT_FILE = "test_scores.csv"            # its existence means "the test was already evaluated"
+MAIN_TITLE = f"Main model ({'/'.join(config.TEST_MAIN_MODEL)})"
+BASELINE_TITLE = "Rule-based baseline"
 
 
 # ---------------------------------------------------------------------------
-# Ölçüler
+# Metrics
 # ---------------------------------------------------------------------------
 
 def scores(y: np.ndarray, prediction: np.ndarray, blue: np.ndarray) -> dict[str, float]:
-    """Tüm test ve mavi zemin hariç accuracy / F1-macro (F1 dört sınıfın hepsi üzerinden)."""
+    """Accuracy / macro-F1 on the whole test set and without the blue background (F1 over all
+    four classes)."""
     labels = list(config.CLASSES)
     keep = ~blue
     return {
@@ -78,11 +85,11 @@ def scores(y: np.ndarray, prediction: np.ndarray, blue: np.ndarray) -> dict[str,
 
 
 def mcnemar_exact(y: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray) -> dict[str, float]:
-    """İki yönlü kesin McNemar testi: yalnız iki modelin ayrıştığı örnekler sayılır.
+    """Two-sided exact McNemar test: only the examples on which the two models disagree count.
 
-    ``b`` = A doğru, B yanlış; ``c`` = A yanlış, B doğru. H0 altında b ~ Binom(b + c, 1/2).
-    Kesin binom testi kullanılır, çünkü 167 görüntülük testte ayrışan örnek sayısı küçüktür ve
-    ki-kare yaklaşımı güvenilmez olur.
+    ``b`` = A right, B wrong; ``c`` = A wrong, B right. Under H0, b ~ Binom(b + c, 1/2). The
+    exact binomial test is used because on a 167-image test set the number of disagreements is
+    small and the chi-square approximation is unreliable.
     """
     right_a, right_b = pred_a == y, pred_b == y
     b = int((right_a & ~right_b).sum())
@@ -92,7 +99,7 @@ def mcnemar_exact(y: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray) -> dict
 
 
 def holm(p_values: list[float]) -> list[float]:
-    """Holm–Bonferroni düzeltmesi (sırayla küçülen çarpanlar, sonra monoton yapma)."""
+    """Holm–Bonferroni correction (decreasing multipliers in order, then made monotone)."""
     m = len(p_values)
     order = np.argsort(p_values)
     adjusted = np.empty(m)
@@ -104,23 +111,24 @@ def holm(p_values: list[float]) -> list[float]:
 
 
 # ---------------------------------------------------------------------------
-# Donma kontrolü ve çalıştırma bilgisi
+# Freeze check and run information
 # ---------------------------------------------------------------------------
 
 def check_frozen(cv_table: pd.DataFrame) -> None:
-    """Train CV'deki seçimler dondurulmuş protokolle aynı mı? Değilse test kullanılmadan durur."""
+    """Are the choices in the training CV the same as the frozen protocol? Otherwise stop
+    without using the test set."""
     models = cv_table[cv_table["model"] != "baseline"]
     best = models.loc[models.groupby("experiment")["cv_f1_macro"].idxmax()]
     chosen = dict(zip(best["experiment"], best["model"]))
     expected = {e: m for e, m in config.TEST_BEST_MODELS.items() if e in chosen}
     if chosen != expected or set(chosen) != set(config.TEST_BEST_MODELS):
-        raise RuntimeError(f"Train CV seçimi dondurulmuş listeden farklı (history [53]): "
-                           f"seçilen {chosen}, beklenen {config.TEST_BEST_MODELS}. Test "
-                           f"kullanılmadı.")
+        raise RuntimeError(f"Training CV selection differs from the frozen list (history [53]): "
+                           f"selected {chosen}, expected {config.TEST_BEST_MODELS}. The test set "
+                           f"was not used.")
     top = models.loc[models["cv_f1_macro"].idxmax()]
     if (top["experiment"], top["model"]) != tuple(config.TEST_MAIN_MODEL):
-        raise RuntimeError(f"En yüksek CV skorlu model {top['experiment']}/{top['model']}, "
-                           f"beklenen {config.TEST_MAIN_MODEL}. Test kullanılmadı.")
+        raise RuntimeError(f"Highest CV score model is {top['experiment']}/{top['model']}, "
+                           f"expected {config.TEST_MAIN_MODEL}. The test set was not used.")
 
 
 def _git(*args: str) -> str:
@@ -128,43 +136,44 @@ def _git(*args: str) -> str:
         return subprocess.run(["git", *args], cwd=config.ROOT_DIR, capture_output=True,
                               text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return "bilinmiyor"
+        return "unknown"
 
 
 def run_info(features_csv: Path, n_train: int, n_test: int, n_blue: int) -> dict:
-    """Tekrar üretilebilirlik için: commit, çalışma alanı durumu, sürümler, girdi özeti."""
+    """For reproducibility: commit, working tree state, versions, input summary."""
     versions = {}
     for package in PACKAGES:
         try:
             versions[package] = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:
-            versions[package] = "yok"
+            versions[package] = "missing"
     return {
         "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_commit": _git("rev-parse", "HEAD"),
-        "git_dirty": (None if (status := _git("status", "--porcelain")) == "bilinmiyor"
+        "git_dirty": (None if (status := _git("status", "--porcelain")) == "unknown"
                       else status != ""),
         "python": platform.python_version(),
         "platform": f"{platform.system()} {platform.release()} {platform.machine()}",
         "packages": versions,
-        # Çalışma alanı kirliyse commit numarası kodu tam göstermez: kaynak dosyaların özeti,
-        # commit'ten sonra kodun testteki kodla aynı olduğunu doğrulamak için.
+        # If the working tree is dirty, the commit number does not fully identify the code: a
+        # digest of the source files, to check after the commit that the code is the code used
+        # in the test.
         "code_md5": {p.name: hashlib.md5(p.read_bytes()).hexdigest()
                      for p in sorted((config.ROOT_DIR / "src").glob("*.py"))},
         "features_csv": str(features_csv),
         "features_md5": hashlib.md5(Path(features_csv).read_bytes()).hexdigest(),
         "n_train": n_train, "n_test": n_test, "n_test_blue": n_blue,
-        "protocol": "history [53] DONDURMA",
+        "protocol": "history [53] FREEZE",
     }
 
 
 # ---------------------------------------------------------------------------
-# Figürler
+# Figures
 # ---------------------------------------------------------------------------
 
 def plot_misclassified(rows: pd.DataFrame, prediction_column: str, raw_dir: Path, title: str,
                        path: Path, max_images: int = 48) -> None:
-    """Yanlış sınıflanan test görüntüleri: başlıkta gerçek → tahmin; mavi zeminli olanlar işaretli."""
+    """Misclassified test images: true → predicted in the title; blue-background ones marked."""
     wrong = rows[rows["label"] != rows[prediction_column]].head(max_images)
     n = max(len(wrong), 1)
     cols = min(8, n)
@@ -176,9 +185,9 @@ def plot_misclassified(rows: pd.DataFrame, prediction_column: str, raw_dir: Path
         image = read_image(raw_dir / row.path) if (raw_dir / row.path).is_file() else None
         if image is not None:
             ax.imshow(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
-        name = Path(row.path).stem + (" (mavi)" if row.blue else "")
+        name = Path(row.path).stem + (" (blue)" if row.blue else "")
         ax.set_title(f"{name}\n{row.label} → {getattr(row, prediction_column)}", fontsize=6)
-    fig.suptitle(f"{title} — {len(rows[rows['label'] != rows[prediction_column]])} hata",
+    fig.suptitle(f"{title} — {len(rows[rows['label'] != rows[prediction_column]])} errors",
                  fontsize=9)
     fig.tight_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,8 +195,13 @@ def plot_misclassified(rows: pd.DataFrame, prediction_column: str, raw_dir: Path
     plt.close(fig)
 
 
-# Test aydınlatma figürü: renk deneye göre (aynı model birden çok deneyde olabildiği için
-# modele göre renk çizgileri ayırt edilemez kılıyordu); normalizasyonlu tablo kesikli.
+def misclassified_title(column: str) -> str:
+    """Title of the misclassified figure of the main model or the baseline."""
+    return f"{MAIN_TITLE if column == 'main' else BASELINE_TITLE}, misclassified test images"
+
+
+# Test illumination figure: colour by experiment (the same model can appear in several
+# experiments, so colouring by model made the lines indistinguishable); normalized table dashed.
 EXPERIMENT_STYLE: dict[str, tuple[str, str]] = {
     "E1": ("RGB", SPACE_COLORS["rgb"]), "E2": ("HSV", SPACE_COLORS["hsv"]),
     "E3": ("Lab", SPACE_COLORS["lab"]), "E5-lab": ("Lab + fixed", "#8e5cd9"),
@@ -196,22 +210,21 @@ EXPERIMENT_STYLE: dict[str, tuple[str, str]] = {
 
 
 def confusion_title(column: str, n_images: int) -> str:
-    """Test karışıklık matrisi başlığı (figür metni İngilizce)."""
-    name = (f"Main model ({'/'.join(config.TEST_MAIN_MODEL)})" if column == "main"
-            else "Rule-based baseline")
+    """Title of a test confusion matrix."""
+    name = MAIN_TITLE if column == "main" else BASELINE_TITLE
     return f"{name} — test ({n_images} images)"
 
 
 def plot_robustness(table: pd.DataFrame, path: Path) -> None:
-    """Test setinde parlaklık katsayısı × F1-macro; çizgi başına bir (deney, model, tablo)."""
+    """Brightness factor × macro-F1 on the test set; one line per (experiment, model, table)."""
     fig, ax = plt.subplots(figsize=(7, 4))
     for (experiment, model, variant), rows in table.groupby(["experiment", "model", "variant"],
                                                             sort=False):
         rows = rows.sort_values("factor")
         name, color = EXPERIMENT_STYLE.get(experiment, (experiment, "#333333"))
-        style = "--" if variant == "normalize" else "-"
+        style = "--" if variant == VARIANT_NORMALIZED else "-"
         label = name + ("" if model == "baseline" else f" ({model})")
-        label += ", exposure-normalized" if variant == "normalize" else ""
+        label += ", exposure-normalized" if variant == VARIANT_NORMALIZED else ""
         ax.plot(rows["factor"], rows["test_f1_macro"], linestyle=style, marker="o", markersize=4,
                 linewidth=1.6, color=color, label=label)
     ax.set_xlabel("brightness factor k", fontsize=8, color=TEXT_COLOR)
@@ -226,7 +239,7 @@ def plot_robustness(table: pd.DataFrame, path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Değerlendirme
+# Evaluation
 # ---------------------------------------------------------------------------
 
 def _split(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -236,19 +249,19 @@ def _split(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _aligned(shifted: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
-    """Değiştirilmiş tablonun test satırları, ``test`` sırasıyla (etiket ve ayrım aynı olmalı)."""
+    """Test rows of a changed table in the order of ``test`` (label and split must match)."""
     rows = shifted.set_index("path").loc[test["path"]].reset_index()
     if not ((rows["label"] == test["label"]).all() and (rows["split"] == "test").all()):
-        raise ValueError("Değiştirilmiş tablonun etiketleri veya ayrımı test ile uyuşmuyor")
+        raise ValueError("The labels or split of the changed table do not match the test set")
     return rows
 
 
 def evaluate(table: pd.DataFrame, models: dict, shifted: dict[float, pd.DataFrame],
              table_norm: pd.DataFrame | None, shifted_norm: dict[float, pd.DataFrame]) -> dict:
-    """Dondurulmuş protokolün bütün ölçümleri; dosya yazmaz (bkz. ``main``).
+    """All measurements of the frozen protocol; writes no files (see ``main``).
 
-    ``shifted`` / ``shifted_norm``: katsayı → parlaklığı değişmiş tablo (bütün görüntüler).
-    Döndürür: tablolar (``scores``, ``mcnemar``, ``robustness``), tahminler ve modeller.
+    ``shifted`` / ``shifted_norm``: factor → table with changed brightness (all images).
+    Returns: tables (``scores``, ``mcnemar``, ``robustness``), predictions and models.
     """
     train, test = _split(table)
     y_train, y_test = train["label"].to_numpy(), test["label"].to_numpy()
@@ -256,12 +269,12 @@ def evaluate(table: pd.DataFrame, models: dict, shifted: dict[float, pd.DataFram
     sets = {name: feature_columns(list(table.columns), fs)
             for name, fs in config.COLOR_SPACE_EXPERIMENTS.items()}
 
-    # 1-2: yalnız train ile arama ve eğitim; seçimler dondurulmuş listeyle aynı mı?
+    # 1-2: search and training on the training set only; are the choices the frozen list?
     cv_table, fitted = compare_feature_sets(train, sets, models)
     check_frozen(cv_table)
     baseline = RuleBasedClassifier().fit(train, y_train)
 
-    # 3: test tahminleri ve skorları (ilk kez burada test satırlarına bakılır)
+    # 3: test predictions and scores (the test rows are looked at here for the first time)
     predictions: dict[tuple[str, str], np.ndarray] = {}
     rows = []
     for row in cv_table.itertuples():
@@ -285,7 +298,7 @@ def evaluate(table: pd.DataFrame, models: dict, shifted: dict[float, pd.DataFram
             return ("baseline", "baseline")
         return (name, config.TEST_BEST_MODELS[name])
 
-    # 5: McNemar + Holm (tüm test)
+    # 5: McNemar + Holm (whole test set)
     tests = []
     for a, b in config.TEST_MCNEMAR_PAIRS:
         key_a, key_b = named(a), named(b)
@@ -298,7 +311,8 @@ def evaluate(table: pd.DataFrame, models: dict, shifted: dict[float, pd.DataFram
     mcnemar = pd.DataFrame(tests)
     mcnemar["p_holm"] = holm(mcnemar["p_value"].tolist())
 
-    # 6: aydınlatma — orijinal train ile eğitilmiş modeller, parlaklığı değişmiş test görüntüleri
+    # 6: illumination — models trained on the original training set, test images with changed
+    # brightness
     robust = []
     targets = [named(e) for e in config.TEST_ROBUSTNESS_EXPERIMENTS] + [("baseline", "baseline")]
     for factor, moved in {1.0: table, **shifted}.items():
@@ -308,14 +322,16 @@ def evaluate(table: pd.DataFrame, models: dict, shifted: dict[float, pd.DataFram
                 prediction = baseline.predict(moved_test)
             else:
                 prediction = fitted[(experiment, model)].estimator.predict(moved_test[sets[experiment]])
-            robust.append({"experiment": experiment, "model": model, "variant": "mevcut",
+            robust.append({"experiment": experiment, "model": model, "variant": VARIANT_CURRENT,
                            "factor": factor, **scores(y_test, np.asarray(prediction), blue)})
 
-    # 6b: zemine göre parlaklık normalizasyonu — normalize train ile yeniden ara ve eğit
+    # 6b: background-referenced exposure normalization — search and train again on the
+    # normalized training set
     if table_norm is not None:
         train_n, test_n = _split(table_norm)
         if not ((train_n["path"] == train["path"]).all() and (test_n["path"] == test["path"]).all()):
-            raise ValueError("Normalize tablo ile ana tablo aynı görüntüleri aynı sırada içermiyor")
+            raise ValueError("The normalized table and the main table do not contain the same "
+                             "images in the same order")
         norm_sets = {e: sets[e] for e in config.TEST_EXPOSURE_EXPERIMENTS}
         norm_models = {config.TEST_BEST_MODELS[e]: models[config.TEST_BEST_MODELS[e]]
                        for e in config.TEST_EXPOSURE_EXPERIMENTS}
@@ -326,10 +342,11 @@ def evaluate(table: pd.DataFrame, models: dict, shifted: dict[float, pd.DataFram
             for experiment in config.TEST_EXPOSURE_EXPERIMENTS:
                 model = config.TEST_BEST_MODELS[experiment]
                 prediction = fitted_n[(experiment, model)].estimator.predict(moved_test[sets[experiment]])
-                robust.append({"experiment": experiment, "model": model, "variant": "normalize",
-                               "factor": factor, **scores(y_test, np.asarray(prediction), blue)})
-            robust.append({"experiment": "baseline", "model": "baseline", "variant": "normalize",
-                           "factor": factor,
+                robust.append({"experiment": experiment, "model": model,
+                               "variant": VARIANT_NORMALIZED, "factor": factor,
+                               **scores(y_test, np.asarray(prediction), blue)})
+            robust.append({"experiment": "baseline", "model": "baseline",
+                           "variant": VARIANT_NORMALIZED, "factor": factor,
                            **scores(y_test, np.asarray(baseline_n.predict(moved_test)), blue)})
     robustness = pd.DataFrame(robust).sort_values(["variant", "experiment", "model", "factor"],
                                                   kind="stable").reset_index(drop=True)
@@ -348,14 +365,14 @@ def _load_shifted(exposure_norm: bool) -> dict[float, pd.DataFrame]:
         path = brightness_csv(factor, False, exposure_norm)
         if not path.is_file():
             flag = " --exposure-norm" if exposure_norm else ""
-            raise FileNotFoundError(f"{path} yok. Önce: python -m src.extract_features "
+            raise FileNotFoundError(f"{path} missing. First run: python -m src.extract_features "
                                     f"--brightness {factor:g}{flag}")
         tables[factor] = pd.read_csv(path)
     return tables
 
 
 def write_outputs(result: dict, out: Path, raw_dir: Path) -> None:
-    """Tablolar, karışıklık matrisleri, sınıf raporu ve figürler."""
+    """Tables, confusion matrices, classification report and figures."""
     out.mkdir(parents=True, exist_ok=True)
     result["scores"].to_csv(out / "test_scores.csv", index=False)
     result["mcnemar"].to_csv(out / "mcnemar.csv", index=False)
@@ -364,43 +381,43 @@ def write_outputs(result: dict, out: Path, raw_dir: Path) -> None:
     detail = result["detail"]
     labels = list(config.CLASSES)
     report = []
-    for column, title in (("main", f"Ana model ({'/'.join(config.TEST_MAIN_MODEL)})"),
-                          ("baseline", "Kural tabanlı temel model")):
-        for subset, keep in (("tüm test", np.ones(len(detail), bool)),
-                             ("mavi zemin hariç", ~detail["blue"].to_numpy())):
+    for column, title in (("main", MAIN_TITLE), ("baseline", BASELINE_TITLE)):
+        for subset, keep in (("whole test set", np.ones(len(detail), bool)),
+                             ("without blue background", ~detail["blue"].to_numpy())):
             rows = detail[keep]
             matrix = confusion_matrix(rows["label"], rows[column], labels=labels)
-            suffix = "" if subset == "tüm test" else "_noblue"
+            whole = subset == "whole test set"
             pd.DataFrame(matrix, index=labels, columns=labels).to_csv(
-                out / f"confusion_{column}{suffix}.csv")
-            if subset == "tüm test":
+                out / f"confusion_{column}{'' if whole else '_noblue'}.csv")
+            if whole:
                 plot_confusion(matrix, confusion_title(column, len(rows)),
                                out / f"confusion_{column}.png")
-            report.append(f"{title} — {subset} ({len(rows)} görüntü)\n"
+            report.append(f"{title} — {subset} ({len(rows)} images)\n"
                           + classification_report(rows["label"], rows[column], labels=labels,
                                                   digits=3, zero_division=0))
-        plot_misclassified(detail, column, raw_dir, f"{title}, yanlış sınıflanan test görüntüleri",
+        plot_misclassified(detail, column, raw_dir, misclassified_title(column),
                            out / f"misclassified_{column}.png")
     (out / "classification_report.txt").write_text("\n".join(report), encoding="utf-8")
     plot_robustness(result["robustness"], out / "test_robustness.png")
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Dondurulmuş protokolle test setini bir kez değerlendirir; sonuçları ``--out``'a yazar."""
+    """Evaluate the test set once with the frozen protocol; write the results to ``--out``."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
     parser.add_argument("--features-expnorm", type=Path, default=config.FEATURES_EXPNORM_CSV)
-    parser.add_argument("--raw", type=Path, default=config.RAW_DIR, help="yanlış örnek figürleri için")
+    parser.add_argument("--raw", type=Path, default=config.RAW_DIR,
+                        help="for the misclassified image figures")
     parser.add_argument("--out", type=Path, default=config.TEST_DIR)
     parser.add_argument("--main-model", type=Path, default=config.MODELS_DIR / "all" / "best_model.joblib",
-                        help="train.py'nin kaydettiği ana model; ayarları karşılaştırılır")
+                        help="main model saved by train.py; its settings are compared")
     parser.add_argument("--force", action="store_true",
-                        help="önceki test sonuçlarının üzerine yaz (test yeniden değerlendirilir!)")
+                        help="overwrite earlier test results (the test is evaluated again!)")
     args = parser.parse_args(argv)
 
     if (args.out / RESULT_FILE).exists() and not args.force:
-        raise SystemExit(f"{args.out / RESULT_FILE} zaten var: test bir kez değerlendirilir. "
-                         f"Yeniden çalıştırmak için --force (history'ye nedeniyle yazılmalı).")
+        raise SystemExit(f"{args.out / RESULT_FILE} already exists: the test is evaluated once. "
+                         f"Use --force to run again (and record the reason in history).")
     start = time.perf_counter()
     table = pd.read_csv(args.features)
     table_norm = pd.read_csv(args.features_expnorm) if config.TEST_EXPOSURE_EXPERIMENTS else None
@@ -408,18 +425,18 @@ def main(argv: list[str] | None = None) -> None:
     shifted_norm = _load_shifted(True) if table_norm is not None else {}
     train, test = _split(table)
     blue = test["path"].isin(config.BLUE_BACKGROUND_FILES)
-    print(f"Train {len(train)}, test {len(test)} (mavi zemin {int(blue.sum())}); "
-          f"arama yalnız train'de")
+    print(f"Training {len(train)}, test {len(test)} (blue background {int(blue.sum())}); "
+          f"search on the training set only")
 
     result = evaluate(table, make_models(), shifted, table_norm, shifted_norm)
 
-    if args.main_model.is_file():                     # predict.py'nin modeliyle aynı ayar mı?
+    if args.main_model.is_file():                     # same settings as predict.py's model?
         saved = joblib.load(args.main_model)
         same = saved.get("params") == result["main_params"] and saved.get("feature_set") == \
             config.COLOR_SPACE_EXPERIMENTS[config.TEST_MAIN_MODEL[0]]
-        print(f"Kayıtlı ana model ({args.main_model}) ile ayarlar aynı: {same}")
+        print(f"Settings equal to the saved main model ({args.main_model}): {same}")
         if not same:
-            print("  UYARI: models/ eski olabilir; python -m src.train ile yeniden üretin")
+            print("  WARNING: models/ may be stale; regenerate with python -m src.train")
 
     info = run_info(args.features, len(train), len(test), int(blue.sum()))
     write_outputs(result, args.out, args.raw)
@@ -427,15 +444,15 @@ def main(argv: list[str] | None = None) -> None:
                                             encoding="utf-8")
 
     view = result["scores"]
-    print("\nTest skorları (seçilen modeller + temel model):")
+    print("\nTest scores (selected models + baseline):")
     print(view[view["selected"] | (view["model"] == "baseline")][
         ["experiment", "model", "cv_f1_macro", "test_f1_macro", "test_f1_macro_noblue",
          "test_accuracy"]].round(3).to_string(index=False))
     print("\nMcNemar:")
     print(result["mcnemar"].round(4).to_string(index=False))
-    dirty = {True: " (çalışma alanında commit edilmemiş değişiklik var)", None: " (git durumu "
-             "okunamadı)"}.get(info["git_dirty"], "")
-    print(f"\nYazıldı: {args.out}/ ({time.perf_counter() - start:.0f} sn); commit "
+    dirty = {True: " (uncommitted changes in the working tree)",
+             None: " (git status could not be read)"}.get(info["git_dirty"], "")
+    print(f"\nWritten: {args.out}/ ({time.perf_counter() - start:.0f} s); commit "
           f"{info['git_commit'][:7]}{dirty}")
 
 

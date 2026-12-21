@@ -1,4 +1,4 @@
-"""ablation.py testleri: deney listesi, grup eşlemesi, öznitelik önemi, ΔF1 ve uçtan uca çalışma."""
+"""ablation.py tests: experiment list, group mapping, feature importance, ΔF1 and an end-to-end run."""
 
 from pathlib import Path
 
@@ -7,20 +7,21 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.ablation import (ablation_design, column_group, exposure_table, group_importance,
+from src.ablation import (DESIGN_ADD, DESIGN_DROP, VARIANT_CURRENT, VARIANT_NORMALIZED,
+                          ablation_design, column_group, exposure_table, group_importance,
                           leave_one_out_delta, luminance_table, main, plot_exposure,
                           plot_luminance, plot_robustness)
 from src.compare_color_spaces import compare_feature_sets, robustness
 from src.train import feature_columns, make_models
 
-# Her gruptan bir-iki sütun; baseline'ın üç özniteliği (spot_ratio, ratio_green, hsv_h_mean) dahil
+# One or two columns from each group; the baseline's three features (spot_ratio, ratio_green, hsv_h_mean) included
 INFORMATIVE = ("rgb_r_mean", "hsv_h_mean", "lab_a_mean", "spot_ratio")
 NOISE = ("rgb_r_std", "hsv_s_std", "hsv_v_std", "lab_l_std", "spot_count", "ratio_green", "ratio_yellow",
          "glcm_contrast_d1", "lbp_00", "shape_solidity")
 
 
 def _table(per_class: int = 24, seed: int = 0) -> pd.DataFrame:
-    """Ayrık sınıflı küçük öznitelik tablosu; gruplar üçerli, hepsi train."""
+    """Small feature table with separable classes; groups of three, all train."""
     rng = np.random.default_rng(seed)
     rows = []
     for k, label in enumerate(config.CLASSES):
@@ -46,11 +47,11 @@ def test_design_shape_and_sets() -> None:
     n_groups = len(config.ABLATION_GROUPS)
     for space in config.ABLATION_SPACES:
         rows = design[design["space"] == space]
-        add, drop = rows[rows["design"] == "ekle"], rows[rows["design"] == "çıkar"]
+        add, drop = rows[rows["design"] == DESIGN_ADD], rows[rows["design"] == DESIGN_DROP]
         assert len(add) == n_groups + 1 and len(drop) == n_groups
         assert add.iloc[0]["feature_set"] == space
         assert add.iloc[-1]["feature_set"] == "+".join((space, *config.ABLATION_GROUPS))
-        for row in drop.itertuples():                      # çıkarılan grup sette yok
+        for row in drop.itertuples():                      # the dropped group is not in the set
             assert row.group not in row.feature_set.split("+")
             assert len(row.feature_set.split("+")) == n_groups
 
@@ -82,7 +83,7 @@ def test_group_importance(small_grids: dict) -> None:
     assert list(table["group"]) == ["color", "spot", "ratio", "texture", "shape"]
     assert table["importance"].sum() == pytest.approx(1.0)
     assert list(table["n_features"]) == [2, 2, 2, 2, 1]
-    # bilgili öznitelik içeren gruplar (renk, leke) gürültü gruplarından önemli
+    # groups with informative features (colour, spot) matter more than the noise groups
     by_group = table.set_index("group")["importance_per_feature"]
     assert min(by_group["color"], by_group["spot"]) > max(by_group[["ratio", "texture", "shape"]])
 
@@ -90,11 +91,11 @@ def test_group_importance(small_grids: dict) -> None:
 def test_leave_one_out_delta() -> None:
     n = len(config.ABLATION_GROUPS)
     table = pd.DataFrame([
-        {"space": "lab", "design": "ekle", "step": n, "group": "shape", "model": "rf",
+        {"space": "lab", "design": DESIGN_ADD, "step": n, "group": "shape", "model": "rf",
          "cv_f1_macro": 0.9},
-        {"space": "lab", "design": "çıkar", "step": 0, "group": "spot", "model": "rf",
+        {"space": "lab", "design": DESIGN_DROP, "step": 0, "group": "spot", "model": "rf",
          "cv_f1_macro": 0.7},
-        {"space": "lab", "design": "çıkar", "step": 1, "group": "ratio", "model": "rf",
+        {"space": "lab", "design": DESIGN_DROP, "step": 1, "group": "ratio", "model": "rf",
          "cv_f1_macro": 0.95},
     ])
     delta = leave_one_out_delta(table).set_index("group")["delta_f1"]
@@ -110,7 +111,7 @@ def test_main_writes_outputs(small_grids: dict, monkeypatch: pytest.MonkeyPatch,
     main(["--features", str(features), "--out", str(tmp_path), "--skip-robustness"])
     table = pd.read_csv(tmp_path / "metrics" / "ablation.csv")
     n_sets = (len(config.ABLATION_GROUPS) + 1) + len(config.ABLATION_GROUPS)
-    assert len(table) == 2 * n_sets * 2 + 1                 # uzay × set × model + baseline
+    assert len(table) == 2 * n_sets * 2 + 1                 # space × set × model + baseline
     assert set(table["space"].dropna()) == {"hsv", "lab"}
     importance = pd.read_csv(tmp_path / "metrics" / "feature_importance.csv")
     assert set(importance["space"]) == {"hsv", "lab"}
@@ -148,6 +149,7 @@ def test_luminance_table_and_figure(small_grids: dict, tmp_path: Path) -> None:
     assert "baseline" not in set(table["model"])
     flags = table.drop_duplicates("experiment").set_index("experiment")
     assert flags.loc["hsv-V", ["space", "luminance", "fixed"]].tolist() == ["hsv", False, False]
+    # "lab + sabit" is a CSV identifier (config.LUMINANCE_EXPERIMENTS); figures show "lab + fixed"
     assert flags.loc["lab + sabit", ["space", "luminance", "fixed"]].tolist() == ["lab", True, True]
     assert set(table["factor"]) == {0.6, 1.0}
     base = pd.DataFrame({"factor": [0.6, 1.0], "cv_f1_macro": [0.8, 0.9]})
@@ -162,13 +164,13 @@ def test_exposure_table_and_figure(small_grids: dict, monkeypatch: pytest.Monkey
     norm = train.assign(hsv_v_std=train["hsv_v_std"] * 0.5)
     dark = train.assign(lab_a_mean=train["lab_a_mean"] - 2)
     table = exposure_table(train, norm, small_grids, {(0.6, False): dark}, {(0.6, False): norm})
-    assert set(table["variant"]) == {"mevcut", "normalize"}
+    assert set(table["variant"]) == {VARIANT_CURRENT, VARIANT_NORMALIZED}
     assert set(table["factor"]) == {0.6, 1.0}
     assert set(table.loc[table["model"] != "baseline", "experiment"]) == {"hsv", "lab+fixed"}
     flags = table[table["model"] != "baseline"].drop_duplicates("experiment").set_index("experiment")
     assert flags.loc["lab+fixed", ["space", "fixed"]].tolist() == ["lab", True]
-    # Değişmemiş tabloyla dayanıklılık ölçümü orijinal CV skorunu birebir vermeli
-    same = table[(table["variant"] == "normalize")].pivot_table(
+    # Robustness measured on an unchanged table must give exactly the original CV score
+    same = table[(table["variant"] == VARIANT_NORMALIZED)].pivot_table(
         index=["experiment", "model"], columns="factor", values="cv_f1_macro")
     assert np.allclose(same[0.6], same[1.0])
     plot_exposure(table, tmp_path / "exp.png")
@@ -177,7 +179,7 @@ def test_exposure_table_and_figure(small_grids: dict, monkeypatch: pytest.Monkey
 
 def test_exposure_table_rejects_misaligned_tables(small_grids: dict) -> None:
     train = _table()
-    with pytest.raises(ValueError, match="sırada"):
+    with pytest.raises(ValueError, match="same order"):
         exposure_table(train, train.iloc[::-1].reset_index(drop=True), small_grids, None, None)
 
 
@@ -190,5 +192,5 @@ def test_main_exposure_only(small_grids: dict, tmp_path: Path,
     main(["--features", str(features), "--features-expnorm", str(expnorm), "--out", str(tmp_path),
           "--skip-robustness", "--exposure-only"])
     table = pd.read_csv(tmp_path / "metrics" / "ablation_exposure.csv")
-    assert len(table) == 2 * (2 + 1)                    # tablo × (model + baseline)
+    assert len(table) == 2 * (2 + 1)                    # table × (model + baseline)
     assert not (tmp_path / "metrics" / "ablation.csv").exists()

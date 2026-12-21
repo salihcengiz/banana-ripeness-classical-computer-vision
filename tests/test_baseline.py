@@ -1,4 +1,4 @@
-"""baseline.py testleri: eşik seçimi, kural sırası, gruplu CV ve komut satırı çıktıları."""
+"""baseline.py tests: threshold selection, rule order, grouped CV and command line outputs."""
 
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ import pytest
 from src import config
 from src.baseline import RuleBasedClassifier, best_threshold, cross_validate, main
 
-# Sınıf başına tipik değerler (train medyanlarına yakın): leke, yeşil oranı, ortalama ton
+# Typical values per class (close to the train medians): spot, green ratio, mean hue
 TYPICAL = {"unripe": (0.03, 0.82, 39.0), "semi_ripe": (0.09, 0.05, 26.0),
            "ripe": (0.12, 0.00, 22.0), "overripe": (0.86, 0.00, 19.0)}
 
@@ -48,7 +48,7 @@ def test_perfect_on_separable_classes() -> None:
 
 
 def test_rules_are_applied_in_order() -> None:
-    # Hem lekeli hem yeşil bir örnek: ilk kural (leke → overripe) kazanır.
+    # A sample that is both spotted and green: the first rule (spot → overripe) wins.
     table = _table()
     model = RuleBasedClassifier().fit(table, table["label"])
     both = pd.DataFrame([{"spot_ratio": 0.9, "ratio_green": 0.9, "hsv_h_mean": 40.0}])
@@ -64,22 +64,22 @@ def test_predict_before_fit_raises() -> None:
 
 def test_cross_validate_keeps_groups_and_covers_all_rows() -> None:
     table = _table(noise=1.0)
-    table["group_id"] = np.arange(len(table)) // 2                # ikişerli yakın kopya grupları
+    table["group_id"] = np.arange(len(table)) // 2                # near-duplicate groups of two
     scores, oof, pooled = cross_validate(table)
     assert 0 <= pooled["cv_f1_macro"] <= 1 and pooled["cv_f1_macro_fold_std"] >= 0
     assert len(scores) == config.CV_FOLDS and scores["n_val"].sum() == len(table)
-    assert all(p in config.CLASSES for p in oof)                  # her satır tahmin edildi
+    assert all(p in config.CLASSES for p in oof)                  # every row was predicted
     assert scores["accuracy"].between(0, 1).all()
 
 
 def test_main_uses_only_train_and_writes_outputs(tmp_path: Path) -> None:
     table = _table(noise=1.0)
-    test_rows = _table(per_class=5, seed=1).assign(split="test", spot_ratio=0.9)  # hepsi "lekeli"
+    test_rows = _table(per_class=5, seed=1).assign(split="test", spot_ratio=0.9)  # all "spotted"
     features = tmp_path / "features.csv"
     pd.concat([table, test_rows]).to_csv(features, index=False)
     main(["--features", str(features), "--out", str(tmp_path)])
     rules = json.loads((tmp_path / "metrics" / "baseline_rules.json").read_text())
-    assert rules["fit_on"] == f"train ({len(table)} görüntü)"      # test satırları kullanılmadı
+    assert rules["fit_on"] == f"train ({len(table)} images)"       # test rows were not used
     matrix = pd.read_csv(tmp_path / "metrics" / "baseline_confusion_cv.csv", index_col=0)
     assert matrix.to_numpy().sum() == len(table)
     assert (tmp_path / "figures" / "baseline_confusion_cv.png").is_file()

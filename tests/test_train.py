@@ -1,4 +1,4 @@
-"""train.py testleri: öznitelik seti seçimi, ortak CV katları, yalnız train kullanımı ve çıktılar."""
+"""train.py tests: feature set selection, shared CV folds, train-only use and outputs."""
 
 from pathlib import Path
 
@@ -18,7 +18,7 @@ FEATURES = COLUMNS[len(config.META_COLUMNS):]
 
 
 def _table(per_class: int = 20, seed: int = 0) -> pd.DataFrame:
-    """Sınıfları ayrık, gürültülü küçük bir öznitelik tablosu (her satır ayrı grup)."""
+    """A small noisy feature table with separable classes (each row its own group)."""
     rng = np.random.default_rng(seed)
     rows = []
     for k, label in enumerate(config.CLASSES):
@@ -47,7 +47,7 @@ def test_unknown_feature_set_raises(bad: str) -> None:
 
 def test_group_kfold_is_deterministic_and_keeps_groups() -> None:
     table = _table()
-    table["group_id"] = np.arange(len(table)) // 4                    # dörtlü gruplar
+    table["group_id"] = np.arange(len(table)) // 4                    # groups of four
     a = [v.tolist() for _, v in group_kfold().split(table, table["label"], table["group_id"])]
     b = [v.tolist() for _, v in group_kfold().split(table, table["label"], table["group_id"])]
     assert a == b and len(a) == config.CV_FOLDS
@@ -63,7 +63,7 @@ def test_main_uses_only_train_and_writes_outputs(tmp_path: Path,
         "logreg": {"clf__alpha": [1.0]}, "knn": {"clf__n_neighbors": [3]}})
     monkeypatch.setattr(config, "RF_N_ESTIMATORS", 10)
     train = _table()
-    test = _table(per_class=5, seed=1).assign(split="test", spot_ratio=99.0)  # kullanılmamalı
+    test = _table(per_class=5, seed=1).assign(split="test", spot_ratio=99.0)  # must not be used
     features = tmp_path / "features.csv"
     pd.concat([train, test]).to_csv(features, index=False)
     main(["--features", str(features), "--feature-set", "all", "--out", str(tmp_path / "models"),
@@ -71,12 +71,12 @@ def test_main_uses_only_train_and_writes_outputs(tmp_path: Path,
 
     table = pd.read_csv(tmp_path / "metrics" / "model_comparison_all.csv")
     assert list(table["model"]) == ["baseline", "logreg", "knn"]
-    # ML modelleri ayrık sınıfları bulmalı (baseline'ın kuralları bu sentetik yapıya uymaz)
+    # ML models must find the separable classes (the baseline's rules do not fit this synthetic data)
     assert (table.loc[table["model"] != "baseline", "cv_f1_macro"] > 0.9).all()
     assert {"cv_accuracy", "cv_f1_macro", "cv_f1_macro_fold_std"} <= set(table.columns)
     best = joblib.load(tmp_path / "models" / "all" / "best_model.joblib")
     assert best["columns"] == FEATURES and best["name"] in {"logreg", "knn"}
-    assert best["model"].named_steps["scale"].n_samples_seen_ == len(train)   # yalnız train
+    assert best["model"].named_steps["scale"].n_samples_seen_ == len(train)   # train only
 
 
 def test_baseline_skipped_without_its_features(tmp_path: Path,

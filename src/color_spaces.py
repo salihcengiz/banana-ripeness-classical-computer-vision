@@ -1,13 +1,13 @@
-"""BGR → RGB / HSV / Lab dönüşümleri ve kanal tanımları.
+"""BGR → RGB / HSV / Lab conversions and channel definitions.
 
-Her uzay için kanal adları ve OpenCV 8-bit değer aralıkları burada tanımlıdır. Değerler
-OpenCV'nin uint8 ölçeğindedir:
-- RGB: her kanal 0–255.
-- HSV: H 0–179 (derece / 2), S ve V 0–255.
-- Lab: L 0–255 (L* × 255/100), a* ve b* 128 merkezli (a* + 128, b* + 128).
+Channel names and OpenCV 8-bit value ranges for each space are defined here. Values are on
+OpenCV's uint8 scale:
+- RGB: every channel 0–255.
+- HSV: H 0–179 (degrees / 2), S and V 0–255.
+- Lab: L 0–255 (L* × 255/100), a* and b* centred on 128 (a* + 128, b* + 128).
 
-Histogramlar bu teorik aralıkları değil, muz piksellerinin train setinde aldığı aralıkları
-kullanır (``config.HIST_RANGES``); bu aralıklar ``hist_range`` ile hesaplanır.
+Histograms do not use these theoretical ranges but the ranges that banana pixels take in the
+training set (``config.HIST_RANGES``); those ranges are computed with ``hist_range``.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from src import config
 
 @dataclass(frozen=True)
 class ColorSpace:
-    """Bir renk uzayının dönüşüm kodu, kanal adları ve kanal başına [alt, üst) değer aralığı."""
+    """Conversion code, channel names and per-channel [low, high) value range of a colour space."""
 
     code: int
     channels: tuple[str, str, str]
@@ -36,22 +36,23 @@ SPACES: dict[str, ColorSpace] = {
     "lab": ColorSpace(cv2.COLOR_BGR2LAB, ("l", "a", "b"), ((0, 256), (0, 256), (0, 256))),
 }
 
-# Döngüsel kanallar: (uzay, kanal indeksi) → periyot. H'de 0 ile 179 komşudur.
+# Circular channels: (space, channel index) → period. In H, 0 and 179 are neighbours.
 CIRCULAR_CHANNELS: dict[tuple[str, int], int] = {("hsv", 0): 180}
 
 
 def convert(image: np.ndarray, space: str) -> np.ndarray:
-    """BGR uint8 görüntüyü ``space`` uzayına çevirir (``rgb``, ``hsv`` veya ``lab``)."""
+    """Convert a BGR uint8 image to ``space`` (``rgb``, ``hsv`` or ``lab``)."""
     if space not in SPACES:
-        raise ValueError(f"Bilinmeyen renk uzayı: {space} (seçenekler: {', '.join(SPACES)})")
+        raise ValueError(f"Unknown colour space: {space} (options: {', '.join(SPACES)})")
     return cv2.cvtColor(image, SPACES[space].code)
 
 
 def histogram_values(values: np.ndarray, space: str, channel: int) -> np.ndarray:
-    """Histograma girecek değerler: döngüsel kanalda ``HUE_WRAP`` ve üstü periyot kadar geri.
+    """Values that enter the histogram: on a circular channel, ``HUE_WRAP`` and above move back
+    by one period.
 
-    Böylece H = 178 gibi kırmızı ucundaki bir ton, yeşil tarafındaki üst bine değil, 0'ın
-    altına (fiziksel komşusu olan kırmızı/kahve tarafına) düşer.
+    A red-end hue such as H = 178 then falls below 0 (towards its physical neighbours, red and
+    brown) instead of into the top bin on the green side.
     """
     values = values.astype(np.int32)
     period = CIRCULAR_CHANNELS.get((space, channel))
@@ -61,7 +62,7 @@ def histogram_values(values: np.ndarray, space: str, channel: int) -> np.ndarray
 
 
 def value_bounds(space: str, channel: int) -> tuple[int, int]:
-    """``histogram_values`` sonrası kanalın alabileceği [alt, üst) aralık."""
+    """[low, high) range a channel can take after ``histogram_values``."""
     period = CIRCULAR_CHANNELS.get((space, channel))
     if period is None:
         return SPACES[space].ranges[channel]
@@ -71,12 +72,12 @@ def value_bounds(space: str, channel: int) -> tuple[int, int]:
 def hist_range(values: np.ndarray, bounds: tuple[int, int],
                bins: int = config.HIST_BINS,
                percentiles: tuple[float, float] = config.HIST_RANGE_PERCENTILES) -> tuple[int, int]:
-    """Tam sayı değerli bir kanal için histogram aralığı [alt, üst).
+    """Histogram range [low, high) for an integer-valued channel.
 
-    Aralık değerlerin ``percentiles`` yüzdeliklerini kapsar; genişliği ``bins``'in katına
-    büyütülür (iki yana eşit) ki her bin aynı sayıda tam sayı değeri kapsasın. Aksi hâlde
-    bazı binler 2, bazıları 3 değer toplar ve histogramda yapay bir dişli desen oluşur.
-    Sonuç ``bounds`` içinde kalacak şekilde kaydırılır.
+    The range covers the ``percentiles`` of the values; its width is enlarged (equally on both
+    sides) to a multiple of ``bins`` so that every bin covers the same number of integer values.
+    Otherwise some bins would collect 2 values and others 3, giving the histogram an artificial
+    comb pattern. The result is shifted to stay inside ``bounds``.
     """
     lo = math.floor(np.percentile(values, percentiles[0]))
     hi = math.ceil(np.percentile(values, percentiles[1])) + 1

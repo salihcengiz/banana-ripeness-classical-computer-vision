@@ -1,4 +1,4 @@
-"""config.py tutarlılık testleri."""
+"""Consistency tests for config.py."""
 
 from src import config
 
@@ -36,11 +36,11 @@ def test_hue_thresholds_in_opencv_range() -> None:
 
 
 def test_model_grids_keep_old_values_and_use_alpha() -> None:
-    # Genişletilmiş ızgara eskisini kapsar (history [51]); LogReg C yerine alpha = 1/C kullanır.
+    # The widened grid contains the old one (history [51]); LogReg uses alpha = 1/C instead of C.
     grids = config.MODEL_PARAM_GRIDS
     assert set(grids) == {"svm", "knn", "rf", "logreg"}
     assert "clf__C" not in grids["logreg"]
-    assert {100, 10, 1, 0.1} <= set(grids["logreg"]["clf__alpha"])     # eski C: 0,01 … 10
+    assert {100, 10, 1, 0.1} <= set(grids["logreg"]["clf__alpha"])     # old C: 0.01 … 10
     assert {0.1, 1, 10, 100} <= set(grids["svm"]["clf__C"])
     assert {"scale", 0.001, 0.01} <= set(grids["svm"]["clf__gamma"])
     assert {3, 5, 9, 15} <= set(grids["knn"]["clf__n_neighbors"])

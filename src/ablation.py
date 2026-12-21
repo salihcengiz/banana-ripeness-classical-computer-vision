@@ -1,47 +1,50 @@
-"""AŞAMA 4.5 — Ablation: renk uzayından bağımsız (sabit) öznitelik gruplarının katkısı.
+"""STAGE 4.5 — Ablation: contribution of the colour space independent (fixed) feature groups.
 
-Soru: leke, renk oranı, doku ve şekil öznitelikleri renk özniteliklerine ne katıyor, hangisi
-gerçekten gerekli ve hangisi parlaklık değişimine dayanıklı?
+Question: what do the spot, colour ratio, texture and shape features add to the colour
+features, which of them are really needed, and which are robust to brightness changes?
 
-Hepsi yalnız train görüntüleriyle, çekim gruplarına göre 3-kat CV ve birleşik out-of-fold
-skorla (``cross_val``; test seti bu betikte kullanılmaz). Her renk uzayında
-(``config.ABLATION_SPACES``) aynı dört model, aynı ızgarayla aranır
+Everything uses the training images only, with 3-fold CV by shooting groups and the pooled
+out-of-fold score (``cross_val``; the test set is not used in this script). In each colour space
+(``config.ABLATION_SPACES``) the same four models are searched with the same grid
 (``compare_color_spaces.compare_feature_sets``):
 
-1. **Ekleyerek:** renk → + leke → + renk oranı → + doku → + şekil
-   (``config.ABLATION_GROUPS`` sırası). Her adımın farkı eklenen gruba bağlanır; ama bir grubun
-   katkısı kendisinden önce eklenenlere bağlıdır.
-2. **Birini çıkararak:** renk + bütün gruplar setinden her seferinde bir grup çıkarılır.
-   ``ΔF1 = F1(tümü) − F1(tümü − grup)``: grubun yerini diğerlerinin dolduramadığı kısım.
-   Sıradan bağımsızdır; ilişkili iki grup birbirinin yerini tutuyorsa ikisi de küçük çıkar.
-3. **Aydınlatma dayanıklılığı:** her setin en iyi ayarı sabit; her katta orijinalle eğit,
-   parlaklığı ``BRIGHTNESS_FACTORS`` ile değiştirilmiş doğrulama katını tahmin et
-   (``compare_color_spaces.robustness``). Maske değişmiş görüntüden alınır (tam zincir); maskenin
-   etkisi renk uzayı deneyinde en fazla 0,06 çıktı (history [44]). Figür dört modelin
-   ortalamasını gösterir; böylece adımlar arasında model değişmez.
-4. **Öznitelik önemi:** renk + bütün gruplar setinde aranmış Random Forest'ın safsızlık (Gini)
-   önemi, grup bazında toplanır. Safsızlık önemi çok değerli ve ilişkili özniteliklerde yanlıdır;
-   bu yüzden yalnız 2'deki ölçümü tamamlayan bir gösterge olarak verilir.
-5. **Parlaklık kanalı:** HSV'den V, Lab'dan L çıkarılır (``config.LUMINANCE_EXPERIMENTS``;
-   yalnız renk ve renk + sabit). Soru: aydınlatma testindeki çöküş parlaklık kanalından mı
-   geliyor? Işık şiddeti ölçeklenince H ve S değişmez, V ve L kayar (notebook 01). Kanal
-   çıkarılınca orijinal parlaklıkta ne kaybedildiği ve karanlıkta ne kazanıldığı ölçülür.
-6. **Zemine göre parlaklık normalizasyonu** (yalnız ``--exposure-only`` ile): ön işlemede zemin
-   sabit parlaklığa getirilir (``preprocess.normalize_exposure``); maske, leke ve bütün
-   öznitelikler göreli olur. ``config.EXPOSURE_EXPERIMENTS`` setleri mevcut ve normalize edilmiş
-   tablolarla aynı CV ve aydınlatma testiyle ölçülür. Ana pipeline'da kapalıdır (history [50]).
+1. **Cumulative:** colour → + spots → + colour ratios → + texture → + shape
+   (order of ``config.ABLATION_GROUPS``). The difference at each step is attributed to the group
+   added; but a group's contribution depends on the groups added before it.
+2. **Leave one out:** one group at a time is removed from colour + all groups.
+   ``ΔF1 = F1(all) − F1(all − group)``: the part of the group that the others cannot replace.
+   Independent of the order; if two correlated groups replace each other, both come out small.
+3. **Illumination robustness:** the best setting of each set is fixed; in each fold train on the
+   originals and predict the validation fold whose brightness was changed with
+   ``BRIGHTNESS_FACTORS`` (``compare_color_spaces.robustness``). The mask is taken from the
+   changed image (full chain); the effect of the mask was at most 0.06 in the colour space
+   experiment (history [44]). The figure shows the mean of the four models, so the model does
+   not change between steps.
+4. **Feature importance:** impurity (Gini) importance of the Random Forest searched on colour +
+   all groups, summed per group. Impurity importance is biased towards high-cardinality and
+   correlated features; it is therefore given only as an indicator complementing measurement 2.
+5. **Brightness channel:** V is removed from HSV and L from Lab (``config.LUMINANCE_EXPERIMENTS``;
+   colour only and colour + fixed). Question: does the collapse in the illumination test come
+   from the brightness channel? When light intensity is scaled, H and S do not change, V and L
+   shift (notebook 01). It measures what is lost at the original brightness and what is gained
+   in the dark when the channel is removed.
+6. **Background-referenced exposure normalization** (only with ``--exposure-only``): the
+   background is brought to a fixed brightness in preprocessing (``preprocess.normalize_exposure``);
+   the mask, spots and all features become relative. The ``config.EXPOSURE_EXPERIMENTS`` sets are
+   measured with the current and the normalized tables with the same CV and illumination test.
+   Off in the main pipeline (history [50]).
 
-Çıktılar: ``results/metrics/ablation.csv``, ``ablation_robustness.csv``,
-``feature_importance.csv``, ``ablation_luminance.csv``, ``ablation_exposure.csv`` ve
+Outputs: ``results/metrics/ablation.csv``, ``ablation_robustness.csv``,
+``feature_importance.csv``, ``ablation_luminance.csv``, ``ablation_exposure.csv`` and
 ``results/figures/ablation_cumulative.png``, ``ablation_leave_one_out.png``,
 ``ablation_robustness.png``, ``feature_importance.png``, ``ablation_luminance.png``,
 ``ablation_exposure.png``.
 
-Kullanım::
+Usage::
 
     python -m src.ablation --features data/features/features.csv --out results/
-    python -m src.ablation --luminance-only      # yalnız 5 (birkaç dakika)
-    python -m src.ablation --exposure-only       # yalnız 6; önce --exposure-norm tabloları
+    python -m src.ablation --luminance-only      # only 5 (a few minutes)
+    python -m src.ablation --exposure-only       # only 6; first the --exposure-norm tables
 """
 
 from __future__ import annotations
@@ -55,43 +58,53 @@ import pandas as pd
 from sklearn.pipeline import Pipeline
 
 from src import config
-from src.compare_color_spaces import (MODEL_COLORS, REFERENCE_COLOR, SPACE_COLORS, TEXT_COLOR,
-                                      _style, compare_feature_sets, load_shifted, robustness)
+from src.compare_color_spaces import (MASK_NONE, MODEL_COLORS, REFERENCE_COLOR, SPACE_COLORS,
+                                      TEXT_COLOR, _style, compare_feature_sets, load_shifted,
+                                      robustness)
 from src.train import feature_columns, load_train, make_models
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-GROUP_NAMES = {"color": "renk", "spot": "leke", "ratio": "renk oranı", "texture": "doku",
-               "shape": "şekil"}
-GROUP_NAMES_EN = {"color": "colour", "spot": "spots", "ratio": "colour ratios",
-                  "texture": "texture", "shape": "shape"}
-# Aydınlatma figürü: koyulaşma ve parlaklaşma iki kutup (mavi / kırmızı), orijinal gri
+GROUP_NAMES = {"color": "colour", "spot": "spots", "ratio": "colour ratios",
+               "texture": "texture", "shape": "shape"}
+# Values of the "design" (ablation.csv) and "variant" (ablation_exposure.csv) columns. They are
+# identifiers in the CSV files read by tests and notebook 04, so they are kept unchanged;
+# terminal output and figures show the English names below.
+DESIGN_ADD, DESIGN_DROP = "ekle", "çıkar"                    # cumulative / leave one out
+VARIANT_CURRENT, VARIANT_NORMALIZED = "mevcut", "normalize"
+VARIANT_NAMES = {VARIANT_CURRENT: "current", VARIANT_NORMALIZED: "exposure-normalized"}
+# Illumination figure: darkening and brightening are the two poles (blue / red), original grey
 FACTOR_COLORS = {0.6: "#257de0", 1.0: REFERENCE_COLOR, 1.4: "#ec4647"}
 
 
-def ablation_design() -> pd.DataFrame:
-    """Deney listesi: her satır bir (uzay, tasarım, grup) ve öznitelik seti (``train`` sözdizimi).
+def english_experiment(name: str) -> str:
+    """English display name of a brightness channel experiment (``"hsv + sabit"`` → ``"hsv + fixed"``)."""
+    return name.replace(" + sabit", " + fixed")
 
-    ``design`` = ``ekle`` (``group`` o adımda eklenen grup; ilk adımda ``color``) ya da
-    ``çıkar`` (``group`` çıkarılan grup). Ekleme tasarımının son adımı (renk + bütün gruplar),
-    çıkarma tasarımının referansıdır.
+
+def ablation_design() -> pd.DataFrame:
+    """Experiment list: each row is a (space, design, group) and a feature set (``train`` syntax).
+
+    ``design`` = ``DESIGN_ADD`` (``group`` is the group added at that step; ``color`` at the first
+    step) or ``DESIGN_DROP`` (``group`` is the group removed). The last step of the cumulative
+    design (colour + all groups) is the reference of the leave-one-out design.
     """
     spaces, groups = config.ABLATION_SPACES, config.ABLATION_GROUPS
     rows = []
     for space in spaces:
         for step in range(len(groups) + 1):
-            rows.append({"space": space, "design": "ekle", "step": step,
+            rows.append({"space": space, "design": DESIGN_ADD, "step": step,
                          "group": "color" if step == 0 else groups[step - 1],
                          "feature_set": "+".join((space, *groups[:step]))})
         for step, removed in enumerate(groups):
-            rows.append({"space": space, "design": "çıkar", "step": step, "group": removed,
+            rows.append({"space": space, "design": DESIGN_DROP, "step": step, "group": removed,
                          "feature_set": "+".join((space, *(g for g in groups if g != removed)))})
     return pd.DataFrame(rows)
 
 
 def column_group(column: str) -> str:
-    """Bir öznitelik sütununun grubu: ``color`` ya da ``config.ABLATION_GROUPS``'tan biri."""
+    """Group of a feature column: ``color`` or one of ``config.ABLATION_GROUPS``."""
     for group in config.ABLATION_GROUPS:
         if column.startswith(config.FEATURE_PREFIXES[group]):
             return group
@@ -99,10 +112,10 @@ def column_group(column: str) -> str:
 
 
 def group_importance(estimator: Pipeline, columns: list[str]) -> pd.DataFrame:
-    """Random Forest safsızlık öneminin grup bazında toplamı ve öznitelik başına ortalaması.
+    """Per-group sum and per-feature mean of the Random Forest impurity importance.
 
-    Toplam, büyük grupları (renk: 57 öznitelik) kayırır; öznitelik başına ortalama küçük ama
-    güçlü grupları (leke: 3) görünür kılar. İkisi birlikte okunmalıdır.
+    The sum favours large groups (colour: 57 features); the per-feature mean makes small but
+    strong groups (spots: 3) visible. The two should be read together.
     """
     importance = pd.Series(estimator.named_steps["clf"].feature_importances_, index=columns)
     by_group = importance.groupby(importance.index.map(column_group))
@@ -113,16 +126,17 @@ def group_importance(estimator: Pipeline, columns: list[str]) -> pd.DataFrame:
 
 
 def leave_one_out_delta(table: pd.DataFrame) -> pd.DataFrame:
-    """Çıkarma tasarımı için ``ΔF1 = F1(renk + tümü) − F1(renk + tümü − grup)``, uzay × model."""
-    full = (table[(table["design"] == "ekle") & (table["step"] == len(config.ABLATION_GROUPS))]
+    """``ΔF1 = F1(colour + all) − F1(colour + all − group)`` for the leave-one-out design,
+    space × model."""
+    full = (table[(table["design"] == DESIGN_ADD) & (table["step"] == len(config.ABLATION_GROUPS))]
             .set_index(["space", "model"])["cv_f1_macro"])
-    drop = table[table["design"] == "çıkar"].copy()
+    drop = table[table["design"] == DESIGN_DROP].copy()
     drop["delta_f1"] = full.loc[list(zip(drop["space"], drop["model"]))].to_numpy() - drop["cv_f1_macro"]
     return drop
 
 
 def _step_labels() -> list[str]:
-    return ["renk", *(f"+ {GROUP_NAMES[g]}" for g in config.ABLATION_GROUPS)]
+    return [GROUP_NAMES["color"], *(f"+ {GROUP_NAMES[g]}" for g in config.ABLATION_GROUPS)]
 
 
 def _panels(n: int, height: float = 3.4):
@@ -138,14 +152,14 @@ def _save(fig, path: Path) -> None:
 
 
 def plot_cumulative(table: pd.DataFrame, path: Path) -> None:
-    """Ekleme tasarımı: uzay başına bir panel, adım × F1, model başına bir çizgi; baseline kesikli."""
-    spaces = list(dict.fromkeys(table.loc[table["design"] == "ekle", "space"]))
+    """Cumulative design: one panel per space, step × F1, one line per model; baseline dashed."""
+    spaces = list(dict.fromkeys(table.loc[table["design"] == DESIGN_ADD, "space"]))
     models = [m for m in MODEL_COLORS if m in set(table["model"])]
     base = table.loc[table["model"] == "baseline", "cv_f1_macro"].iloc[0]
     fig, axes = _panels(len(spaces))
     for ax, space in zip(axes, spaces):
         for model in models:
-            rows = table[(table["design"] == "ekle") & (table["space"] == space)
+            rows = table[(table["design"] == DESIGN_ADD) & (table["space"] == space)
                          & (table["model"] == model)].sort_values("step")
             ax.plot(rows["step"], rows["cv_f1_macro"], color=MODEL_COLORS[model], linewidth=2,
                     marker="o", markersize=5, label=model)
@@ -154,15 +168,15 @@ def plot_cumulative(table: pd.DataFrame, path: Path) -> None:
                       ha="right")
         ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
         _style(ax)
-    axes[0].set_ylabel("F1-macro (birleşik out-of-fold)", fontsize=9, color=TEXT_COLOR)
+    axes[0].set_ylabel("F1-macro (pooled out-of-fold)", fontsize=9, color=TEXT_COLOR)
     axes[-1].legend(frameon=False, fontsize=7, loc="lower right")
-    fig.suptitle("Ablation, ekleyerek — sabit öznitelik grupları sırayla eklenir (train, 3-kat "
-                 "gruplu CV)", fontsize=10, color=TEXT_COLOR)
+    fig.suptitle("Ablation, cumulative — fixed feature groups added in turn (training set, "
+                 "3-fold grouped CV)", fontsize=10, color=TEXT_COLOR)
     _save(fig, path)
 
 
 def plot_leave_one_out(delta: pd.DataFrame, path: Path) -> None:
-    """Çıkarma tasarımı: uzay başına bir panel, grup × ΔF1, model başına bir çubuk."""
+    """Leave-one-out design: one panel per space, group × ΔF1, one bar per model."""
     spaces = list(dict.fromkeys(delta["space"]))
     models = [m for m in MODEL_COLORS if m in set(delta["model"])]
     groups = list(config.ABLATION_GROUPS)
@@ -178,29 +192,27 @@ def plot_leave_one_out(delta: pd.DataFrame, path: Path) -> None:
         ax.set_xticks(x, [GROUP_NAMES[g] for g in groups])
         ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
         _style(ax)
-    axes[0].set_ylabel("ΔF1 = F1(tümü) − F1(tümü − grup)", fontsize=9, color=TEXT_COLOR)
+    axes[0].set_ylabel("ΔF1 = F1(all) − F1(all − group)", fontsize=9, color=TEXT_COLOR)
     axes[-1].legend(frameon=False, fontsize=7, loc="upper right")
-    fig.suptitle("Ablation, birini çıkararak — pozitif: grup çıkarılınca başarı düşüyor",
+    fig.suptitle("Ablation, leave one out — positive: performance drops when the group is removed",
                  fontsize=10, color=TEXT_COLOR)
     _save(fig, path)
 
 
 def cumulative_robustness(robust: pd.DataFrame, table: pd.DataFrame) -> pd.DataFrame:
-    """Ekleme tasarımının aydınlatma skorları: (uzay, adım, grup, model, katsayı) → F1."""
-    steps = table.loc[table["design"] == "ekle", ["space", "step", "group", "feature_set"]]
+    """Illumination scores of the cumulative design: (space, step, group, model, factor) → F1."""
+    steps = table.loc[table["design"] == DESIGN_ADD, ["space", "step", "group", "feature_set"]]
     return steps.merge(robust.rename(columns={"experiment": "feature_set"}), on="feature_set")
 
 
 def plot_robustness(robust: pd.DataFrame, table: pd.DataFrame, path: Path) -> None:
-    """Ekleme adımı × F1, parlaklık katsayısı başına bir çizgi (k = 0,6 / 1,0 / 1,4).
+    """Cumulative step × F1, one line per brightness factor (k = 0.6 / 1.0 / 1.4).
 
-    Değer dört modelin ortalamasıdır. Adım başına en iyi model alınsaydı model değişimi grubun
-    etkisine karışırdı (ör. Lab'da 0. adımın en iyisi kNN, 1. adımın RF; RF yalnız renkle de
-    koyulaşmaya kNN'den dayanıklı).
+    The value is the mean of the four models. Taking the best model per step would mix the
+    model change into the group's effect (e.g. in Lab the best model at step 0 is kNN and at step
+    1 RF; RF with colour alone is already more robust to darkening than kNN).
     """
     view = cumulative_robustness(robust, table)
-    # Rapor figürü: etiketler İngilizce (İngilizce rapor da aynı figürü kullanır).
-    steps = ["colour", *(f"+ {GROUP_NAMES_EN[g]}" for g in config.ABLATION_GROUPS)]
     spaces = [s for s in config.ABLATION_SPACES if s in set(view["space"])]
     fig, axes = _panels(len(spaces), height=3.7)
     for ax, space in zip(axes, spaces):
@@ -209,7 +221,8 @@ def plot_robustness(robust: pd.DataFrame, table: pd.DataFrame, path: Path) -> No
                     .groupby("step")["cv_f1_macro"].mean())
             ax.plot(rows.index, rows.to_numpy(), color=color, linewidth=2, marker="o",
                     markersize=5, label=f"k = {factor:g}" + (" (original)" if factor == 1.0 else ""))
-        ax.set_xticks(range(len(config.ABLATION_GROUPS) + 1), steps, rotation=30, ha="right")
+        ax.set_xticks(range(len(config.ABLATION_GROUPS) + 1), _step_labels(), rotation=30,
+                      ha="right")
         ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
         _style(ax)
     axes[0].set_ylabel("F1-macro (mean of 4 models)", fontsize=9, color=TEXT_COLOR)
@@ -224,7 +237,7 @@ def plot_robustness(robust: pd.DataFrame, table: pd.DataFrame, path: Path) -> No
 
 
 def plot_importance(importance: pd.DataFrame, path: Path) -> None:
-    """Grup bazında RF önemi: solda toplam, sağda öznitelik başına ortalama; uzay başına bir çubuk."""
+    """Per-group RF importance: total on the left, per-feature mean on the right; one bar per space."""
     spaces = list(dict.fromkeys(importance["space"]))
     groups = list(dict.fromkeys(importance["group"]))
     width = 0.8 / len(spaces)
@@ -237,7 +250,7 @@ def plot_importance(importance: pd.DataFrame, path: Path) -> None:
             rows = importance[importance["space"] == space].set_index("group")
             ax.bar(x + (i - (len(spaces) - 1) / 2) * width, rows.loc[groups, column], width * 0.9,
                    color=SPACE_COLORS[space], label=space.upper())
-        ax.set_xticks(x, [f"{GROUP_NAMES_EN[g]}\n({counts[g]})" for g in groups])
+        ax.set_xticks(x, [f"{GROUP_NAMES[g]}\n({counts[g]})" for g in groups])
         ax.set_title(title, fontsize=9, color=TEXT_COLOR)
         _style(ax)
     axes[0].set_ylabel("RF impurity importance", fontsize=9, color=TEXT_COLOR)
@@ -249,10 +262,12 @@ def plot_importance(importance: pd.DataFrame, path: Path) -> None:
 
 def luminance_table(train: pd.DataFrame, models: dict, shifted: dict | None,
                     group_column: str = "group_id") -> pd.DataFrame:
-    """Parlaklık kanalı deneyi: ``config.LUMINANCE_EXPERIMENTS`` × model, her parlaklık katsayısında F1.
+    """Brightness channel experiment: ``config.LUMINANCE_EXPERIMENTS`` × model, F1 at every
+    brightness factor.
 
-    ``shifted`` yoksa yalnız orijinal parlaklık (k = 1) satırları döner. ``space`` = hsv/lab,
-    ``luminance`` = kanal var mı, ``fixed`` = sabit öznitelikler ekli mi.
+    Without ``shifted`` only the original brightness (k = 1) rows are returned. ``space`` =
+    hsv/lab, ``luminance`` = whether the channel is present, ``fixed`` = whether the fixed
+    features are added.
     """
     sets = {name: feature_columns(list(train.columns), fs)
             for name, fs in config.LUMINANCE_EXPERIMENTS.items()}
@@ -260,9 +275,9 @@ def luminance_table(train: pd.DataFrame, models: dict, shifted: dict | None,
     if shifted:
         table = robustness(train, sets, fitted, shifted, group_column)
     else:
-        table = scores.assign(factor=1.0, mask="—")[["experiment", "model", "factor", "mask",
-                                                      "cv_accuracy", "cv_f1_macro",
-                                                      "cv_f1_macro_fold_std"]]
+        table = scores.assign(factor=1.0, mask=MASK_NONE)[["experiment", "model", "factor", "mask",
+                                                           "cv_accuracy", "cv_f1_macro",
+                                                           "cv_f1_macro_fold_std"]]
     table = table[table["model"] != "baseline"].copy()
     fs = table["experiment"].map(config.LUMINANCE_EXPERIMENTS)
     table["space"] = fs.str.split("_|\\+", regex=True).str[0]
@@ -272,10 +287,10 @@ def luminance_table(train: pd.DataFrame, models: dict, shifted: dict | None,
 
 
 def plot_luminance(table: pd.DataFrame, base: pd.DataFrame, path: Path) -> None:
-    """Parlaklık katsayısı × F1 (4 modelin ortalaması); uzay başına bir panel.
+    """Brightness factor × F1 (mean of 4 models); one panel per space.
 
-    Renk: parlaklık kanalı var (mavi) / yok (turuncu); düz çizgi yalnız renk, kesikli renk +
-    sabit. Gri kesikli: temel model.
+    Colour: brightness channel present (blue) / absent (orange); solid line colour only, dashed
+    colour + fixed. Grey dotted: baseline.
     """
     spaces = [s for s in ("hsv", "lab") if s in set(table["space"])]
     channel = {"hsv": "V", "lab": "L"}
@@ -285,47 +300,51 @@ def plot_luminance(table: pd.DataFrame, base: pd.DataFrame, path: Path) -> None:
         for (luminance, fixed), rows in table[table["space"] == space].groupby(["luminance", "fixed"]):
             mean = rows.groupby("factor")["cv_f1_macro"].mean()
             label = (f"{space.upper()}" + ("" if luminance else f" − {channel[space]}")
-                     + (" + sabit" if fixed else ""))
+                     + (" + fixed" if fixed else ""))
             ax.plot(mean.index, mean.to_numpy(), color=colors[luminance], linewidth=2,
                     linestyle="--" if fixed else "-", marker="o", markersize=5, label=label)
         b = base.sort_values("factor")
         ax.plot(b["factor"], b["cv_f1_macro"], color=REFERENCE_COLOR, linestyle=":",
                 linewidth=1.5, label="baseline")
         ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
-        ax.set_xlabel("parlaklık katsayısı k", fontsize=8, color=TEXT_COLOR)
+        ax.set_xlabel("brightness factor k", fontsize=8, color=TEXT_COLOR)
         _style(ax)
         ax.legend(frameon=False, fontsize=7, loc="lower center")
-    axes[0].set_ylabel("F1-macro (4 modelin ortalaması)", fontsize=9, color=TEXT_COLOR)
-    fig.suptitle("Parlaklık kanalı — V / L çıkarılınca aydınlatma dayanıklılığı (train, 3-kat "
-                 "gruplu CV)", fontsize=10, color=TEXT_COLOR)
+    axes[0].set_ylabel("F1-macro (mean of 4 models)", fontsize=9, color=TEXT_COLOR)
+    fig.suptitle("Brightness channel — illumination robustness without V / L (training set, "
+                 "3-fold grouped CV)", fontsize=10, color=TEXT_COLOR)
     _save(fig, path)
 
 
 def exposure_table(train: pd.DataFrame, train_norm: pd.DataFrame, models: dict,
                    shifted: dict | None, shifted_norm: dict | None,
                    group_column: str = "group_id") -> pd.DataFrame:
-    """Parlaklık normalizasyonu deneyi: ``config.EXPOSURE_EXPERIMENTS`` × model × tablo, her k'da F1.
+    """Exposure normalization experiment: ``config.EXPOSURE_EXPERIMENTS`` × model × table, F1 at
+    every k.
 
-    ``variant`` = ``mevcut`` (``train``, ``shifted``) ya da ``normalize`` (``train_norm``,
-    ``shifted_norm``). İki tabloda da aynı görüntüler, aynı sırada ve aynı gruplarla olmalı:
-    katlar aynı kalır, fark yalnız ön işlemeden gelir. Baseline da iki tabloda ayrı ölçülür
-    (leke, yeşil oranı ve ton da normalize edilmiş görüntüden çıkar). ``shifted`` yoksa yalnız
-    orijinal parlaklık (k = 1) satırları döner.
+    ``variant`` = ``VARIANT_CURRENT`` (``train``, ``shifted``) or ``VARIANT_NORMALIZED``
+    (``train_norm``, ``shifted_norm``). Both tables must contain the same images in the same
+    order with the same groups: the folds stay the same and the difference comes only from the
+    preprocessing. The baseline is also measured separately on both tables (spots, green ratio and
+    hue also come from the normalized image). Without ``shifted`` only the original brightness
+    (k = 1) rows are returned.
     """
     if not (train_norm["path"].to_numpy() == train["path"].to_numpy()).all():
-        raise ValueError("Normalize edilmiş tablo train ile aynı görüntüleri aynı sırada içermiyor")
+        raise ValueError("The normalized table does not contain the training images in the same order")
     if not (train_norm[group_column].to_numpy() == train[group_column].to_numpy()).all():
-        raise ValueError("Normalize edilmiş tablonun grupları train ile farklı")
+        raise ValueError("The groups of the normalized table differ from the training set")
     parts = []
-    for variant, table, moved in (("mevcut", train, shifted), ("normalize", train_norm, shifted_norm)):
+    for variant, table, moved in ((VARIANT_CURRENT, train, shifted),
+                                  (VARIANT_NORMALIZED, train_norm, shifted_norm)):
         sets = {fs: feature_columns(list(table.columns), fs) for fs in config.EXPOSURE_EXPERIMENTS}
         scores, fitted = compare_feature_sets(table, sets, models, group_column, log=False)
         if moved:
             result = robustness(table, sets, fitted, moved, group_column)
         else:
-            result = scores.assign(factor=1.0, mask="—")[["experiment", "model", "factor", "mask",
-                                                           "cv_accuracy", "cv_f1_macro",
-                                                           "cv_f1_macro_fold_std"]]
+            result = scores.assign(factor=1.0, mask=MASK_NONE)[["experiment", "model", "factor",
+                                                                "mask", "cv_accuracy",
+                                                                "cv_f1_macro",
+                                                                "cv_f1_macro_fold_std"]]
         parts.append(result.assign(variant=variant))
     result = pd.concat(parts, ignore_index=True)
     result["space"] = result["experiment"].str.split("+").str[0]
@@ -334,14 +353,13 @@ def exposure_table(train: pd.DataFrame, train_norm: pd.DataFrame, models: dict,
 
 
 def plot_exposure(table: pd.DataFrame, path: Path) -> None:
-    """Parlaklık katsayısı × F1 (4 modelin ortalaması); uzay başına bir panel.
+    """Brightness factor × F1 (mean of 4 models); one panel per space.
 
-    Renk: mevcut (mavi) / normalize (turuncu); düz çizgi yalnız renk, kesikli renk + sabit.
-    Noktalı: temel model, aynı renklerle.
+    Colour: current (blue) / normalized (orange); solid line colour only, dashed colour + fixed.
+    Dotted: baseline, in the same colours.
     """
     spaces = [s for s in config.ABLATION_SPACES if s in set(table["space"])]
-    colors = {"mevcut": "#257de0", "normalize": "#f47230"}
-    names = {"mevcut": "mevcut", "normalize": "zemine göre normalize"}
+    colors = {VARIANT_CURRENT: "#257de0", VARIANT_NORMALIZED: "#f47230"}
     fig, axes = _panels(len(spaces), height=3.7)
     models = table[(table["model"] != "baseline") & table["space"].isin(spaces)]
     for ax, space in zip(axes, spaces):
@@ -349,41 +367,41 @@ def plot_exposure(table: pd.DataFrame, path: Path) -> None:
             mean = rows.groupby("factor")["cv_f1_macro"].mean()
             ax.plot(mean.index, mean.to_numpy(), color=colors[variant], linewidth=2,
                     linestyle="--" if fixed else "-", marker="o", markersize=5,
-                    label=f"{space.upper()}{' + sabit' if fixed else ''}, {names[variant]}")
+                    label=f"{space.upper()}{' + fixed' if fixed else ''}, {VARIANT_NAMES[variant]}")
         for variant, rows in table[table["model"] == "baseline"].groupby("variant"):
             b = rows.sort_values("factor")
             ax.plot(b["factor"], b["cv_f1_macro"], color=colors[variant], linestyle=":",
-                    linewidth=1.5, label=f"baseline, {names[variant]}")
+                    linewidth=1.5, label=f"baseline, {VARIANT_NAMES[variant]}")
         ax.set_title(space.upper(), fontsize=9, color=TEXT_COLOR)
-        ax.set_xlabel("parlaklık katsayısı k", fontsize=8, color=TEXT_COLOR)
+        ax.set_xlabel("brightness factor k", fontsize=8, color=TEXT_COLOR)
         _style(ax)
         ax.legend(frameon=False, fontsize=6, loc="lower center")
-    axes[0].set_ylabel("F1-macro (4 modelin ortalaması)", fontsize=9, color=TEXT_COLOR)
-    fig.suptitle("Zemine göre parlaklık normalizasyonu — aydınlatma dayanıklılığı (train, 3-kat "
-                 "gruplu CV)", fontsize=10, color=TEXT_COLOR)
+    axes[0].set_ylabel("F1-macro (mean of 4 models)", fontsize=9, color=TEXT_COLOR)
+    fig.suptitle("Background-referenced exposure normalization — illumination robustness "
+                 "(training set, 3-fold grouped CV)", fontsize=10, color=TEXT_COLOR)
     _save(fig, path)
 
 
 def run_groups(train: pd.DataFrame, models: dict, shifted: dict | None, group_column: str,
                metrics: Path, figures: Path) -> None:
-    """1–4: ekleyerek, birini çıkararak, aydınlatma ve öznitelik önemi."""
+    """1–4: cumulative, leave one out, illumination and feature importance."""
     design = ablation_design()
     sets = {fs: feature_columns(list(train.columns), fs) for fs in design["feature_set"].unique()}
-    print(f"{len(sets)} öznitelik seti × {len(models)} model")
+    print(f"{len(sets)} feature sets × {len(models)} models")
     scores, fitted = compare_feature_sets(train, sets, models, group_column)
     base = scores[scores["model"] == "baseline"].assign(design="baseline", feature_set="baseline")
     table = design.merge(scores.rename(columns={"experiment": "feature_set"}), on="feature_set")
     table = pd.concat([table, base.drop(columns="experiment")], ignore_index=True)
-    table["step"] = table["step"].astype("Int64")            # baseline satırında boş
+    table["step"] = table["step"].astype("Int64")            # empty in the baseline row
     table.to_csv(metrics / "ablation.csv", index=False)
     plot_cumulative(table, figures / "ablation_cumulative.png")
     delta = leave_one_out_delta(table)
     plot_leave_one_out(delta, figures / "ablation_leave_one_out.png")
-    print("\nEkleyerek, F1:")
-    print(table[table["design"] == "ekle"].pivot_table(index=["space", "step", "group"],
-                                                       columns="model", values="cv_f1_macro")
+    print("\nCumulative, F1:")
+    print(table[table["design"] == DESIGN_ADD].pivot_table(index=["space", "step", "group"],
+                                                          columns="model", values="cv_f1_macro")
           .round(3).to_string())
-    print("\nBirini çıkararak, ΔF1 = F1(tümü) − F1(tümü − grup):")
+    print("\nLeave one out, ΔF1 = F1(all) − F1(all − group):")
     print(delta.pivot_table(index=["space", "group"], columns="model", values="delta_f1",
                             sort=False).round(3).to_string())
 
@@ -393,7 +411,7 @@ def run_groups(train: pd.DataFrame, models: dict, shifted: dict | None, group_co
                                 .assign(space=s) for s, fs in full.items()], ignore_index=True)
         importance.to_csv(metrics / "feature_importance.csv", index=False)
         plot_importance(importance, figures / "feature_importance.png")
-        print("\nRF önemi (toplam / öznitelik başına):")
+        print("\nRF importance (total / per feature):")
         print(importance.pivot(index="group", columns="space",
                                values=["importance", "importance_per_feature"])
               .reindex(importance["group"].unique()).round(3).to_string())
@@ -404,7 +422,7 @@ def run_groups(train: pd.DataFrame, models: dict, shifted: dict | None, group_co
         plot_robustness(robust, table, figures / "ablation_robustness.png")
         view = cumulative_robustness(robust, table)
         for factor in (min(config.BRIGHTNESS_FACTORS), max(config.BRIGHTNESS_FACTORS)):
-            print(f"\nAydınlatma k = {factor:g} (ekleyerek), F1; sütun = adım:")
+            print(f"\nIllumination k = {factor:g} (cumulative), F1; column = step:")
             print(view[np.isclose(view["factor"], factor)]
                   .pivot_table(index=["space", "model"], columns="step", values="cv_f1_macro")
                   .round(3).to_string())
@@ -412,15 +430,16 @@ def run_groups(train: pd.DataFrame, models: dict, shifted: dict | None, group_co
 
 def run_luminance(train: pd.DataFrame, models: dict, shifted: dict | None, group_column: str,
                   metrics: Path, figures: Path) -> None:
-    """5: parlaklık kanalı deneyi."""
+    """5: brightness channel experiment."""
     table = luminance_table(train, models, shifted, group_column)
     table.to_csv(metrics / "ablation_luminance.csv", index=False)
-    print("\nParlaklık kanalı, F1 (4 modelin ortalaması); sütun = k:")
-    print(table.pivot_table(index="experiment", columns="factor", values="cv_f1_macro",
-                            sort=False).round(3).to_string())
-    print("\nParlaklık kanalı, F1 model bazında, k = 1 ve en düşük k:")
-    lowest = min(table["factor"])
-    print(table[np.isclose(table["factor"], 1.0) | np.isclose(table["factor"], lowest)]
+    view = table.assign(experiment=table["experiment"].map(english_experiment))
+    print("\nBrightness channel, F1 (mean of 4 models); column = k:")
+    print(view.pivot_table(index="experiment", columns="factor", values="cv_f1_macro",
+                           sort=False).round(3).to_string())
+    print("\nBrightness channel, F1 per model, k = 1 and the lowest k:")
+    lowest = min(view["factor"])
+    print(view[np.isclose(view["factor"], 1.0) | np.isclose(view["factor"], lowest)]
           .pivot_table(index=["experiment", "model"], columns="factor", values="cv_f1_macro",
                        sort=False).round(3).to_string())
     if shifted:
@@ -431,46 +450,47 @@ def run_luminance(train: pd.DataFrame, models: dict, shifted: dict | None, group
 def run_exposure(train: pd.DataFrame, train_norm: pd.DataFrame, models: dict,
                  shifted: dict | None, shifted_norm: dict | None, group_column: str,
                  metrics: Path, figures: Path) -> None:
-    """6: zemine göre parlaklık normalizasyonu."""
+    """6: background-referenced exposure normalization."""
     table = exposure_table(train, train_norm, models, shifted, shifted_norm, group_column)
     table.to_csv(metrics / "ablation_exposure.csv", index=False)
-    print("\nParlaklık normalizasyonu, F1 (4 modelin ortalaması); sütun = k:")
-    print(table[table["model"] != "baseline"]
+    view = table.assign(variant=table["variant"].map(VARIANT_NAMES))
+    print("\nExposure normalization, F1 (mean of 4 models); column = k:")
+    print(view[view["model"] != "baseline"]
           .pivot_table(index=["experiment", "variant"], columns="factor", values="cv_f1_macro",
                        sort=False).round(3).to_string())
-    print("\nModel bazında (baseline dahil):")
-    print(table.pivot_table(index=["experiment", "model", "variant"], columns="factor",
-                            values="cv_f1_macro", sort=False).round(3).to_string())
+    print("\nPer model (baseline included):")
+    print(view.pivot_table(index=["experiment", "model", "variant"], columns="factor",
+                           values="cv_f1_macro", sort=False).round(3).to_string())
     if shifted:
         plot_exposure(table, figures / "ablation_exposure.png")
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Ablation ölçümlerini (1–5, ya da ``--exposure-only`` ile 6) yapar; tablo ve figür yazar."""
+    """Run the ablation measurements (1–5, or 6 with ``--exposure-only``); write tables and figures."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features", type=Path, default=config.FEATURES_CSV)
     parser.add_argument("--features-expnorm", type=Path, default=config.FEATURES_EXPNORM_CSV,
-                        help="zemine göre parlaklık normalizasyonuyla çıkarılmış tablo (6)")
+                        help="table extracted with background-referenced exposure normalization (6)")
     parser.add_argument("--out", type=Path, default=config.RESULTS_DIR,
-                        help="sonuç kök klasörü (metrics/ ve figures/ altına yazar)")
+                        help="results root folder (writes under metrics/ and figures/)")
     parser.add_argument("--groups", default="group_id", choices=["group_id", "group_s2"])
     parser.add_argument("--models", default=",".join(config.MODEL_PARAM_GRIDS))
     parser.add_argument("--skip-robustness", action="store_true")
     parser.add_argument("--luminance-only", action="store_true",
-                        help="yalnız parlaklık kanalı deneyi (5)")
+                        help="only the brightness channel experiment (5)")
     parser.add_argument("--exposure-only", action="store_true",
-                        help="yalnız zemine göre parlaklık normalizasyonu deneyi (6)")
+                        help="only the background-referenced exposure normalization experiment (6)")
     args = parser.parse_args(argv)
 
     train = load_train(args.features)
     models = {k: v for k, v in make_models().items() if k in args.models.split(",")}
     metrics, figures = args.out / "metrics", args.out / "figures"
     metrics.mkdir(parents=True, exist_ok=True)
-    print(f"Train {len(train)} görüntü, {config.CV_FOLDS} katlı gruplu CV ({args.groups})")
+    print(f"Training {len(train)} images, {config.CV_FOLDS}-fold grouped CV ({args.groups})")
     shifted = None
     if not args.skip_robustness:
         shifted = {key: t for key, t in load_shifted(train, config.BRIGHTNESS_FACTORS).items()
-                   if not key[1]}                       # yalnız maske değişmiş görüntüden
+                   if not key[1]}                       # mask from the changed image only
     if args.exposure_only:
         train_norm = load_train(args.features_expnorm)
         train_norm = train_norm.set_index("path").loc[train["path"]].reset_index()
@@ -484,7 +504,7 @@ def main(argv: list[str] | None = None) -> None:
         if not args.luminance_only:
             run_groups(train, models, shifted, args.groups, metrics, figures)
         run_luminance(train, models, shifted, args.groups, metrics, figures)
-    print(f"Yazıldı: {metrics}/, {figures}/")
+    print(f"Written: {metrics}/, {figures}/")
 
 
 if __name__ == "__main__":

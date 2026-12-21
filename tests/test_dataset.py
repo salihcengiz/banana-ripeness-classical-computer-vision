@@ -1,4 +1,4 @@
-"""data/raw içeriğinin beklenen veri setiyle aynı olduğunu doğrular (veri yoksa atlanır)."""
+"""Checks that data/raw matches the expected dataset (skipped when there is no data)."""
 
 import pytest
 
@@ -14,7 +14,7 @@ def _images(folder: str) -> list:
 
 pytestmark = pytest.mark.skipif(
     not any(_images(folder) for folder in EXPECTED_COUNTS),
-    reason="Veri seti data/raw altında değil",
+    reason="Dataset is not under data/raw",
 )
 
 

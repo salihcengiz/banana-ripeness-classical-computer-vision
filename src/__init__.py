@@ -1,1 +1,1 @@
-"""Muz olgunluk sınıflandırma — klasik görüntü işleme + scikit-learn."""
+"""Banana ripeness classification — classical image processing + scikit-learn."""

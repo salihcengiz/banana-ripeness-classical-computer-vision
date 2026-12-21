@@ -506,7 +506,7 @@ Bunların 50'si `unripe` veya `semi_ripe` sınıfındadır. Bu görüntülerde �
 muzun kesik halini ölçer; bu, sınıfa bağlı ikinci bir çekim yanlılığıdır.
 Şekil öznitelikleri olgunluk yerine muzun sapını veya çekim biçimini öğrenebilir. Bu gruptan
 gelen katkı ablation deneyinde ayrıca ölçülmüştür (bkz. 4.4): şekil grubu hiçbir uzayda ve
-hiçbir modelde başarıyı artırmaz, Random Forest'taki payı da 0,004'ün altındadır. Yani modeller
+hiçbir modelde başarıyı artırmaz, Random Forest'taki payı da 0,005'in altındadır. Yani modeller
 bu yanlılıktan yararlanmamaktadır; grup değiştirilmeden bırakılmıştır.
 
 ### 3.5 Öznitelik Vektörü
@@ -976,7 +976,7 @@ Lab'da hiçbir grubun çıkarılması 0,02'den fazla değişiklik yaratmaz (en f
 öznitelikleri toplamda baskındır (0,62–0,80). Ama renk grubunda 57 öznitelik vardır. Öznitelik
 başına ortalamada leke (0,03–0,08) ve renk oranı (0,03–0,06), renk özniteliklerinin (0,011–0,014)
 2–7 katıdır. Doku yalnız RGB'de dikkate değer bir pay alır (toplam 0,12). Şeklin payı her uzayda
-0,004'ün altındadır. Safsızlık önemi ilişkili ve çok değerli özniteliklerde yanlı olduğundan
+0,005'in altındadır. Safsızlık önemi ilişkili ve çok değerli özniteliklerde yanlı olduğundan
 bu sonuç yalnız destekleyici gösterge olarak verilmiştir
 (`results/figures/feature_importance.png`).
 
@@ -1358,7 +1358,7 @@ Başlıca sonuçlar:
 Different Ripeness Stages in Bangladesh," Mendeley Data, V2, 2024. doi: 10.17632/ptfscwtnyz.2
 
 [2] M. H. Ferdaus vd., "BananaImageBD: A comprehensive banana image dataset for classification of banana
-varieties and detection of ripeness stages in Bangladesh," Data in Brief, vol. 58, 111239, 2024.
+varieties and detection of ripeness stages in Bangladesh," Data in Brief, vol. 58, 111239, 2025.
 doi: 10.1016/j.dib.2024.111239
 
 [3] K. Zuiderveld, "Contrast limited adaptive histogram equalization," in Graphics Gems IV,
